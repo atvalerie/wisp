@@ -10,6 +10,8 @@
 - A new session starts with the mode, model and effort you last chose on that computer, never yolo
 - /stats and `wisp stats` show who used how much of each account in tokens in, out and cache in, with each person's estimated percent of the plan, and guests shown to each other only as numbers
 - Guests and chosen devices of full access can be limited on /devices or from /stats: a reserve of each account they cannot touch, an allowance in percent of the plan per window, and which models and effort they may pick
+- A subagent open in the pane or on the web has a row of its own: its model, the context it fills, its tool calls and its time, live while it runs
+- A limited device's bar shows its own allowance and what it has spent of it, with the account's percent once the account nears the owner's reserve
 
 ## 2026.12.0 (2026-12-17)
 

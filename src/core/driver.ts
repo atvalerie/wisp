@@ -12,6 +12,7 @@ import type {
   QuestionAnswer,
   SessionId,
   SubagentId,
+  SubagentUsage,
   WorkChange,
   WorkImage,
   WorkTool,
@@ -44,6 +45,16 @@ export type DriverOutput =
       >
     >
   | { type: "delta"; id: string; kind: "message" | "thinking"; text: string; parent?: CallId; subagent?: SubagentId }
+  /** A running subagent's spend so far. Not stored: a client gets it while it runs or not at all. */
+  | { type: "subagent_progress"; subagent: SubagentId; usage: SubagentUsage }
+  /** A subagent's context after its last request, with its model and that model's window when known. */
+  | {
+      type: "subagent_context";
+      subagent: SubagentId;
+      usedTokens: number;
+      windowTokens?: number;
+      model?: string;
+    }
   /** How the profile stands against its limit, each time the backend tells. */
   | { type: "limit_status"; rejected: boolean; resetsAt?: number }
   /** The conversation could not be carried to another profile. The next turn starts fresh. */

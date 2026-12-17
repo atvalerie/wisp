@@ -16,6 +16,7 @@ import type {
   Profile,
   SessionId,
   SessionInfo,
+  StandingWindow,
   WorkerInfo,
 } from "../protocol.ts";
 import { holdSlots, type Slot } from "./cores.ts";
@@ -90,6 +91,9 @@ export type Screen = "cores" | "pair" | "sessions" | "session" | "devices" | "us
 /** A profile's limit windows, and when the core read them. */
 export type Limits = Record<string, { windows: LimitWindow[]; at?: number }>;
 
+/** A limited device's own allowance by profile, from the core's `standing` push (kb/guest-limits.md). */
+export type Standing = Record<string, StandingWindow[]>;
+
 /** The list over the prompt: commands while it is a bare `/word`, files while the cursor is in an `@` word. */
 export type Completion = {
   kind: "slash" | "files";
@@ -157,6 +161,8 @@ export type WebState = {
   options?: AgentOptions;
   /** The shown core's limits by profile, from its pushes and `core_info`. */
   limits: Limits;
+  /** Its own allowance by profile, when the core holds this device to one. */
+  standing: Standing;
   /** Who used how much, asked each time the usage page opens. */
   stats?: Stats;
   completion?: Completion;

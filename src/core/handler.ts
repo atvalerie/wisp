@@ -44,6 +44,8 @@ export type HandlerContext = {
   guestLimits?: GuestLimits;
   /** Tells each guest whose note changed. */
   notesChanged(): void;
+  /** Tells each limited device where its allowance stands, after the owner changed the rules. */
+  guestsChanged?(): void;
   /** What a peer may touch (reach.ts). `all` when left out. */
   reachOf?(peer: Peer): "all" | "own";
 };
@@ -362,6 +364,7 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       localOnly("guests' limits are set");
       if (!ctx.guestLimits) throw new WispError("unsupported", "this core keeps no guest limits");
       ctx.guestLimits.set(r);
+      ctx.guestsChanged?.();
       return done;
     default:
       throw new WispError("bad_request", `unknown request ${(r as { type?: unknown }).type}`);

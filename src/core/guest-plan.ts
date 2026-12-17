@@ -56,6 +56,8 @@ export function guestPlan(d: GuestPlanDeps) {
   return {
     plan,
     allowance,
+    /** Its allowance and estimate in each window of `profile`, with when each resets. */
+    standing: (device: string, profile: string) => standingOf(device, profile),
     blocked: (device: string, profile: string) =>
       guestBlock({
         reserve: d.guestLimits.reserve,

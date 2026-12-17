@@ -178,6 +178,8 @@ async function say(args: ReturnType<typeof parse>) {
   );
 
   function show(update: Update) {
+    // Its subagent's spend is a client's row, not a line to print.
+    if (update.type === "subagent_progress" || update.type === "subagent_context") return;
     if (update.type === "delta") {
       if (update.agent !== agent || update.kind !== "message" || update.parent) return;
       streamed.add(update.id);

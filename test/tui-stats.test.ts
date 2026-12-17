@@ -133,3 +133,24 @@ test("away from the core's machine, l on a person's row does nothing", async () 
   await send(state, backend, press("l"));
   expect(state.devicesView).toBeUndefined();
 });
+
+test("a limited device's own allowance comes first, with when each window frees up", async () => {
+  const state = testState(140, 24);
+  state.profiles = [{ id: "work", label: "work", available: true }];
+  state.now = 1_800_000_000_000;
+  state.standing = {
+    work: [
+      { name: "five_hour", allowance: 20, used: 12, resetsAt: state.now + 3_600_000, reserve: 80 },
+      { name: "seven_day", allowance: 10, used: 3 },
+    ],
+  };
+  openStats(state, []);
+  const c = { request: async () => ({ type: "stats", ...STATS }) } as unknown as Connection;
+  await statsRequest(state, c, () => {});
+  const text = shot(state).text;
+  expect(text).toContain("your allowance");
+  expect(text).toContain("5 hours");
+  expect(text).toContain("~12% of 20%");
+  expect(text).toContain("~3% of 10%");
+  expect(text).toContain("resets");
+});

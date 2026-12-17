@@ -56,6 +56,12 @@ export type Subagent = {
   /** What the agent asked of it: the `prompt` of the Agent call that started it. */
   prompt?: string;
   started?: number;
+  /** The model it runs, from its first message, else from its end. */
+  model?: string;
+  /** What it has spent so far, as the backend reports it while it runs (kb/subagent-bar.md). */
+  progress?: SubagentUsage;
+  /** Its own context after the last request, and the window of its model when the backend tells. */
+  context?: { usedTokens: number; windowTokens?: number };
   items: Item[];
   ended?: { outcome: SubagentOutcome; message?: string; summary?: string; model?: string; usage?: SubagentUsage };
 };

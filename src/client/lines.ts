@@ -9,7 +9,7 @@ import {
   type Result,
 } from "../protocol.ts";
 
-export type Update = Extract<CoreMessage, { type: "event" | "delta" }>;
+export type Update = Extract<CoreMessage, { type: "event" | "delta" | "subagent_progress" | "subagent_context" }>;
 /** Pushed to every client. An `error` with no `id` answers no request, as a line the core would not read. */
 export type Status = Extract<
   CoreMessage,
@@ -18,6 +18,7 @@ export type Status = Extract<
       | "session"
       | "session_deleted"
       | "limits"
+      | "standing"
       | "agent_defaults"
       | "profiles"
       | "core_info"

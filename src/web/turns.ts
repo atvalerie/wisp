@@ -5,16 +5,19 @@ import { type Item, inner, type Subagent, type Turn } from "../client/transcript
 import type { Profile } from "../protocol.ts";
 import { DEFAULTS } from "../tui/defaults.ts";
 import { cost, seconds, tokens } from "../tui/views/parts.ts";
+import { summaryGroups } from "../tui/views/subagent.ts";
 import { choiceText, consequence } from "./ask-card.ts";
 import { questionsForm } from "./ask-form.ts";
 import { h } from "./dom.ts";
 import { sizeText } from "./files.ts";
-import { linked, markdown } from "./markdown.ts";
+import { linked, markdown, spans } from "./markdown.ts";
 import { pictureEls } from "./pictures.ts";
 import type { FileMark } from "./state.ts";
 import { toolEl } from "./tool.ts";
 
 export { diff } from "./tool.ts";
+
+const { layout } = DEFAULTS;
 
 /** An answer's own Markdown, for its copy button: what the terminal's copy gives too. */
 export const answers = new WeakMap<Element, string>();
@@ -91,11 +94,12 @@ function subagent(sub: Subagent, ctx: TurnContext, ended: boolean): HTMLElement 
         sub.type && h("span", { class: "c-textMute", text: ` ${sub.type}` }),
       ),
       h("span", { class: `tool-state ${cls}`, text: state }),
-      spent && h("span", { class: "sub-line c-textMute", text: spent }),
+      !open && spent && h("span", { class: "sub-line c-textMute", text: spent }),
       !open &&
         (e?.summary || now) &&
         h("span", { class: "sub-line c-textDim", text: e?.summary ? plainLine(e.summary) : now }),
     ),
+    open && subagentRow(sub),
     open && sub.prompt
       ? h(
           "div",
@@ -105,6 +109,19 @@ function subagent(sub: Subagent, ctx: TurnContext, ended: boolean): HTMLElement 
         )
       : [],
     open ? sub.items.map((c) => itemEl(c, ctx, ended)) : [],
+  );
+}
+
+/**
+ * Its own summary row, open: the model, the context it fills, its tool calls and its time, as the
+ * bar's segments are drawn. A closed block keeps the quieter line in its summary.
+ */
+function subagentRow(sub: Subagent): HTMLElement {
+  const groups = summaryGroups(sub, { settings: { glyphs: DEFAULTS.theme.glyphs, layout }, now: Date.now() });
+  return h(
+    "div",
+    { class: "sub-bar" },
+    groups.map((g) => h("span", { class: "seg" }, spans(g))),
   );
 }
 

@@ -1,6 +1,7 @@
+import { points } from "../../client/stats.ts";
 import type { AgentView } from "../../client/transcript.ts";
 import { runningSubagents } from "../../client/transcript.ts";
-import type { LimitWindow } from "../../protocol.ts";
+import type { LimitWindow, StandingWindow } from "../../protocol.ts";
 import { profileLabel } from "../accounts.ts";
 import { changeTotals } from "../changes.ts";
 import type { Segment } from "../defaults.ts";
@@ -196,8 +197,12 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
       const used = { text: ` ${tokens(c.usedTokens)}/${tokens(c.windowTokens)}`, style: { fg: bar.role } };
       return [[{ text: "ctx ", style: { fg: "textMute" } }, ...bar.spans, used]];
     }
-    case "limits":
-      return limitGroups(state, limitWindows(state, agent));
+    case "limits": {
+      const mine = state.standing[agent?.profile ?? "default"] ?? [];
+      return mine.length
+        ? [...standingGroups(state, mine), ...reserveGroups(limitWindows(state, agent), mine)]
+        : limitGroups(state, limitWindows(state, agent));
+    }
     case "cost": {
       const usd = agents.reduce((sum, a) => sum + (a.usage.costUsd ?? 0), 0);
       return usd ? [[{ text: cost(usd), style: { fg: "textDim" } }]] : [];
@@ -294,6 +299,51 @@ export function limitGroups(state: State, list: LimitWindow[], width?: number): 
       if (reset) group.push({ text: reset, style: { fg: "textMute" } });
       return group;
     });
+}
+
+/**
+ * A limited device's own windows, one group each, under a `yours` mark (kb/guest-limits.md). The
+ * meter is what is left of its allowance, the number what it burnt of it and what it was given.
+ * Within `width`, the meter shortens, then the reset time goes.
+ */
+export function standingGroups(state: State, list: StandingWindow[], width?: number): Span[][] {
+  const { glyphs } = state.settings;
+  const { limits, limitLabels } = state.settings.layout;
+  const windows = list
+    .filter((w) => limits.includes(w.name) && w.allowance > 0)
+    .sort((a, b) => limits.indexOf(a.name) - limits.indexOf(b.name));
+  if (!windows.length) return [];
+  const groups: Span[][] = [[{ text: "yours", style: { fg: "textMute" } }]];
+  for (const w of windows) {
+    const left = Math.max(0, Math.min(1, 1 - w.used / w.allowance));
+    const label = `${windowLabel(w.name, limitLabels)} `;
+    const number = ` ~${points(w.used)} of ${points(w.allowance)}`;
+    let reset = w.resetsAt ? ` ${resetTime(w.resetsAt, state.now)}` : "";
+    let size = 10;
+    if (width !== undefined) {
+      if (width - Bun.stringWidth(label + number + reset) < 4) reset = "";
+      size = Math.max(3, Math.min(10, width - Bun.stringWidth(label + number + reset)));
+    }
+    const bar = meter(left, glyphs, state.settings.layout.meterUsedFirst, size);
+    const group: Span[] = [
+      { text: label, style: { fg: "textMute" } },
+      ...bar.spans,
+      { text: number, style: { fg: bar.role } },
+    ];
+    if (reset) group.push({ text: reset, style: { fg: "textMute" } });
+    groups.push(group);
+  }
+  return groups;
+}
+
+/** The account's own percent, once it reaches the owner's reserve: that is what stops a guest. */
+export function reserveGroups(list: LimitWindow[], standing: StandingWindow[] = []): Span[][] {
+  return list
+    .filter((w) => {
+      const reserve = standing.find((s) => s.name === w.name)?.reserve;
+      return reserve !== undefined && w.usedPercent >= reserve;
+    })
+    .map((w) => [{ text: `account ${Math.round(w.usedPercent)}% used`, style: { fg: "warn" } }]);
 }
 
 /** The model's name for its pill. `default` shows the model it resolves to, since "Default" says nothing there. */

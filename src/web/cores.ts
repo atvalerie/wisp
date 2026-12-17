@@ -1,5 +1,5 @@
 import type { GuestNote, Profile, SessionId, SessionInfo, WorkerInfo } from "../protocol.ts";
-import type { Conn, Limits, SessionView, WebState, Welcome } from "./state.ts";
+import type { Conn, Limits, SessionView, Standing, WebState, Welcome } from "./state.ts";
 
 /** Whether this device lends a folder to the shown core and may use only the sessions there. */
 export const ownCore = (state: { welcome?: Welcome }) => state.welcome?.reach === "own";
@@ -15,6 +15,7 @@ export const PER_CORE = [
   "workers",
   "note",
   "limits",
+  "standing",
 ] as const;
 export type Slot = {
   conn: Conn;
@@ -27,10 +28,18 @@ export type Slot = {
   /** The owner's note, to a guest. */
   note?: GuestNote;
   limits: Limits;
+  standing: Standing;
 };
 
 const per = new Set<string | symbol>(PER_CORE);
-const emptySlot = (): Slot => ({ conn: { state: "off" }, sessions: [], views: new Map(), profiles: [], limits: {} });
+const emptySlot = (): Slot => ({
+  conn: { state: "off" },
+  sessions: [],
+  views: new Map(),
+  profiles: [],
+  limits: {},
+  standing: {},
+});
 
 /** The slot of the core `name`, made on first use. With no core shown, a slot that holds nothing. */
 export function slotOf(state: WebState, name: string | undefined): Slot {

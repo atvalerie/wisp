@@ -139,3 +139,74 @@ test("the bar's subagents count can be left out", () => {
   feed(state, "s1", [{ type: "prompt", agent: a, text: "go" } as EventBody, started("p1", "Find things")]);
   expect(shot(state).text).not.toContain("1 subagent");
 });
+
+/** A running subagent that told us what it runs, how full its own context is and what it spent. */
+function live(state: State, model = "claude-haiku-4-5") {
+  const transcript = state.views.get("s1")!.transcript;
+  transcript.apply({
+    type: "subagent_context",
+    session: "s1",
+    agent: a,
+    subagent: "p1",
+    usedTokens: 62_000,
+    windowTokens: 200_000,
+    model,
+  });
+  transcript.apply({
+    type: "subagent_progress",
+    session: "s1",
+    agent: a,
+    subagent: "p1",
+    usage: { tokens: 61_000, toolUses: 8, durationMs: 134_000 },
+  });
+}
+
+test("an open subagent has a row of its own: model, context, calls and time, as the pane has room", () => {
+  const wide = testState(160, 24);
+  opened(wide, session("s1", "/home/ada/Projects/wisp", "Look around", NOW));
+  feed(wide, "s1", [
+    { type: "prompt", agent: a, text: "go" } as EventBody,
+    started("p1", "Find where pairing is handled"),
+    ...tool("r1", "Read src/wire/pairing.ts", "p1", true),
+  ]);
+  k(wide, "g", { ctrl: true });
+  live(wide);
+  const row = shot(wide).text;
+  expect(row).toContain("Haiku 4.5");
+  expect(row).toContain("62k/200k");
+  expect(row).toContain("8 calls");
+  expect(row).toContain("2m14s");
+
+  // A narrow pane keeps the model and the context, and gives the rest back to the stream.
+  const narrow = testState(120, 24);
+  opened(narrow, session("s1", "/home/ada/Projects/wisp", "Look around", NOW));
+  feed(narrow, "s1", [
+    { type: "prompt", agent: a, text: "go" } as EventBody,
+    started("p1", "Find where pairing is handled"),
+  ]);
+  k(narrow, "g", { ctrl: true });
+  live(narrow);
+  const small = shot(narrow).text;
+  expect(small).toContain("Haiku 4.5");
+  expect(small).toContain("62k/200k");
+  expect(small).not.toContain("8 calls");
+});
+
+test("a finished subagent's row shows its spend, and one never told keeps the pane as it was", () => {
+  const state = testState(160, 24);
+  opened(state, session("s1", "/home/ada/Projects/wisp", "Look around", NOW));
+  feed(state, "s1", [
+    { type: "prompt", agent: a, text: "go" } as EventBody,
+    started("p1", "Find where pairing is handled"),
+    ...tool("r1", "Read src/wire/pairing.ts", "p1", true),
+  ]);
+  k(state, "g", { ctrl: true });
+  const before = shot(state).text;
+  expect(before).not.toContain("18k tok");
+
+  feed(state, "s1", [done("p1", "Pairing is in src/wire/pairing.ts.")]);
+  const after = shot(state).text;
+  expect(after).toContain("18k tok");
+  expect(after).toContain("6 calls");
+  expect(after).toContain("41.0s");
+});

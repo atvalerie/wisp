@@ -44,10 +44,12 @@ export class ClaudeSubagents {
     return true;
   }
 
-  /** A running subagent's usage so far, kept for its end. */
+  /** A running subagent's usage so far: kept for its end, and told to clients as it grows. */
   progress(m: SDKTaskProgressMessage) {
     const s = this.open.get(m.task_id);
-    if (s) s.usage = usageOf(m.usage);
+    if (!s) return;
+    s.usage = usageOf(m.usage);
+    this.emit({ type: "subagent_progress", subagent: s.id, usage: s.usage });
   }
 
   /** A subagent moved to the background keeps running after its call returns. */

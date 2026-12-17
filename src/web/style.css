@@ -898,6 +898,18 @@ details.tool > .question {
   margin-left: 0.5ch;
   padding-left: 1.5ch;
 }
+.subagent .sub-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 3ch;
+  padding-left: 1ch;
+  color: var(--textDim);
+}
+.subagent .sub-bar .seg {
+  border: 0;
+  padding: 0;
+  min-height: 0;
+}
 .sub-prompt-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

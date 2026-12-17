@@ -3,11 +3,13 @@
 import { profileLabel } from "../client/accounts.ts";
 import { changedFiles } from "../client/changes.ts";
 import { shortPath } from "../client/places.ts";
+import { points } from "../client/stats.ts";
 import { runningSubagents } from "../client/transcript.ts";
 import { isAway, whereRuns } from "../client/workers.ts";
-import type { LimitWindow } from "../protocol.ts";
+import type { LimitWindow, StandingWindow } from "../protocol.ts";
 import { DEFAULTS } from "../tui/defaults.ts";
 import { meter, modelRole, readableModel, resetTime, tokens, windowLabel } from "../tui/views/parts.ts";
+
 import { ownCore } from "./cores.ts";
 import { type Child, h } from "./dom.ts";
 import { progressText, sendingNow } from "./files.ts";
@@ -41,7 +43,7 @@ export function barParts(state: WebState): { name: string; el: Child }[] {
     { name: "files", el: files(state) },
     { name: "folder", el: folder(state) },
     { name: "context", el: context(state) },
-    ...limits(state).map((el, i) => ({ name: shownWindows(state)[i]!.name, el })),
+    ...limits(state),
     { name: "computer", el: connection(state) },
   ];
   return parts.filter((p) => p.el);
@@ -55,6 +57,7 @@ export function barKey(state: WebState): string {
     a && [a.model, a.resolved, a.effort, a.mode, a.profile, a.context, a.state, a.backend],
     state.profiles.map((p) => [p.id, p.label]),
     state.limits,
+    state.standing,
     state.conn,
     state.core,
     state.open,
@@ -263,18 +266,67 @@ export function shownWindows(state: WebState): LimitWindow[] {
     .sort((a, b) => layout.limits.indexOf(a.name) - layout.limits.indexOf(b.name));
 }
 
-function limits(state: WebState): Child[] {
+function limits(state: WebState): { name: string; el: Child }[] {
+  const mine = state.standing[agentOf(state)?.profile ?? "default"] ?? [];
+  if (mine.length) return standingParts(state, mine);
   return shownWindows(state).map((w) => {
     const left = Math.max(0, Math.min(100, Math.round(100 - w.usedPercent)));
     const bar = meter(left / 100, glyphs, layout.meterUsedFirst);
-    return h(
-      "button",
-      { class: "seg limit", "data-go": "usage", "aria-label": `usage ${windowLabel(w.name, layout.limitLabels)}` },
-      h("span", { class: "c-textMute", text: `${windowLabel(w.name, layout.limitLabels)} ` }),
-      spans(bar.spans),
-      h("span", { class: `c-${bar.role}`, text: ` ${left}%` }),
-      w.resetsAt ? h("span", { class: "c-textMute", text: ` ${resetTime(w.resetsAt, state.now)}` }) : false,
-    );
+    return {
+      name: w.name,
+      el: h(
+        "button",
+        { class: "seg limit", "data-go": "usage", "aria-label": `usage ${windowLabel(w.name, layout.limitLabels)}` },
+        h("span", { class: "c-textMute", text: `${windowLabel(w.name, layout.limitLabels)} ` }),
+        spans(bar.spans),
+        h("span", { class: `c-${bar.role}`, text: ` ${left}%` }),
+        w.resetsAt ? h("span", { class: "c-textMute", text: ` ${resetTime(w.resetsAt, state.now)}` }) : false,
+      ),
+    };
+  });
+}
+
+/**
+ * A limited device's own windows: what is left of its allowance and what it burnt of it, with the
+ * account's own percent once that nears the owner's reserve (kb/guest-standing.md).
+ */
+function standingParts(state: WebState, mine: StandingWindow[]): { name: string; el: Child }[] {
+  const parts: { name: string; el: Child }[] = [
+    {
+      name: "yours",
+      el: h("button", { class: "seg c-textMute", "data-go": "usage", "aria-label": "your allowance", text: "yours" }),
+    },
+  ];
+  for (const w of mine) {
+    if (!layout.limits.includes(w.name) || w.allowance <= 0) continue;
+    const left = Math.max(0, Math.min(1, 1 - w.used / w.allowance));
+    const bar = meter(left, glyphs, layout.meterUsedFirst);
+    const label = windowLabel(w.name, layout.limitLabels);
+    const used = ` ~${points(w.used)} of ${points(w.allowance)}`;
+    parts.push({
+      name: w.name,
+      el: h(
+        "button",
+        { class: "seg limit", "data-go": "usage", "aria-label": `your allowance ${label}` },
+        h("span", { class: "c-textMute", text: `${label} ` }),
+        spans(bar.spans),
+        h("span", { class: `c-${bar.role}`, text: used }),
+        w.resetsAt ? h("span", { class: "c-textMute", text: ` ${resetTime(w.resetsAt, state.now)}` }) : false,
+      ),
+    });
+  }
+  for (const part of reserveParts(state, mine)) parts.push(part);
+  return parts;
+}
+
+/** The account's own percent, once it reaches the reserve: that is what stops a guest. */
+function reserveParts(state: WebState, mine: StandingWindow[]): { name: string; el: Child }[] {
+  return shownWindows(state).flatMap((w) => {
+    const reserve = mine.find((s) => s.name === w.name)?.reserve;
+    if (reserve === undefined || w.usedPercent < reserve) return [];
+    return [
+      { name: "account", el: h("span", { class: "seg c-warn", text: `account ${Math.round(w.usedPercent)}% used` }) },
+    ];
   });
 }
 

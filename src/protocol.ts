@@ -640,10 +640,48 @@ export type CoreMessage =
       text: string;
       parent?: CallId;
       subagent?: SubagentId;
-    };
+    }
+  /** A running subagent's spend so far, as the backend reports it. Never stored (kb/subagent-bar.md). */
+  | {
+      type: "subagent_progress";
+      session: SessionId;
+      agent: AgentId;
+      subagent: SubagentId;
+      usage: SubagentUsage;
+    }
+  /**
+   * A subagent's own context after its last request, and the window of its model once known. Never
+   * stored, and only when the backend says which subagent wrote the message.
+   */
+  | {
+      type: "subagent_context";
+      session: SessionId;
+      agent: AgentId;
+      subagent: SubagentId;
+      usedTokens: number;
+      windowTokens?: number;
+      model?: string;
+    }
+  /**
+   * A limited device's own place in each window of an account (kb/guest-limits.md). To that device
+   * alone: its allowance, its estimate and the owner's reserve are its own.
+   */
+  | { type: "standing"; profile: string; windows: StandingWindow[]; at?: number };
 
 /** `name` is the backend's own, such as `five_hour`. `resetsAt` is in ms. */
 export type LimitWindow = { name: string; usedPercent: number; resetsAt?: number };
+
+/** A limited device's share of one window, in percent points of the account's limit. */
+export type StandingWindow = {
+  name: string;
+  /** Its allowance for the window. */
+  allowance: number;
+  /** What it has spent of it, by estimate. */
+  used: number;
+  resetsAt?: number;
+  /** The owner's reserve: the account's used percent above which no guest starts a turn. */
+  reserve?: number;
+};
 
 export type Result =
   | { type: "done" }

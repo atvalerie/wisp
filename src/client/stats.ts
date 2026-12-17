@@ -49,7 +49,8 @@ export function windowHead(w: StatsWindow): string {
   return parts.join("   ");
 }
 
-const points = (n: number) => `${Math.round(n * 10) / 10}%`;
+/** A percent point of a window, by estimate: 12.4, 3, 0.6. */
+export const points = (n: number) => `${Math.round(n * 10) / 10}%`;
 
 /** "~12% of 20%": the `~` marks the estimate. Empty when there is neither. */
 export function usedText(p: StatsWindow["people"][number]): string {

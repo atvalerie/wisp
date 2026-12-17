@@ -183,3 +183,33 @@ test("limit windows: only the listed ones show, with their labels or a short for
   unlabelled.limits = { claude: three };
   expect(shot(unlabelled).line(9)).toContain("sevenday ━━━━━━━━━━ 87%");
 });
+
+test("a limited device's bar shows its own allowance instead of the account's, and the account once it nears the reserve", () => {
+  const state = layoutState({ layout: { sidebarShown: false } }, 140, 10);
+  state.limits = { claude: LIMITS };
+  state.standing = {
+    default: [
+      { name: "five_hour", allowance: 20, used: 12, resetsAt: NOW + 2 * 3600_000, reserve: 90 },
+      { name: "seven_day", allowance: 10, used: 3, resetsAt: NOW + 3 * 86400_000, reserve: 90 },
+    ],
+  };
+  const s = shot(state);
+  const status = s.line(9);
+  expect(status).toContain("yours");
+  expect(status).toContain("5h");
+  expect(status).toContain("~12% of 20%");
+  expect(status).toContain("~3% of 10%");
+  // The account's own 28% and 85% are not the guest's business until the reserve is reached.
+  expect(status).not.toContain("72%");
+  expect(status).not.toContain("15%");
+  expect(status).not.toContain("account");
+  // 12 of 20 spent leaves 40% of the allowance: a warn meter, six cells empty.
+  expect(s.grid.roleOf("~12% of 20%")).toBe("warn");
+  expect(s.grid.roles()[9]).toContain(`meterSpent@${s.grid.rows()[9]!.indexOf("5h") + 3} warn@`);
+
+  // The account is at 85% and the reserve at 60: now the bar says so.
+  const over = layoutState({ layout: { sidebarShown: false } }, 140, 10);
+  over.limits = { claude: LIMITS };
+  over.standing = { default: [{ name: "seven_day", allowance: 10, used: 3, resetsAt: NOW, reserve: 60 }] };
+  expect(shot(over).line(9)).toContain("account 85% used");
+});

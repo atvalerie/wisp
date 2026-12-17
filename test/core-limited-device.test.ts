@@ -177,3 +177,21 @@ test("a limited full-access device shares the pool, gets the caps, and is a gues
   const { session: capped } = await ask(bo, { type: "create_session", cwd: dir!.path });
   expect(capped.agents[0]).toMatchObject({ model: "fake-1", effort: "low" });
 });
+
+test("a limited device is told its own allowance, its estimate and the reserve, and nobody else is", async () => {
+  const { owner, ann, bo, boId } = await setup();
+  await ask(owner, { type: "set_guest_limits", reserve: { five_hour: 60 } });
+  await ask(owner, { type: "set_guest_limits", device: boId, rule: { allowance: { five_hour: 20 } } });
+  await ask(owner, { type: "set_device", device: boId, limited: true });
+  const s = await session(bo);
+  await turn(bo, s);
+  const told = (await bo.next((m: any) => m.type === "standing", 3000)) as any;
+  expect(told).toMatchObject({
+    profile: "a",
+    windows: [{ name: "five_hour", allowance: 20, reserve: 60 }],
+  });
+  // Half of the account's five hours was spent by this device alone, so it burnt all 50 points.
+  expect(told.windows[0].used).toBeGreaterThan(0);
+  // The other limited device was never told anything about bo's turn.
+  expect(ann.seen.some((m: any) => m.type === "standing")).toBe(false);
+});

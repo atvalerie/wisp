@@ -81,7 +81,10 @@ test("alt+u lists main's new commits and enter updates, alt+c and /changelog sho
   expect(launchedState.panel?.kind).toBe("changelog");
   const s = shot(launchedState).text;
   expect(s).toContain("Changelog");
-  expect(s).toContain("2026.12.0");
+  // Unreleased grows past the panel's rows, so the newest release is a page down.
+  expect(s).toContain("Guests and chosen devices of full access can be limited");
+  handle(launchedState, { type: "key", key: key("pagedown") });
+  expect(shot(launchedState).text).toContain("2026.12.0");
   handle(launchedState, { type: "key", key: key("escape") });
   expect(launchedState.panel).toBeUndefined();
   for (const c of "/changelog") handle(launchedState, { type: "key", key: key(c, { text: c }) });

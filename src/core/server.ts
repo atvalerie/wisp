@@ -3,7 +3,15 @@ import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import type { UnixSocketListener } from "bun";
 import { buildId } from "../build.ts";
-import { type CoreMessage, type GuestNote, type Hello, PROTOCOL, type Request, type SessionId } from "../protocol.ts";
+import {
+  type CoreMessage,
+  type GuestNote,
+  type Hello,
+  type LimitValues,
+  PROTOCOL,
+  type Request,
+  type SessionId,
+} from "../protocol.ts";
 import { printable } from "../wire/text.ts";
 import type { Baseline } from "./driver.ts";
 import { GuestAccounts } from "./guest-accounts.ts";
@@ -107,6 +115,41 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     limitedDevices: () => remote?.limited() ?? [],
     defaultProfile: () => settings.defaultProfile(),
   });
+  /**
+   * What each account's windows hold for a limited device: its allowance, its estimate and the
+   * owner's reserve, sent to that device alone (kb/guest-standing.md).
+   */
+  function standingMessages(device: string): CoreMessage[] {
+    // A guest may run on the accounts of its list; a limited device of full access on any.
+    const wanted =
+      hooks.deviceReach?.(device) === "own"
+        ? (hooks.guestProfiles?.(device) ?? [settings.defaultProfile()])
+        : settings.specs.map((spec) => spec.id);
+    const out: CoreMessage[] = [];
+    for (const profile of new Set(wanted)) {
+      const windows = plan.standing(device, profile).map((w) => {
+        const reserve = guestLimits.reserve[w.name as keyof LimitValues];
+        return {
+          name: w.name,
+          allowance: w.allowance,
+          used: w.used,
+          ...(w.resetsAt !== undefined ? { resetsAt: w.resetsAt } : {}),
+          ...(reserve !== undefined ? { reserve } : {}),
+        };
+      });
+      if (windows.length) out.push({ type: "standing", profile, windows, at: Date.now() });
+    }
+    return out;
+  }
+
+  /** Tells each connected limited device where it stands now, after a turn or a change of its limits. */
+  function standingPushed() {
+    for (const peer of peers) {
+      if (peer.local || !peer.device || !hooks.deviceLimited?.(peer.device.id)) continue;
+      for (const message of standingMessages(peer.device.id)) peer.send(message);
+    }
+  }
+
   const hooks: SessionHooks = {
     data,
     makeDriver: options.makeDriver,
@@ -124,6 +167,8 @@ export async function startCore(options: CoreOptions): Promise<Core> {
         event.type === "turn_ended" ||
         event.type === "agent_profile";
       if (remote && pushable) remote.sessionEvent(pushSession(session), event);
+      // A finished turn is what moves a guest's estimate, so it learns where it stands before long.
+      if (event.type === "turn_ended") standingPushed();
     },
     limited: (session) => remote?.limit(pushSession(session)),
     limits: limits.reported,
@@ -189,6 +234,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     notesChanged,
     guestAccounts,
     guestLimits,
+    guestsChanged: standingPushed,
   };
 
   claimSocket(path);
@@ -338,6 +384,9 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     for (const message of limits.messages()) {
       const shown = own ? forOwn({ sessions, workers }, peer.device!.id, message) : message;
       if (shown) peer.send(shown);
+    }
+    if (peer.device && hooks.deviceLimited?.(peer.device.id)) {
+      for (const message of standingMessages(peer.device.id)) peer.send(message);
     }
     const defaults = settings.agentDefaults();
     // Asked again if the warm-up failed: pushed when it answers.

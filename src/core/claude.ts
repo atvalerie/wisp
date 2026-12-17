@@ -27,6 +27,7 @@ import {
   type ModelOption,
   type Option,
   type QuestionAnswer,
+  type SubagentId,
   type Usage,
 } from "../protocol.ts";
 import { spawnIn, type Units, units } from "../units.ts";
@@ -266,6 +267,10 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   const blocks = new Map<string, number>();
   /** The usage last seen of each API message this turn: Claude Code repeats it per content block. */
   const spent = new Map<string, { input: number; output: number; cacheRead: number; cacheWrite: number }>();
+  /** When each running subagent's progress was last told to clients, so its row updates once a second. */
+  const told = new Map<SubagentId, number>();
+  /** The context window of each model this turn has run, as the backend's own report gives it. */
+  const modelWindows = new Map<string, number>();
   /** Reports what a message spent beyond what it said before, so a guest's turn can be held to its allowance. */
   const spend = (
     id: string,
@@ -589,7 +594,12 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         } else if (m.subtype === "task_started") {
           if (!subagents.started(m)) tasks.set(m.task_id, m.description);
         } else if (m.subtype === "task_progress") {
-          subagents.progress(m);
+          const at = Date.now();
+          const last = told.get(m.task_id);
+          if (last === undefined || at - last >= 1_000) {
+            told.set(m.task_id, at);
+            subagents.progress(m);
+          }
         } else if (m.subtype === "task_updated") {
           subagents.updated(m);
         } else if (m.subtype === "task_notification") {
@@ -653,7 +663,20 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
             }
           }
         }
-        if (parent) subagents.model(subagent, m.message.model);
+        if (parent) {
+          subagents.model(subagent, m.message.model);
+          // Its own context, counted as the session's: what that request filled, against its model's window.
+          if (subagent && m.message.usage) {
+            const size = modelWindows.get(m.message.model) ?? (m.message.model === context?.model ? window : undefined);
+            ctx.emit({
+              type: "subagent_context",
+              subagent,
+              usedTokens: requestSize(m.message.usage),
+              ...(size ? { windowTokens: size } : {}),
+              model: m.message.model,
+            });
+          }
+        }
         if (m.message.usage) spend(m.message.id, m.message.usage);
         for (const block of m.message.content) {
           const index = blocks.get(m.message.id) ?? 0;
@@ -733,6 +756,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         blocks.clear();
         spent.clear();
         asked.clear();
+        told.clear();
         subagents.turnEnded(cancelled);
         if (claudeSession) void suggestTitle(claudeSession);
         if (!turn) return;
@@ -755,6 +779,9 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           end("failed", failure, usage);
         } else {
           end("completed", undefined, usage);
+        }
+        for (const [model, used] of Object.entries(m.modelUsage ?? {})) {
+          if (used?.contextWindow) modelWindows.set(model, used.contextWindow);
         }
         window = (context && m.modelUsage[context.model]?.contextWindow) ?? window;
         void measure(run!.q, context?.used, window);

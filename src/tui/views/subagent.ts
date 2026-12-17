@@ -1,10 +1,12 @@
 import { plainLine } from "../../client/plain.ts";
 import type { Item, Subagent } from "../../client/transcript.ts";
 import { inner } from "../../client/transcript.ts";
+import type { SubagentUsage } from "../../protocol.ts";
+import type { Glyphs } from "../defaults.ts";
 import type { Line, Span } from "../grid.ts";
 import { wrap } from "../inline.ts";
 import { clean, width as textWidth, truncate } from "../text.ts";
-import { seconds, spinner, tokens } from "./parts.ts";
+import { joined, meter, modelRole, pill, readableModel, seconds, spinner, tokens } from "./parts.ts";
 import type { Ctx, Row } from "./transcript.ts";
 
 /** A subagent's target and open id: a click opens it in the side pane, the key for all opens every block. */
@@ -93,6 +95,71 @@ export function spent(sub: Subagent): string {
   ]
     .filter(Boolean)
     .join("   ");
+}
+
+/** One way to draw its row: a cell count for the meter, and which segments it carries. */
+export type Shape = { cells: number; window: boolean; label: boolean; calls: boolean; time: boolean };
+
+/** The shapes it is drawn with, richest first: the row keeps the first that fits (kb/subagent-bar.md). */
+const SHAPES: Shape[] = [
+  { cells: 10, window: true, label: true, calls: true, time: true },
+  { cells: 10, window: true, label: true, calls: true, time: false },
+  { cells: 8, window: true, label: true, calls: true, time: false },
+  { cells: 6, window: true, label: true, calls: true, time: false },
+  { cells: 5, window: true, label: true, calls: false, time: false },
+  { cells: 5, window: false, label: true, calls: false, time: false },
+  { cells: 0, window: false, label: false, calls: false, time: false },
+];
+
+/** What it spent so far: its own report while it runs, its end once it ended. */
+function spendOf(sub: Subagent): SubagentUsage | undefined {
+  return sub.ended?.usage ?? sub.progress;
+}
+
+/** What drawing its row needs of the settings, which the web has without a session's context. */
+export type RowStyle = { settings: { glyphs: Glyphs; layout: { meterUsedFirst: boolean } }; now: number };
+
+/** Its row's segments for one shape: model, context, tool calls and time, as the bar has them. */
+export function summaryGroups(sub: Subagent, ctx: RowStyle, shape: Shape = SHAPES[0]!): Span[][] {
+  const { glyphs, layout } = ctx.settings;
+  const groups: Span[][] = [];
+  const model = sub.model ?? sub.ended?.model;
+  if (model) groups.push(pill(readableModel(model), modelRole(model), glyphs));
+  // While it runs, its own context; once it ended, what the whole of it spent.
+  const context = sub.ended ? undefined : sub.context;
+  if (context && shape.window && context.windowTokens) {
+    const bar = meter(1 - context.usedTokens / context.windowTokens, glyphs, layout.meterUsedFirst, shape.cells);
+    const left = shape.label ? [{ text: "ctx ", style: { fg: "textMute" } }] : [];
+    const used = `${tokens(context.usedTokens)}/${tokens(context.windowTokens)}`;
+    groups.push([...left, ...bar.spans, { text: ` ${used}`, style: { fg: bar.role } }]);
+  } else if (context) {
+    const left = shape.label ? [{ text: "ctx ", style: { fg: "textMute" } }] : [];
+    groups.push([...left, { text: tokens(context.usedTokens), style: { fg: "textMute" } }]);
+  } else if (sub.ended?.usage) {
+    groups.push([{ text: `${tokens(sub.ended.usage.tokens)} tok`, style: { fg: "textMute" } }]);
+  }
+  const spend = spendOf(sub);
+  if (shape.calls && spend?.toolUses) {
+    const n = spend.toolUses;
+    groups.push([{ text: `${n} call${n === 1 ? "" : "s"}`, style: { fg: "textDim" } }]);
+  }
+  // The backend's own count while it runs, its ended figure once it ended, else the clock.
+  const ms = spend?.durationMs ?? (sub.started === undefined ? undefined : ctx.now - sub.started);
+  if (shape.time && ms && ms > 0) groups.push([{ text: seconds(ms), style: { fg: "textDim" } }]);
+  return groups;
+}
+
+/**
+ * Its summary row in `room` cells: the model it runs, the context it fills, its tool calls and its
+ * time, keeping the first shape that fits. Empty when there is nothing to say about it yet.
+ */
+export function subagentSummary(sub: Subagent, ctx: RowStyle, room: number): Line {
+  let line: Line = [];
+  for (const shape of SHAPES) {
+    line = joined(summaryGroups(sub, ctx, shape));
+    if (textWidth(line.map((s) => s.text).join("")) <= room) break;
+  }
+  return line;
 }
 
 /** Its heading in `room` cells: a spinner or mark, its description, kind and state. */

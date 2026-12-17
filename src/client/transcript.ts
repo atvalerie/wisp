@@ -25,6 +25,21 @@ export class Transcript {
       this.#event(update.event);
       return;
     }
+    if (update.type === "subagent_progress") {
+      const live = this.#subagents.get(key(update.agent, update.subagent));
+      if (live) live.progress = update.usage;
+      return;
+    }
+    if (update.type === "subagent_context") {
+      const live = this.#subagents.get(key(update.agent, update.subagent));
+      if (!live) return;
+      if (update.model) live.model = update.model;
+      live.context = {
+        usedTokens: update.usedTokens,
+        ...(update.windowTokens ? { windowTokens: update.windowTokens } : {}),
+      };
+      return;
+    }
     let item = this.#partial.get(update.id);
     if (!item) {
       const turn = this.#open(update.agent) ?? this.#late(update);

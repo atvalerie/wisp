@@ -2,8 +2,8 @@ import type { Item, Subagent, Turn } from "../../client/transcript.ts";
 import type { Grid, Line } from "../grid.ts";
 import { type Box, idColor, placeholder } from "../kitty.ts";
 import { openView, type SessionView, type State } from "../state.ts";
-import { width as textWidth, truncate } from "../text.ts";
-import { allSubagents, spent, subagentHead } from "./subagent.ts";
+import { width as textWidth } from "../text.ts";
+import { allSubagents, subagentHead } from "./subagent.ts";
 import type { Question } from "./tool.ts";
 import { type Ctx, collect, itemsRows, type Row } from "./transcript.ts";
 
@@ -29,7 +29,7 @@ export function sideOf(view: SessionView | undefined): Side | undefined {
   return sub && turn ? { sub, turn, all } : undefined;
 }
 
-/** Its stream at `width`: what it spent, what it was asked, then its items drawn as the top level is. */
+/** Its stream at `width`: what it was asked, then its items drawn as the top level is. */
 export function sideRows(ctx: Ctx, side: Side, width: number): Row[] {
   const { sub, turn } = side;
   const questions = new Map<string, Question>();
@@ -37,9 +37,6 @@ export function sideRows(ctx: Ctx, side: Side, width: number): Row[] {
   collect(turn.items, questions, new Set(), names);
   const inner = { ...ctx, questions, subagentNames: names, turnEnded: !!turn.ended };
   const rows: Row[] = [];
-  const cost = spent(sub);
-  if (cost)
-    rows.push({ line: [{ text: truncate(cost, width, ctx.settings.glyphs.ellipsis), style: { fg: "textMute" } }] });
   if (sub.prompt) {
     rows.push({ line: [{ text: "asked to", style: { fg: "textMute", italic: true } }] });
     const asked: Item = { kind: "message", id: `side:${sub.id}:prompt`, text: sub.prompt, done: true };

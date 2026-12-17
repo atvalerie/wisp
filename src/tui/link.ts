@@ -133,6 +133,8 @@ export function startLink(state: State, opts: LinkOptions) {
       } else if (push.type === "limits") {
         state.limits = { ...state.limits, [push.backend]: push.windows };
         state.profileLimits = { ...state.profileLimits, [push.profile]: push.windows };
+      } else if (push.type === "standing") {
+        state.standing = { ...state.standing, [push.profile]: push.windows };
       } else if (push.type === "profiles") {
         profilesArrived(state, push.profiles);
       } else if (push.type === "error") {

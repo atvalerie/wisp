@@ -132,6 +132,7 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
           workerPushed(state, p);
         else if (p.type === "core_info") infoArrived(p);
         else if (p.type === "limits") state.limits = { ...state.limits, [p.profile]: { windows: p.windows, at: p.at } };
+        else if (p.type === "standing") state.standing = { ...state.standing, [p.profile]: p.windows };
         else if (p.type === "error") notice(state, p.message, "warn");
         else if (p.type === "introduced") deps.introduced?.(core.name, p.by, p.cores);
         else if (p.type === "file_progress") progressArrived(state, p);

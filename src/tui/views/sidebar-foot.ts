@@ -2,7 +2,7 @@ import { profileLabel } from "../../client/accounts.ts";
 import type { Line } from "../grid.ts";
 import { openAgent, type State } from "../state.ts";
 import { width as textWidth, truncate } from "../text.ts";
-import { limitGroups, limitWindows } from "./status.ts";
+import { limitGroups, limitWindows, reserveGroups, standingGroups } from "./status.ts";
 
 /** A row pinned under the sidebar's list. `target`: what a click on it opens. */
 export type FootRow = { line: Line; target?: "usage" | "settings" };
@@ -32,6 +32,11 @@ function usageRows(state: State, width: number): FootRow[] {
     rows.push({ line, target: "usage" });
   }
   for (const group of limitGroups(state, limitWindows(state, agent), width)) {
+    rows.push({ line: group, target: "usage" });
+  }
+  // A limited device's own allowance, under the account's windows (kb/guest-limits.md).
+  const mine = state.standing[id] ?? [];
+  for (const group of [...standingGroups(state, mine, width), ...reserveGroups(limitWindows(state, agent), mine)]) {
     rows.push({ line: group, target: "usage" });
   }
   return rows;

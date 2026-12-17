@@ -8,6 +8,7 @@ import { barParts, modelText, shownWindows, stateEl, stateNow } from "./bar.ts";
 import { type Child, h } from "./dom.ts";
 import { progressText, sendingNow } from "./files.ts";
 import { spans } from "./markdown.ts";
+import { agentOf } from "./sheets.ts";
 import { connText, type WebState } from "./state.ts";
 
 const { glyphs } = DEFAULTS.theme;
@@ -21,16 +22,21 @@ export function barRowEls(state: WebState): Child[] {
   const st = stateNow(state);
   const trouble = state.conn.state !== "connected";
   const going = sendingNow(state)[0];
+  // A limited device reads its own allowance: that is the number that stops it.
+  const mine = state.standing[agentOf(state)?.profile ?? "default"] ?? [];
+  const tightMine = mine.filter((w) => w.allowance > 0).sort((a, b) => b.used / b.allowance - a.used / a.allowance)[0];
   const tight = shownWindows(state).sort((a, b) => b.usedPercent - a.usedPercent)[0];
   let usage: Child = false;
-  if (tight) {
-    const left = Math.max(0, Math.min(100, Math.round(100 - tight.usedPercent)));
-    const bar = meter(left / 100, glyphs, layout.meterUsedFirst, 5);
+  if (tightMine || tight) {
+    const left = tightMine
+      ? Math.max(0, Math.min(1, 1 - tightMine.used / tightMine.allowance))
+      : Math.max(0, Math.min(100, Math.round(100 - tight!.usedPercent))) / 100;
+    const bar = meter(left, glyphs, layout.meterUsedFirst, 5);
     usage = h(
       "span",
       { class: "row-usage" },
       spans(bar.spans),
-      h("span", { class: `c-${bar.role}`, text: ` ${left}%` }),
+      h("span", { class: `c-${bar.role}`, text: ` ${Math.round(left * 100)}%` }),
     );
   }
   return [

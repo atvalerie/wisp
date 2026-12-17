@@ -10,6 +10,7 @@ import type {
   Result,
   SessionId,
   SessionInfo,
+  StandingWindow,
   WorkerInfo,
 } from "../protocol.ts";
 import type { Lent } from "../worker/lent.ts";
@@ -149,6 +150,8 @@ export type State = {
   graphics: Graphics;
   limits: Record<string, LimitWindow[]>;
   profileLimits: Record<string, LimitWindow[]>;
+  /** A limited device's own allowance per profile this core told it about (kb/guest-limits.md). */
+  standing: Record<string, StandingWindow[]>;
   profiles: Profile[];
   /** Per backend, what a prompt in a new session would run with, for the empty state. */
   agentDefaults: Record<string, AgentDefaults>;
@@ -223,6 +226,7 @@ export function initialState(settings: Settings, size: State["size"], cwd: strin
     graphics: { supported: false, cell: { width: 8, height: 16 }, files: new WeakMap() },
     limits: {},
     profileLimits: {},
+    standing: {},
     profiles: [],
     agentDefaults: {},
     choices: new Map(),

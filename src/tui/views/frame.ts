@@ -30,6 +30,7 @@ import { paintRows, sideHead, sideHints, sideOf, sideOpen, sideRows, sideSplit }
 import { sidebarRows, sidebarWindow } from "./sidebar.ts";
 import { sidebarFoot } from "./sidebar-foot.ts";
 import { statusLine } from "./status.ts";
+import { subagentSummary } from "./subagent.ts";
 import { type Ctx, type Row, transcriptRows } from "./transcript.ts";
 
 type Rule = (x: number, y: number, n: number, glyph: string) => void;
@@ -159,18 +160,35 @@ export function transcriptWindow(state: State, g: Geometry): { rows: Row[]; top:
   return { rows, top, newBelow: !view.scroll.follow && rows.length > view.scroll.seen && top < bottom };
 }
 
-/** The side pane's body below its heading and above its hints, its rows and the first one shown. */
+/** The side pane's body below its heading and summary row, and above its hints, with the rows it shows. */
 export function sideWindow(state: State, g: Geometry) {
   const view = openView(state);
   const side = sideOf(view);
   if (!side || !g.side || !view?.side) return undefined;
   const hints = g.side.height >= 6 ? 1 : 0;
-  const body = { x: g.side.x, y: g.side.y + 1, width: g.side.width, height: Math.max(0, g.side.height - 1 - hints) };
-  const rows = sideRows(viewCtx(state, view), side, body.width);
+  const ctx = viewCtx(state, view);
+  // Its summary row, when the pane has room for it and something to say about it.
+  const summary = g.side.height >= 5 ? subagentSummary(side.sub, ctx, g.side.width) : [];
+  const taken = summary.length ? 1 : 0;
+  const body = {
+    x: g.side.x,
+    y: g.side.y + 1 + taken,
+    width: g.side.width,
+    height: Math.max(0, g.side.height - 1 - taken - hints),
+  };
+  const rows = sideRows(ctx, side, body.width);
   const scroll = view.side.scroll;
   const bottom = Math.max(0, rows.length - body.height);
   const top = scroll.follow ? bottom : Math.min(scroll.top, bottom);
-  return { side, body, hints, rows, top, newBelow: !scroll.follow && rows.length > scroll.seen && top < bottom };
+  return {
+    side,
+    summary,
+    body,
+    hints,
+    rows,
+    top,
+    newBelow: !scroll.follow && rows.length > scroll.seen && top < bottom,
+  };
 }
 
 /** What drawing a session's items needs: the settings, the clock and what is open, folded or marked. */
@@ -316,7 +334,9 @@ function drawSide(state: State, grid: Grid, g: Geometry, images: Map<number, Box
   const { glyphs } = state.settings;
   if (!side.full) for (let y = side.y; y < side.y + side.height; y++) rule(side.rule, y, 1, glyphs.ruleVertical);
   const focused = side.full || !!view.side?.focus;
-  grid.line(side.x, side.y, sideHead(viewCtx(state, view), win.side, side.width, focused), side.x + side.width);
+  const ctx = viewCtx(state, view);
+  grid.line(side.x, side.y, sideHead(ctx, win.side, side.width, focused), side.x + side.width);
+  if (win.summary.length) grid.line(side.x, side.y + 1, win.summary, side.x + side.width);
   paintRows(grid, win.rows, win.top, win.body, images);
   if (win.newBelow) newBelowMark(grid, win.body, glyphs.newBelow);
   if (win.hints) {

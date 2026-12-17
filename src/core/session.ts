@@ -795,6 +795,12 @@ export class Session {
       for (const subscriber of this.subscribers) subscriber(message);
       return;
     }
+    if (out.type === "subagent_progress" || out.type === "subagent_context") {
+      // Live only: a watching client draws its row from it, and the log keeps none of it.
+      const message: CoreMessage = { ...out, session: this.id, agent: agent.id };
+      for (const subscriber of this.subscribers) subscriber(message);
+      return;
+    }
     if (out.type === "turn_ended") {
       if (!agent.turn) return;
       if (agent.stopWhy) {

@@ -214,3 +214,39 @@ test("a subagent carries the prompt of the Agent call that started it", () => {
   walk(t.turns[0]!.items);
   expect(subs).toEqual({ t1: "Find the pairing code.\nReport the files.", t2: undefined });
 });
+
+test("a running subagent's spend and its own context are kept on it, and the log keeps neither", () => {
+  const t = fed([call("c1"), started("s1", { call: "c1" })]);
+  const sub = inner(t.turns[0]!.items[0]!)[0] as Subagent;
+  t.apply({
+    type: "subagent_context",
+    session: "s",
+    agent: a,
+    subagent: "s1",
+    usedTokens: 62_000,
+    windowTokens: 200_000,
+    model: "claude-haiku-4-5",
+  });
+  t.apply({
+    type: "subagent_progress",
+    session: "s",
+    agent: a,
+    subagent: "s1",
+    usage: { tokens: 61_000, toolUses: 8, durationMs: 134_000 },
+  });
+  expect(sub).toMatchObject({
+    model: "claude-haiku-4-5",
+    context: { usedTokens: 62_000, windowTokens: 200_000 },
+    progress: { tokens: 61_000, toolUses: 8, durationMs: 134_000 },
+  });
+  expect(sub.ended).toBeUndefined();
+  // One for a subagent this transcript never saw says nothing.
+  t.apply({
+    type: "subagent_progress",
+    session: "s",
+    agent: a,
+    subagent: "ghost",
+    usage: { tokens: 1, toolUses: 1, durationMs: 1 },
+  });
+  expect(shape(t.turns[0]!.items)).toEqual(["tool c1", "  subagent s1"]);
+});
