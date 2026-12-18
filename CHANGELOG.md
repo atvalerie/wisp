@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The agent can start a thread, a new session beside yours that works on its own, and tell you how it is going when you ask. It asks before starting one unless the session is in yolo
+
 ## 2026.12.1 (2026-12-17)
 
 - What woke the agent (a finished background task) is one short row, not the whole command

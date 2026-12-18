@@ -37,12 +37,13 @@ import {
   FILE_TOOLS,
   type FileToolsAround,
   fetchGuard,
-  filesServer,
   fileTools,
   SEND_FILE,
+  wispServer,
 } from "./claude-files.ts";
 import { fileChange, limitWindows, resultContent, toolTitle } from "./claude-results.ts";
 import { ClaudeSubagents } from "./claude-subagents.ts";
+import { START_THREAD, THREAD_TOOLS, threadGuard, threadTools } from "./claude-threads.ts";
 import { lentText, shownTool, WorkerChanges, workerDecision, workerOptions } from "./claude-worker.ts";
 import { mcpNames } from "./claude-worker-mcp.ts";
 import type { AgentChoice, Baseline, Driver, DriverContext } from "./driver.ts";
@@ -304,7 +305,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   const names = new Map<CallId, string>();
   const inputs = new Map<CallId, unknown>();
   const workerChanges = new WorkerChanges();
-  /** `send_file` calls not yet run, by their input: its handler is not told its call id. */
+  /** `send_file`, `fetch_file` and `start_thread` calls not yet run, by their input: a handler is not told its call id. */
   const sends = new Map<string, CallId[]>();
   /** The mode Claude Code last reported, else the one chosen. */
   let modeNow: string | undefined;
@@ -338,10 +339,9 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   const profile = (): ProfileSpec => specOf(chosen.profile ?? DEFAULT_PROFILE);
   const configDir = (p = profile()) => p.dir ?? claudeConfigDir();
 
-  /** The send tools' view of this driver: its mode, its questions and its calls. */
-  function filesAround(files: NonNullable<DriverContext["files"]>): FileToolsAround {
+  /** The wisp tools' view of this driver: its mode, its questions and its calls. */
+  function toolsAround(): Omit<FileToolsAround, "files"> {
     return {
-      files,
       mode: () => modeNow ?? chosen.mode,
       stopped: () => sendStop.signal,
       callOf(input) {
@@ -430,19 +430,22 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     toldLent = JSON.stringify(ctx.worker?.folders?.() ?? []);
     startedTools = toolsNow();
     startedNames = mcpNames(ctx.worker?.tools?.() ?? []);
-    const files = ctx.files && filesAround(ctx.files);
+    const own = [
+      ...(ctx.files ? fileTools({ files: ctx.files, ...toolsAround() }) : []),
+      ...(ctx.threads ? threadTools({ threads: ctx.threads, ...toolsAround() }) : []),
+    ];
     const { append, ...hands } = ctx.worker
       ? workerOptions(
           ctx.worker,
           ctx.cwd,
           options.append?.(),
           (tool, input, change) => workerChanges.add(tool, input, change),
-          files ? fileTools(files) : [],
+          own,
         )
       : {
           append: options.append?.(),
-          ...(files
-            ? { mcpServers: { wisp: filesServer(files) }, hooks: { PreToolUse: [{ hooks: [fetchGuard] }] } }
+          ...(own.length
+            ? { mcpServers: { wisp: wispServer(own) }, hooks: { PreToolUse: [{ hooks: [fetchGuard, threadGuard] }] } }
             : {}),
         };
     const q = (options.query ?? query)({
@@ -483,8 +486,10 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           // The agent's own questions are answered, never allowed or rejected, in every mode.
           const questions = name === ASK_TOOL ? questionsFrom(input) : undefined;
           if (questions) return askQuestions(input, questions, signal, toolUseID, agentID);
-          // A send asks for itself, in every mode (claude-files.ts).
-          if (FILE_TOOLS.includes(name)) return Promise.resolve({ behavior: "allow" as const });
+          // A send or a thread asks for itself, in every mode (claude-files.ts, claude-threads.ts).
+          if (FILE_TOOLS.includes(name) || THREAD_TOOLS.includes(name)) {
+            return Promise.resolve({ behavior: "allow" as const });
+          }
           const decided = ctx.worker ? workerDecision(name, chosen.mode, startedNames) : "ask";
           if (decided === "allow") return Promise.resolve({ behavior: "allow" as const });
           if (decided === "deny") {
@@ -690,7 +695,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
             ctx.emit({ type: "thinking", id, text: block.thinking, ...from });
           } else if (block.type === "tool_use") {
             names.set(block.id, block.name);
-            if (block.name === SEND_FILE || block.name === FETCH_FILE) {
+            if (block.name === SEND_FILE || block.name === FETCH_FILE || block.name === START_THREAD) {
               const key = JSON.stringify(block.input);
               sends.set(key, [...(sends.get(key) ?? []), block.id]);
             }

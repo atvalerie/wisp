@@ -1,7 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute, join, posix, win32 } from "node:path";
 import { writeEdits } from "../config-edit.ts";
-import type { ConfigEdit, CoreInfo, CoreMessage, Profile, Request, Result, SessionId } from "../protocol.ts";
+import type { Actor, ConfigEdit, CoreInfo, CoreMessage, Profile, Request, Result, SessionId } from "../protocol.ts";
 import { printable } from "../wire/text.ts";
 import { readStoredImage, savePromptImages } from "./attachments.ts";
 import { editsProblem } from "./config-check.ts";
@@ -121,16 +121,8 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       }
       need(r.title === undefined || typeof r.title === "string", "title must be a string");
       need(optionalString(r.like), "like must be a session id");
-      const id = newId(ctx);
-      let like = r.like === undefined ? undefined : sessions.get(r.like)?.choices();
-      // A limited device's session starts inside its caps, whatever it was made like.
-      if (limited && ctx.guestLimits)
-        like = cappedChoice(ctx.guestLimits.ruleFor(limited), like ?? {}, ctx.hooks.defaults ?? {});
-      const session = Session.create(id, r.cwd, titleFrom(r.title ?? ""), by, ctx.hooks, like, worker);
-      sessions.set(id, session);
-      const baseline = settings.baselineOf(session.profileOf());
-      if (baseline) session.fill(baseline);
-      ctx.note(`session ${id} created in ${r.cwd}${worker ? ` on worker ${worker.name}` : ""}`);
+      const like = r.like === undefined ? undefined : sessions.get(r.like)?.choices();
+      const session = newSession(ctx, { cwd: r.cwd, title: r.title ?? "", by, like, worker, limited });
       return { type: "session", session: session.info() };
     }
     case "make_folder": {
@@ -392,6 +384,36 @@ function find(ctx: HandlerContext, id: unknown): Session {
   return session;
 }
 
+/**
+ * A session made, kept and filled with what a prompt would run with. `limited`: the device whose
+ * caps hold, so a session of a limited device starts inside them whatever it was made like.
+ */
+export function newSession(
+  ctx: HandlerContext,
+  made: {
+    cwd: string;
+    title: string;
+    by: Actor;
+    like?: AgentChoice;
+    worker?: Parameters<typeof Session.create>[6];
+    limited?: string;
+    from?: SessionId;
+  },
+): Session {
+  const id = newId(ctx);
+  let like = made.like;
+  if (made.limited && ctx.guestLimits)
+    like = cappedChoice(ctx.guestLimits.ruleFor(made.limited), like ?? {}, ctx.hooks.defaults ?? {});
+  const worker = made.worker;
+  const session = Session.create(id, made.cwd, titleFrom(made.title), made.by, ctx.hooks, like, worker, made.from);
+  ctx.sessions.set(id, session);
+  const baseline = ctx.settings.baselineOf(session.profileOf());
+  if (baseline) session.fill(baseline);
+  const thread = made.from ? ` as a thread of ${made.from}` : "";
+  ctx.note(`session ${id} created in ${made.cwd}${worker ? ` on worker ${worker.name}` : ""}${thread}`);
+  return session;
+}
+
 function newId(ctx: HandlerContext): SessionId {
   while (true) {
     const id = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
@@ -446,7 +468,7 @@ function withinRoot(w: { os: string; root: string }, cwd: unknown): boolean {
 }
 
 /** A worker that now shares another folder takes no prompt for this one, until it shares it again. */
-function unshared(ctx: HandlerContext, session: Session) {
+export function unshared(ctx: HandlerContext, session: Session) {
   const info = session.info();
   const w = info.worker === undefined ? undefined : ctx.workers?.byName(info.worker);
   if (w && w.device === session.workerDevice && !withinLent(w, info.cwd)) {

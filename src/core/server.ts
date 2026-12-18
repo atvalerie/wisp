@@ -29,6 +29,7 @@ import type { RemoteLayer } from "./remote-layer.ts";
 import { Session, type SessionHooks, WispError } from "./session.ts";
 import { coreSettings } from "./settings.ts";
 import { answers, claimSocket } from "./socket.ts";
+import { threadsFor } from "./threads.ts";
 import { Transfers } from "./transfers.ts";
 import { UsageLedger } from "./usage-ledger.ts";
 import { usageStats } from "./usage-stats.ts";
@@ -177,6 +178,8 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     workerFolders: (device) => workers.foldersOf(device),
     workerTools: (device) => workers.toolsOf(device),
     files: (from) => transfers.forSession(from),
+    // `context` is made below, before any session's driver starts.
+    threads: (parent) => threadsFor(context, parent),
     // The reach of a device by id: the pairing looks only at the id.
     deviceReach: (device) => reachOf({ local: false, device: { id: device, name: "" } } as Peer),
     deviceLimited: (device) => remote?.limited().some((d) => d.id === device) ?? false,

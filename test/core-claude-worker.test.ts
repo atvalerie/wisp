@@ -5,6 +5,7 @@ import type { query as sdkQuery } from "@anthropic-ai/claude-agent-sdk";
 import { BUILTIN_TOOL_NAMES } from "@anthropic-ai/claude-agent-sdk";
 import { claudeDriver } from "../src/core/claude.ts";
 import { fetchGuard } from "../src/core/claude-files.ts";
+import { threadGuard } from "../src/core/claude-threads.ts";
 import {
   guard,
   KEEP,
@@ -129,7 +130,7 @@ test("a worker session starts Claude Code with no local file or shell tool, for 
     expect(a.prompt).toContain("Use the wisp tools for everything");
   }
   // A hook refuses any other tool in every mode, subagents included.
-  expect(o.hooks.PreToolUse[0].hooks).toEqual([guard, fetchGuard]);
+  expect(o.hooks.PreToolUse[0].hooks).toEqual([guard, fetchGuard, threadGuard]);
   expect(o.planModeInstructions).toBe(PLAN_INSTRUCTIONS);
   expect(o.strictMcpConfig).toBe(true);
   expect(Object.keys(o.mcpServers)).toEqual(["wisp"]);

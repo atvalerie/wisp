@@ -100,7 +100,8 @@ function signalOf(extra: unknown, around: FileToolsAround): AbortSignal {
   return given instanceof AbortSignal ? AbortSignal.any([given, around.stopped()]) : around.stopped();
 }
 
-/** For a session on the core's machine: these tools beside Claude Code's own. */
-export function filesServer(around: FileToolsAround) {
-  return createSdkMcpServer({ name: "wisp", version: "1", tools: fileTools(around), alwaysLoad: true });
+/** For a session on the core's machine: the wisp tools beside Claude Code's own. */
+// biome-ignore lint/suspicious/noExplicitAny: each tool has its own schema, as createSdkMcpServer takes them
+export function wispServer(tools: SdkMcpToolDefinition<any>[]) {
+  return createSdkMcpServer({ name: "wisp", version: "1", tools, alwaysLoad: true });
 }

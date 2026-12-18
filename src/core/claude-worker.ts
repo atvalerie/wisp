@@ -12,6 +12,7 @@ import { z } from "zod";
 import type { FileChange, WorkChange, WorkTool } from "../protocol.ts";
 import { fetchGuard } from "./claude-files.ts";
 import { fileChange } from "./claude-results.ts";
+import { threadGuard } from "./claude-threads.ts";
 import { mcpNames, workerMcpServers } from "./claude-worker-mcp.ts";
 import type { DriverContext } from "./driver.ts";
 import { GUEST, workerSystemPrompt } from "./worker-prompt.ts";
@@ -294,7 +295,7 @@ export function workerOptions(
     },
     strictMcpConfig: true,
     agents: workerAgents(worker, cwd),
-    hooks: { PreToolUse: [{ hooks: [mcp.length ? guardOf(mcpNames(mcp)) : guard, fetchGuard] }] },
+    hooks: { PreToolUse: [{ hooks: [mcp.length ? guardOf(mcpNames(mcp)) : guard, fetchGuard, threadGuard] }] },
     planModeInstructions: PLAN_INSTRUCTIONS,
     systemPrompt: { type: "custom", prompt: workerSystemPrompt(workerPrompt(worker, cwd), append, guest) },
     settingSources: guest ? [] : ["user"],

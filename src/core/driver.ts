@@ -99,6 +99,8 @@ export type DriverContext = {
   profileSpec?(id: string): ProfileSpec | undefined;
   /** Sending files from this session's computer to another (transfers.ts). */
   files?: SessionFiles;
+  /** Threads the agent starts beside this session (threads.ts). */
+  threads?: SessionThreads;
   /** Every tool runs on this worker, and `cwd` is a path there. `call` always resolves. */
   worker?: {
     name: string;
@@ -165,3 +167,13 @@ export type Driver = {
 };
 
 export type DriverFactory = (backend: string, ctx: DriverContext) => Driver;
+
+/** What `start_thread` and `threads` reach of the core (kb/agent-threads.md). */
+export type SessionThreads = {
+  /** Why no thread can be started from this session now, or undefined. */
+  refused(): string | undefined;
+  /** Starts a session beside this one with `prompt` as its first prompt. Always resolves. */
+  start(prompt: string, title?: string): { ok: boolean; text: string };
+  /** One thread this session started, or all of them, as text for the agent. */
+  read(thread?: string): string;
+};

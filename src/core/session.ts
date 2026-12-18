@@ -30,6 +30,7 @@ import type {
   DriverFactory,
   DriverOutput,
   SessionFiles,
+  SessionThreads,
 } from "./driver.ts";
 import { type Log, openLog } from "./log.ts";
 import type { ProfileSpec } from "./profiles.ts";
@@ -95,6 +96,8 @@ export type SessionHooks = {
   skippedProfile?(profile: string, why: string): void;
   /** What the session's agent may send to other computers, and how (transfers.ts). */
   files?(from: SendFrom): SessionFiles;
+  /** The threads the session's agent may start and read (threads.ts). */
+  threads?(parent: Session): SessionThreads;
   /** The folders a device's worker lends beside its root now (kb/add-dir.md). */
   workerFolders?(device: string): string[];
   /** The tools of a device's worker's own MCP servers now (kb/worker-mcp.md). */
@@ -118,6 +121,8 @@ export class Session {
   private worker: { name: string; os: string; device: string; shell?: string; reach?: "own" } | undefined;
   /** The device whose person made the session, undefined for the core's machine. */
   private creator: string | undefined;
+  /** The session whose agent started this one as a thread. */
+  private parent: SessionId | undefined;
   private title = "";
   /** Who gave the current title: a person (at creation or later) is never overridden. */
   private titledBy: "none" | "person" | "core" | "agent" = "none";
@@ -149,9 +154,16 @@ export class Session {
     hooks: SessionHooks,
     like: AgentChoice = {},
     worker?: { name: string; os: string; device: string; shell?: string; reach?: "own" },
+    from?: SessionId,
   ): Session {
     const session = new Session(id, openLog(logPath(hooks.data, id)), hooks);
-    session.record(by, { type: "session_created", cwd, title, ...(worker ? { worker } : {}) });
+    session.record(by, {
+      type: "session_created",
+      cwd,
+      title,
+      ...(worker ? { worker } : {}),
+      ...(from ? { from } : {}),
+    });
     session.record(CORE, { type: "agent_added", agent: "a1", backend: "claude" });
     const defaults = hooks.defaults ?? {};
     const who = (key: keyof AgentChoice) => (like[key] ? by : CORE);
@@ -244,6 +256,20 @@ export class Session {
   /** The device that started this session, wherever it runs: undefined for the core's machine. */
   get starter(): string | undefined {
     return this.creator ?? this.worker?.device;
+  }
+
+  /** The session whose agent started this one, if a thread. */
+  get from(): SessionId | undefined {
+    return this.parent;
+  }
+
+  /** Where and by whom this session was made, to start a thread like it. */
+  origin(): {
+    cwd: string;
+    by: Actor;
+    worker?: { name: string; os: string; device: string; shell?: string; reach?: "own" };
+  } {
+    return { cwd: this.cwd, by: this.log.events[0]?.by ?? CORE, ...(this.worker ? { worker: this.worker } : {}) };
   }
 
   get events(): readonly Event[] {
@@ -700,6 +726,7 @@ export class Session {
       profileSpec: (id) => this.hooks.profiles?.spec(id),
       ...(this.worker ? { worker: this.hands(this.worker) } : {}),
       ...(this.hooks.files ? { files: this.hooks.files(this.sendFrom()) } : {}),
+      ...(this.hooks.threads ? { threads: this.hooks.threads(this) } : {}),
     });
   }
 
@@ -934,6 +961,7 @@ export class Session {
         this.cwd = event.cwd;
         this.worker = event.worker;
         if (event.by.kind === "user" && event.by.device) this.creator = event.by.device.id;
+        this.parent = event.from;
         this.title = event.title;
         if (event.title) this.titledBy = "person";
         break;
