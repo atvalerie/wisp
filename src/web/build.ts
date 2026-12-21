@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pngOf } from "../client/png.ts";
 import { rasterize } from "../client/raster.ts";
@@ -73,9 +73,16 @@ export async function buildWeb(out = WEB_OUT, minify = true): Promise<Record<str
     outdir: out,
   });
   if (!worker.success) throw new Error(worker.logs.map(String).join("\n"));
-  copyFileSync(join(import.meta.dir, "index.html"), join(out, "index.html"));
   const css = ["style.css", "phone.css"].map((f) => readFileSync(join(import.meta.dir, f), "utf8")).join("\n");
   writeFileSync(join(out, "app.css"), paletteCss() + css);
+  // The script and style are cached for an hour, so the page names them by their content.
+  const stamp = Bun.hash(readFileSync(join(out, "app.js"), "utf8") + readFileSync(join(out, "app.css"), "utf8"))
+    .toString(36)
+    .slice(0, 8);
+  const html = readFileSync(join(import.meta.dir, "index.html"), "utf8")
+    .replace('href="app.css"', `href="app.css?v=${stamp}"`)
+    .replace('src="app.js"', `src="app.js?v=${stamp}"`);
+  writeFileSync(join(out, "index.html"), html);
   writeFileSync(join(out, "manifest.webmanifest"), manifest());
   writeFileSync(join(out, "icon.svg"), iconSvg());
   writeFileSync(join(out, "mark.svg"), markSvg());

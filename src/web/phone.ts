@@ -10,6 +10,10 @@ export const phone = () => matchMedia(PHONE).matches;
 const EDGE = 24;
 const SWIPE = 56;
 const DRAG = 64;
+/** Below this share of the tallest height seen, the keyboard is taken to be up. */
+const KEYBOARD = 0.8;
+/** When the viewport is read again after it moves, in ms: the last after the keyboard's slide. */
+const SETTLE = [100, 250, 450, 800];
 
 export type PhoneDeps = {
   state: WebState;
@@ -60,18 +64,40 @@ export function startPhone(d: PhoneDeps) {
 
 /**
  * The page takes the height the keyboard leaves. iOS resizes the visual viewport alone and scrolls
- * the page under it, so the body is pinned to that viewport through two variables.
+ * the page under it, so the body is pinned to that viewport through two variables. The keyboard
+ * is up when the viewport is well short of the tallest it has been at this width.
+ * Measured on iOS 26 with the keyboard up: visual 267 at offset 98, layout 365, the screen 365.
  */
 function fitViewport() {
   const vv = window.visualViewport;
   if (!vv) return;
   const root = document.documentElement;
+  const tallest = new Map<number, number>();
   const fit = () => {
-    root.style.setProperty("--vvh", `${vv.height}px`);
+    const width = Math.round(vv.width);
+    const most = Math.max(tallest.get(width) ?? 0, vv.height);
+    tallest.set(width, most);
+    const keyboard = vv.height < most * KEYBOARD;
+    // iOS leaves the page scrolled once the keyboard goes, with the prompt half off the screen.
+    if (!keyboard && scrollY !== 0) scrollTo(0, 0);
+    // iOS 26 shrinks the layout for the keyboard and then takes the scroll off the visual height
+    // again. A layout shrunk for the keyboard is the height to fill.
+    const shrunk = root.clientHeight < most * KEYBOARD;
+    const height = shrunk ? Math.max(vv.height, root.clientHeight) : vv.height;
+    root.style.setProperty("--vvh", `${height}px`);
     root.style.setProperty("--vvt", `${vv.offsetTop}px`);
+    document.body.classList.toggle("keyboard", keyboard);
   };
-  vv.addEventListener("resize", fit);
+  // iOS reports the viewport partway through the keyboard's slide and may say nothing at its end,
+  // which left the prompt pushed up until a scroll. So it is read again until the slide is over.
+  const settle = () => {
+    fit();
+    for (const ms of SETTLE) setTimeout(fit, ms);
+  };
+  vv.addEventListener("resize", settle);
   vv.addEventListener("scroll", fit);
+  document.addEventListener("focusin", settle);
+  document.addEventListener("focusout", settle);
   fit();
 }
 

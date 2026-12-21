@@ -63,8 +63,12 @@ export function drawTurns(box: HTMLElement, view: SessionView, ctx: TurnContext)
     cache.set(turn.seq, { el, sig, seq: view.lastSeq });
     wanted.push(el);
   }
-  const same = wanted.length === box.children.length && wanted.every((el, i) => box.children[i] === el);
-  if (!same) box.replaceChildren(...wanted);
+  // Only what changed moves: a turn taken out and put back forgets the height it was drawn at.
+  wanted.forEach((el, i) => {
+    const at = box.children[i];
+    if (at !== el) box.insertBefore(el, at ?? null);
+  });
+  while (box.children.length > wanted.length) box.lastElementChild!.remove();
 }
 
 export function queueEls(state: WebState): Child[] {

@@ -111,6 +111,10 @@ test.skipIf(!BROWSER)(
     await page.cdp("ServiceWorker.enable");
     await until(() => page.registrations.some((r) => r.scopeURL === `${origin}/push/${short}/` && !r.isDeleted));
     const registrationId = page.registrations.find((r) => r.scopeURL === `${origin}/push/${short}/`)!.registrationId;
+    // A push handed to a worker not yet active is dropped without a word.
+    const active = `navigator.serviceWorker.getRegistration("${origin}/push/${short}/").then((r) => r?.active?.state === "activated")`;
+    for (const end = Date.now() + 10_000; !(await page.evaluate<boolean>(active)); await Bun.sleep(50))
+      if (Date.now() > end) throw new Error("the worker never became active");
     const { session } = await owner.request({ type: "create_session", cwd: dir.path });
     const id = session.id;
     const deliver = (sid: string) =>
@@ -165,3 +169,69 @@ test.skipIf(!BROWSER)(
     expect(page.logs.filter((l) => /Content.Security.Policy|exception|^error/i.test(l))).toEqual([]);
   },
 );
+
+test.skipIf(!BROWSER)("a page out of sight lets its session go, so a finished turn is pushed at once", async () => {
+  dir = tempDir();
+  const { out } = await builtWeb(BROWSER!);
+  const pushes: string[] = [];
+  const service = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: (r) => {
+      pushes.push(new URL(r.url).pathname);
+      return new Response(null, { status: 201 });
+    },
+  });
+  stops.push(() => service.stop(true));
+  const rr = relay({ files: out });
+  stops.push(() => rr.stop());
+  fake = await startFake(join(dir.path, "core"), {
+    remote: { relay: rr.url },
+    remoteLayer: remoteLayer({
+      handshakeMs: 4000,
+      relayBackoff: { minMs: 30, maxMs: 200 },
+      pushTestHosts: [`127.0.0.1:${service.port}`],
+    }),
+  });
+  const owner = await fake.client();
+  await until(() => rr.cores().length === 1);
+  const { session } = await owner.request({ type: "create_session", cwd: dir.path, title: "watched" });
+  const { ticket } = (await owner.request({ type: "create_ticket" })) as unknown as { ticket: string };
+  const origin = `http://127.0.0.1:${new URL(rr.url).port}`;
+  const page = await launch(BROWSER!);
+  stops.push(() => page.close());
+  await page.cdp("Browser.grantPermissions", { origin, permissions: ["notifications"] }, true);
+  // A page can be told it is hidden: what iOS says when the phone locks or the app goes away.
+  await page.beforeLoad(`${stubPush(`http://127.0.0.1:${service.port}`)}
+    window.__hidden = false;
+    Object.defineProperty(document, "visibilityState", { get: () => (window.__hidden ? "hidden" : "visible") });`);
+  await page.goto(`${origin}/#${ticket}`);
+  await page.until(`document.querySelector("#pair-ticket")?.value.startsWith("wisp1:")`);
+  await page.fill("#pair-core", "home");
+  await page.click('[data-pair="ticket"]');
+  await page.until(`document.querySelector(".conn.connected")`);
+  await page.click('[data-go="cores"]');
+  await page.until(`document.querySelector('[data-push="on"]')`);
+  await page.click('[data-push="on"]');
+  await page.until(`document.querySelector(".push-cores")?.textContent === "home: on"`);
+  await page.click(".drawer-button");
+  await page.until(`document.querySelector('[data-open="${session.id}"]')`);
+  await page.click(`[data-open="${session.id}"]`);
+  await page.until(`document.body.dataset.screen === "session"`);
+  const ends = `document.querySelectorAll("#turns .end:not(.working)").length`;
+
+  // In sight and watching: nothing is pushed.
+  await owner.request({ type: "prompt", session: session.id, text: "hello" });
+  await page.until(`${ends} === 1`);
+  await Bun.sleep(2500);
+  expect(pushes).toEqual([]);
+
+  await page.evaluate(`window.__hidden = true; document.dispatchEvent(new Event("visibilitychange"))`);
+  await Bun.sleep(200);
+  await owner.request({ type: "prompt", session: session.id, text: "hello" });
+  await until(() => pushes.length === 1, 8000);
+
+  // Back in sight, the turn that ended meanwhile is there.
+  await page.evaluate(`window.__hidden = false; document.dispatchEvent(new Event("visibilitychange"))`);
+  await page.until(`${ends} === 2`);
+});

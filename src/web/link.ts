@@ -64,6 +64,17 @@ export function startLink(state: WebState, deps: LinkDeps) {
     async wake() {
       await Promise.all([...links.values()].map((l) => l.wake()));
     },
+    /**
+     * The page went out of sight: the open session is let go. iOS freezes a hidden page without
+     * closing its socket, and the core pushes nothing to a device it thinks is watching.
+     */
+    hide() {
+      shown()?.hide();
+    },
+    /** Back in sight: the session let go is attached again from the last event the page has. */
+    show() {
+      shown()?.show();
+    },
     async open(session: SessionId, name = state.core) {
       if (name !== undefined && name !== state.core) this.attachCore(name);
       await shown()?.open(session);
@@ -88,6 +99,8 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
   let stopped = false;
   let wakeUp: (() => void) | undefined;
   let abandon: (() => void) | undefined;
+  /** The session let go while the page was out of sight. */
+  let away: SessionId | undefined;
   const delays = deps.delays ?? DELAYS;
 
   async function attach(c: Connection, session: SessionId) {
@@ -279,6 +292,20 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
         deps.changed();
         return undefined;
       }
+    },
+    hide() {
+      const c = conn;
+      const session = state.open;
+      if (!c || !session || away) return;
+      away = session;
+      void c.request({ type: "detach", session }).catch(() => {});
+    },
+    show() {
+      const c = conn;
+      const session = away;
+      away = undefined;
+      if (!c || !session || state.open !== session) return;
+      void attach(c, session).then(() => deps.changed());
     },
     connected: () => conn !== undefined,
     ask: (body: object): Promise<unknown> =>

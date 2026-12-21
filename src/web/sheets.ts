@@ -24,12 +24,14 @@ export function sheetFor(kind: Sheet["kind"], options: AgentOptions, state: WebS
     return {
       title: "Model",
       kind,
+      // As the terminal orders them: the main models, those offered through a program, then older ones.
       options: options.models
-        .filter((m) => !m.program)
-        .map((m) => ({
+        .map((m, i) => ({ m, i, group: m.program ? 1 : m.overflow ? 2 : 0 }))
+        .sort((x, y) => x.group - y.group || x.i - y.i)
+        .map(({ m }) => ({
           id: m.id,
           label: m.name,
-          detail: [m.description, m.note].filter(Boolean).join("  "),
+          detail: [m.description, m.badge, m.note].filter(Boolean).join("   "),
           current: m.id === a?.model,
         })),
     };

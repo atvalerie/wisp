@@ -266,3 +266,120 @@ test.skipIf(!BROWSER)("at 320 px nothing scrolls the page sideways, long diffs a
     await page.until(`!document.querySelector(".sheet") && !document.body.classList.contains("drawer")`);
   }
 });
+
+test.skipIf(!BROWSER)(
+  "with the keyboard up the prompt stays in sight, a question card and six lines included",
+  async () => {
+    const { page } = await phone();
+    await page.fill("#prompt", "question");
+    await page.click("[data-send]");
+    await page.until(`document.querySelector("#ask .ask-form")?.offsetParent`);
+    // The keyboard takes most of the screen: what Android does with resizes-content.
+    await page.cdp("Emulation.setDeviceMetricsOverride", {
+      width: 390,
+      height: 360,
+      deviceScaleFactor: 2,
+      mobile: true,
+    });
+    await page.fill("#prompt", "a\nb\nc\nd\ne\nf\ng");
+    await page.until(`document.body.classList.contains("keyboard")`);
+    const [prompt, send, card] = await Promise.all([box(page, "#prompt"), box(page, ".send-one"), box(page, "#ask")]);
+    expect(prompt.top).toBeGreaterThanOrEqual(48);
+    expect(prompt.bottom).toBeLessThanOrEqual(360);
+    expect(send.bottom).toBeLessThanOrEqual(360);
+    expect(card.bottom).toBeLessThanOrEqual(prompt.top);
+    expect(await page.evaluate<boolean>(`!document.querySelector("#bar-row").offsetParent`)).toBe(true);
+    expect(await page.evaluate<boolean>(`!document.querySelector("#prompt-tools").offsetParent`)).toBe(true);
+    expect(await page.evaluate<string>(`document.querySelector("#prompt").autocomplete`)).toBe("off");
+    // The keyboard gone, the bar's row is back.
+    await page.cdp("Emulation.setDeviceMetricsOverride", {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 2,
+      mobile: true,
+    });
+    await page.until(`!document.body.classList.contains("keyboard")`);
+  },
+);
+
+test.skipIf(!BROWSER)("the conversation follows new turns at its end, and stays put scrolled up", async () => {
+  const { page, owner } = await phone();
+  for (let i = 0; i < 4; i++) await say(page, "count 30");
+  const session = await page.evaluate<string>(`new URLSearchParams(location.search).get("session")`);
+  const where = `(() => { const t = document.querySelector("#turns"); return { top: t.scrollTop, gap: t.scrollHeight - t.scrollTop - t.clientHeight }; })()`;
+  const another = async () => {
+    const n = await page.evaluate<number>(`document.querySelectorAll("#turns .end:not(.working)").length`);
+    // From another device, so nothing on this page asks for the end.
+    await owner.request({ type: "prompt", session, text: "count 30" } as never);
+    await page.until(`document.querySelectorAll("#turns .end:not(.working)").length > ${n}`);
+    await Bun.sleep(200);
+    return page.evaluate<{ top: number; gap: number }>(where);
+  };
+  expect((await page.evaluate<{ gap: number }>(where)).gap).toBeLessThan(2);
+  expect((await another()).gap).toBeLessThan(2);
+  await page.evaluate(`document.querySelector("#turns").scrollTop = 800`);
+  await Bun.sleep(100);
+  expect((await another()).top).toBe(800);
+});
+
+test.skipIf(!BROWSER)(
+  "a long session title never scrolls the list sideways, and the screens row sits at the bottom",
+  async () => {
+    const { page, owner } = await phone();
+    const cwd = dir.path;
+    await owner.request({
+      type: "create_session",
+      cwd,
+      title: "hi my xtool isnt working anymore,, can you look at it please",
+    });
+    // Enough to scroll, so the screens row has a list going under it.
+    for (let i = 0; i < 16; i++) await owner.request({ type: "create_session", cwd, title: `session ${i}` });
+    await page.click(".drawer-button");
+    await page.until(
+      `document.body.classList.contains("drawer") && document.querySelectorAll("#side .row.session").length >= 3`,
+    );
+    await Bun.sleep(250);
+    const side = await page.evaluate<{ scroll: number; client: number }>(
+      `(() => { const s = document.querySelector("#side"); return { scroll: s.scrollWidth, client: s.clientWidth }; })()`,
+    );
+    expect(side.scroll).toBeLessThanOrEqual(side.client);
+    const [nav, list] = await Promise.all([box(page, ".side-nav"), box(page, "#side")]);
+    expect(nav.height).toBeLessThan(60);
+    expect(Math.abs(list.bottom - nav.bottom)).toBeLessThan(1);
+  },
+);
+
+test.skipIf(!BROWSER)("on the sessions screen usage and keys open over the list, not under it", async () => {
+  dir = tempDir();
+  const { out } = await builtWeb(BROWSER!);
+  const fake = await startFake(join(dir.path, "core"), {
+    remote: { listen: "127.0.0.1:0" },
+    remoteLayer: remoteLayer({ handshakeMs: 4000 }),
+  });
+  stops.push(() => fake.core.stop());
+  const owner = await fake.client();
+  for (let i = 0; i < 12; i++) await owner.request({ type: "create_session", cwd: dir.path, title: `session ${i}` });
+  const { ticket } = (await owner.request({ type: "create_ticket" })) as unknown as { ticket: string };
+  const server = serveWeb(out, 0);
+  stops.push(() => server.stop(true));
+  const page = await launch(BROWSER!);
+  stops.push(() => page.close());
+  await page.cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  await page.cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await page.goto(`http://127.0.0.1:${server.port}/?pair#${ticket}`);
+  await page.until(`document.querySelector("#pair-ticket")?.value.startsWith("wisp1:")`);
+  await page.click('[data-pair="ticket"]');
+  // No session open: the list is the page.
+  await page.until(`document.body.dataset.screen === "sessions" && document.querySelector("#side .row.session")`);
+  for (const go of ["usage", "keys"]) {
+    await page.click(`.side-nav [data-go="${go}"]`);
+    await page.until(`document.querySelector(".sheet")`);
+    await Bun.sleep(200);
+    const sheet = await box(page, ".sheet");
+    const x = Math.round(sheet.left + sheet.width / 2);
+    const y = Math.round(sheet.top + 20);
+    expect(await page.evaluate<boolean>(`!!document.elementFromPoint(${x}, ${y})?.closest(".sheet")`)).toBe(true);
+    await page.evaluate("history.back()");
+    await page.until(`!document.querySelector(".sheet")`);
+  }
+});

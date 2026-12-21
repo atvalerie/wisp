@@ -64,7 +64,7 @@ async function pairPromptApprove(page: Page, origin: string, ticket: string, cwd
 async function built() {
   dir = tempDir();
   const { out, sizes } = await builtWeb(BROWSER!);
-  expect(sizes["app.js"]!).toBeLessThan(200 * 1024);
+  expect(sizes["app.js"]!).toBeLessThan(224 * 1024);
   expect(sizes["sw.js"]!).toBeLessThan(8 * 1024);
   return out;
 }

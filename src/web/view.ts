@@ -17,14 +17,15 @@ import { coresScreen, dotOf, emptyPane, header, pairScreen, sessionsKey, session
 import { drawTurns, queueEls, sheetEl } from "./session.ts";
 import { subagentSheet } from "./sheets.ts";
 import { running, type Sheet, type WebState } from "./state.ts";
+import type { stickToEnd } from "./stick.ts";
 import { usageScreen } from "./usage.ts";
 import { noticeEls } from "./where.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-export type ViewDeps = { page: Page; pictures: ReturnType<typeof pictureStore> };
+export type ViewDeps = { page: Page; pictures: ReturnType<typeof pictureStore>; stick: ReturnType<typeof stickToEnd> };
 
-/** Whether the turns showed their end before this draw, so a new line keeps them there. */
+/** The session drawn last: one just opened starts at its end. */
 let wasOpen: string | undefined;
 let sheetTitle: string | undefined;
 
@@ -89,7 +90,7 @@ export function render(state: WebState, d: ViewDeps) {
         view?.transcript.turns.length === 0 && state.core && noteEl(state, state.core),
       ],
     );
-    const near = turns.scrollHeight - turns.scrollTop - turns.clientHeight < 120 || wasOpen !== state.open;
+    const near = d.stick.pinned() || wasOpen !== state.open;
     if (view)
       drawTurns(turns, view, {
         unfolded: state.unfolded,
@@ -99,7 +100,7 @@ export function render(state: WebState, d: ViewDeps) {
       });
     d.pictures.load(turns);
     region($("attached"), state.attached.map((p) => p.url).join(), () => attachedEls(state));
-    if (near) turns.scrollTop = turns.scrollHeight;
+    if (near) d.stick.pin();
     wasOpen = state.open;
     region($("queue"), JSON.stringify(view && Object.values(view.transcript.agents).map((a) => a.queue)), () =>
       queueEls(state),

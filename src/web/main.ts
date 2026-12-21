@@ -23,6 +23,7 @@ import { applyRemembered } from "./remember.ts";
 import { subagentPath } from "./sheets.ts";
 import { startSideDrag } from "./side-drag.ts";
 import { initialState, notice, type Sheet } from "./state.ts";
+import { stickToEnd } from "./stick.ts";
 import { memoryStore, type Store } from "./store.ts";
 import { answers } from "./turns.ts";
 import { render as draw } from "./view.ts";
@@ -145,18 +146,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
   const turns = $("turns");
   const prompt = $<HTMLTextAreaElement>("prompt");
   let wasOpen: string | undefined;
-  // When the keyboard shrinks the transcript, one that showed its end keeps showing it.
-  let pinned = true;
-  turns.addEventListener(
-    "scroll",
-    () => {
-      pinned = turns.scrollHeight - turns.scrollTop - turns.clientHeight < 120;
-    },
-    { passive: true },
-  );
-  new ResizeObserver(() => {
-    if (pinned) turns.scrollTop = turns.scrollHeight;
-  }).observe(turns);
+  const stick = stickToEnd(turns);
 
   function address() {
     const core = state.cores.find((c) => c.name === state.core);
@@ -182,7 +172,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     state.now = Date.now();
     address();
     if (state.notice && state.notice.until < state.now) state.notice = undefined;
-    draw(state, { page, pictures });
+    draw(state, { page, pictures, stick });
     phoneLayers?.sync();
     if (state.screen === "session" && wasOpen !== state.open) seen();
     wasOpen = state.screen === "session" ? state.open : undefined;
@@ -457,7 +447,8 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     },
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "visible") return;
+    if (document.visibilityState !== "visible") return link.hide();
+    link.show();
     void link.wake();
     seen();
   });
