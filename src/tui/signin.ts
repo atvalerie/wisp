@@ -8,6 +8,7 @@ import { signInCommand } from "./views/settings-account.ts";
 export const NESTED = [
   "AI_AGENT",
   "CLAUDECODE",
+  "CLAUDE_AGENT_SDK_VERSION",
   "CLAUDE_CODE_CHILD_NOTES_DIR",
   "CLAUDE_CODE_CHILD_SESSION",
   "CLAUDE_CODE_ENTRYPOINT",

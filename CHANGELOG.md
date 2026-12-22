@@ -5,6 +5,7 @@
 - The agent can start a thread, a new session beside yours that works on its own, and tell you how it is going when you ask. It asks before starting one unless the session is in yolo
 - The web page on a phone: the prompt stays in sight with the keyboard up, and the conversation keeps to its end as replies come in. Usage and keys open over the session list, not under it.
 - The web's model list shows program models such as Mythos, and a new web page takes effect on the next reload. A finished turn is notified as soon as the phone is locked or the app is left.
+- Without Claude Code installed, wisp's own copy is now 2.1.354, which has Opus 5.6 and Sonnet 5.6
 
 ## 2026.12.1 (2026-12-17)
 

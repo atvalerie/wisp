@@ -230,6 +230,7 @@ export async function claudeBaseline(profile: ProfileSpec, keepApiKey: boolean):
 export const NESTED = [
   "AI_AGENT",
   "CLAUDECODE",
+  "CLAUDE_AGENT_SDK_VERSION",
   "CLAUDE_CODE_CHILD_NOTES_DIR",
   "CLAUDE_CODE_CHILD_SESSION",
   "CLAUDE_CODE_ENTRYPOINT",
