@@ -84,7 +84,13 @@ export type Panel = {
   send?: string;
   /** /mcp: the servers of the wisp config, the add form, the one asked about before removing. */
   /** `core`: Claude Code's own servers on this machine, of a session or of a folder. */
-  mcp?: { core?: { session: string } | { cwd: string }; config: string[]; form?: McpForm; confirm?: string };
+  mcp?: {
+    backend?: string;
+    core?: { session: string } | { cwd: string };
+    config: string[];
+    form?: McpForm;
+    confirm?: string;
+  };
 };
 
 export type Menu = {

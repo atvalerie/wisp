@@ -1,5 +1,5 @@
 // The owner's note to guests. A guest reads it at the top of a new session and in full with /note.
-// At the computer that runs Claude, /note and the devices screen write it in the prompt box.
+// At the computer that runs the agents, /note and the devices screen write it in the prompt box.
 import type { Connection } from "../client/connection.ts";
 import type { GuestNote } from "../protocol.ts";
 import { nameOf } from "./cores.ts";
@@ -77,7 +77,7 @@ export function noteRows(state: State): { id: string; label: string }[] {
   }));
 }
 
-/** /note: a guest reads the note, and the computer that runs Claude writes the note for every guest. */
+/** /note: a guest reads the note, and the computer that runs the agents writes the note for every guest. */
 export function noteAction(state: State, effects: Effect[]): boolean {
   if (state.local) startNoteEdit(state, effects);
   else if (state.note) openNote(state);

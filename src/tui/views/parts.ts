@@ -100,14 +100,16 @@ export function modelRole(model: string): string {
   return "modelOther";
 }
 
-/** `claude-opus-5-5` as "Opus 5.5", a date suffix dropped. */
+/** `claude-opus-5-5` as "Opus 5.5", a date suffix dropped, and `gpt-5.4` as "GPT 5.4". */
 export function readableModel(id: string): string {
   const parts = id
     .replace(/^claude-/, "")
     .replace(/\[.*\]$/, "")
     .split("-")
     .filter((p) => p && !/^\d{8}$/.test(p));
-  const words = parts.filter((p) => !/^\d+$/.test(p)).map((p) => p[0]!.toUpperCase() + p.slice(1));
+  const words = parts
+    .filter((p) => !/^\d+$/.test(p))
+    .map((p) => (p === "gpt" ? "GPT" : p[0]!.toUpperCase() + p.slice(1)));
   const version = parts.filter((p) => /^\d+$/.test(p)).join(".");
   return [...words, version].filter(Boolean).join(" ");
 }

@@ -1,7 +1,7 @@
 // Browser-safe: the web client imports this too.
 import type { SessionInfo, WorkerInfo } from "../protocol.ts";
 
-/** `worker` is absent for the computer that runs Claude. */
+/** `worker` is absent for the computer that runs the agents. */
 export type Place = { worker?: string; cwd: string };
 
 export type Folder = { cwd: string; sessions: SessionInfo[] };
@@ -29,7 +29,7 @@ export type PlacesInput = {
   gone?: WorkerInfo[];
   device?: string;
   local: boolean;
-  /** The folder this client was opened in, when it runs on the computer that runs Claude. */
+  /** The folder this client was opened in, when it runs on the computer that runs the agents. */
   openCwd?: string;
   guest: boolean;
   guests?: ReadonlySet<string>;

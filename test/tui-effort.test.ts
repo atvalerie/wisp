@@ -71,3 +71,23 @@ test("a model without levels lists none, and a session on another computer has n
   await send(state, backend, press("enter"));
   expect(labels(state.panel?.rows)).toEqual([]);
 });
+
+test("Codex has no ultracode, and /effort knows its model's own levels", async () => {
+  const state = sessionState();
+  const agent = Object.values(state.views.get(state.open!)!.transcript.agents)[0]!;
+  agent.backend = "codex";
+  agent.model = "gpt-big";
+  const { backend, calls } = fakeBackend(state, [
+    { id: "gpt-big", name: "GPT Big", description: "", efforts: ["low", "ultra"] },
+  ]);
+  await typeText(state, backend, "/effort");
+  await send(state, backend, press("enter"));
+  expect(labels(state.panel?.rows)).toEqual(["default", "low", "ultra"]);
+  await send(state, backend, press("escape"));
+  await typeText(state, backend, "/effort ultra");
+  await send(state, backend, press("enter"));
+  expect(calls).toEqual([{ effort: "ultra" }]);
+  await typeText(state, backend, "/effort max");
+  await send(state, backend, press("enter"));
+  expect(calls).toHaveLength(1);
+});

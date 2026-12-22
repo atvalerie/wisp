@@ -113,6 +113,9 @@ export function toolTitle(name: string, input: unknown, cwd: string): string {
   if (name === "mcp__wisp__fetch_file" && typeof i.path === "string" && typeof i.from === "string") {
     return clip(`fetch ${i.path.split(/[\\/]/).filter(Boolean).at(-1) ?? i.path} from ${i.from}`);
   }
+  if (name === "mcp__wisp__ask_agent" && typeof i.agent === "string") {
+    return clip(`ask ${i.agent}: ${typeof i.prompt === "string" ? i.prompt : ""}`);
+  }
   if (name === "SendMessage" && typeof i.to === "string") return clip(`SendMessage to ${i.to}`);
   if (typeof i.subject === "string") return clip(`${name}: ${i.subject}`);
   const path = i.file_path ?? i.notebook_path ?? i.path;

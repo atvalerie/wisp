@@ -111,5 +111,5 @@ export type AgentView = {
   compacted?: { seq: number; auto: boolean; tokensBefore: number; tokensAfter?: number };
   usage: Usage;
   /** Prompts waiting for the running turn to end, oldest first. */
-  queue: { queued: QueuedId; text: string; images?: Image[] }[];
+  queue: { queued: QueuedId; seq: number; text: string; images?: Image[] }[];
 };

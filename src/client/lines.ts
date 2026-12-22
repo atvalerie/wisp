@@ -172,7 +172,11 @@ export async function connectOver(
       limits[message.backend] = message.windows;
       profileLimits[message.profile] = message.windows;
     }
-    if (message.type === "agent_defaults") agentDefaults[message.backend] = message;
+    if (message.type === "agent_defaults") {
+      // One agent's at a time: the one a new session starts with.
+      for (const backend of Object.keys(agentDefaults)) delete agentDefaults[backend];
+      agentDefaults[message.backend] = message;
+    }
     if (message.type === "event" || message.type === "delta") updates.push(message);
     else status.push(message as Status);
   }

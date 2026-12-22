@@ -205,10 +205,10 @@ test("elsewhere: the core's listener has its place, and what needs the core's ma
     state.notice = undefined;
     expect(await send(state, backend, press(name))).toEqual([]);
     expect(state.settingsView!.confirm).toBeUndefined();
-    expect((state as { notice?: { text: string } }).notice?.text).toBe("changed only where Claude runs");
+    expect((state as { notice?: { text: string } }).notice?.text).toBe("changed only where the agents run");
   }
   state.settingsView!.selected = "remote.showEmail";
-  expect(shot(state).text.split("\n").at(-1)).toStartWith(" changed only where Claude runs");
+  expect(shot(state).text.split("\n").at(-1)).toStartWith(" changed only where the agents run");
   expect(await send(state, backend, press("enter"))).toEqual([]);
 });
 

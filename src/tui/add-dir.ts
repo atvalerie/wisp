@@ -15,7 +15,7 @@ export function addDirCommand(state: State, arg: string, effects: Effect[], remo
   if (worker) return lent(state, worker, arg, remove);
   const folders = openAgent(state)?.folders ?? [];
   if (!arg) return listed(state, folders);
-  if (!state.local) return notice(state, "folders are added at the computer that runs Claude", "warn", 6000);
+  if (!state.local) return notice(state, "folders are added at the computer that runs the agents", "warn", 6000);
   const path = resolve(state.cwd, arg.replace(/^~(?=$|[\\/])/, homedir()));
   effects.push({
     kind: "configure",

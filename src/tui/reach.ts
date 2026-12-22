@@ -36,7 +36,7 @@ const OWN_CLOSED: Partial<Record<Action, string>> = {
   profilePicker: "a guest cannot pick the account",
 };
 
-/** Why this device may not do `action` here: a guest, or a client away from the computer that runs Claude. */
+/** Why this device may not do `action` here: a guest, or a client away from the computer that runs the agents. */
 function closedWhy(state: State, action: Action): string | undefined {
   if (isOwn(state) && OWN_CLOSED[action]) return OWN_CLOSED[action];
   if (!state.local && action === "invite") return `invites are made on ${nameOf(state, state.at)}`;

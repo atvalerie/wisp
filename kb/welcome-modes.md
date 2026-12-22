@@ -1,5 +1,5 @@
 ---
-anchors: [src/core/claude.ts#claudeModes, src/core/server.ts#startCore]
+anchors: [src/core/permission-modes.ts#modesFor, src/core/server.ts#startCore]
 date: 2026-12-11
 ---
 # The welcome names each backend's modes

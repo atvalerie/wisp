@@ -3,7 +3,7 @@ import type { SettingRow } from "./settings.ts";
 import { LABEL } from "./settings.ts";
 
 /** Said on whatever a client elsewhere cannot do, since it touches the core's machine. */
-export const AT_MACHINE = "changed only where Claude runs";
+export const AT_MACHINE = "changed only where the agents run";
 
 /** The core's listener for devices elsewhere. A client elsewhere only shows its switches. */
 export function remoteRows(state: State): SettingRow[] {

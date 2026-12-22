@@ -5,11 +5,11 @@ import type { Connection } from "../src/client/connection.ts";
 import type { McpServerInfo } from "../src/protocol.ts";
 import { handle } from "../src/tui/input.ts";
 import { key } from "../src/tui/keys.ts";
-import { CORE_MCP_NONE, MCP_NONE, mcpRequest, mcpRows, openMcp } from "../src/tui/mcp-panel.ts";
+import { coreMcpNone, MCP_NONE, mcpRequest, mcpRows, openMcp } from "../src/tui/mcp-panel.ts";
 import type { Effect, State } from "../src/tui/state.ts";
 import { workersArrived } from "../src/tui/workers.ts";
 import { tempDir } from "./support/harness.ts";
-import { shot, testState } from "./support/tui.ts";
+import { opened, session, shot, testState } from "./support/tui.ts";
 
 const SERVERS: McpServerInfo[] = [
   { name: "github", transport: "stdio", state: "on", tools: 3 },
@@ -83,7 +83,20 @@ test("where the core runs and Claude Code has no server, the panel says how to a
   state.open = undefined;
   openMcp(state, []);
   await mcpRequest(state, core([]).c, { kind: "mcp", action: "list" }, () => {}, "/nowhere");
-  expect(shot(state).text).toContain(CORE_MCP_NONE);
+  expect(shot(state).text).toContain(coreMcpNone("claude"));
+});
+
+test("a Codex session's panel names Codex and its commands", async () => {
+  const state = testState(120, 24);
+  state.local = true;
+  opened(state, session("s1", "/home/ada/x", "t", 1));
+  Object.values(state.views.get("s1")!.transcript.agents)[0]!.backend = "codex";
+  openMcp(state, []);
+  const { c, asked } = core([{ name: "mail", scope: "", transport: "http", state: "sign in", tools: 0 }]);
+  await mcpRequest(state, c, { kind: "mcp", action: "list" }, () => {}, "/nowhere");
+  expect(asked).toEqual([{ type: "core_mcp", session: "s1", action: "list" }]);
+  expect(shot(state).text).toContain("MCP servers of Codex");
+  expect(state.panel!.rows![0]!.detail).toBe("sign in: codex mcp login mail");
 });
 
 /** A temp wisp config holding github, the one server of SERVERS from the config. */

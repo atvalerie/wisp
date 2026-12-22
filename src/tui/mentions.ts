@@ -1,3 +1,4 @@
+import { mentionable } from "../client/accounts.ts";
 import type { FileEntry } from "../protocol.ts";
 import type { Editor } from "./editor.ts";
 import type { Effect, PanelRow, State } from "./state.ts";
@@ -26,19 +27,30 @@ export function syncMention(state: State, effects: Effect[]) {
     return;
   }
   if (state.panel?.query === m.query) return;
-  state.panel = { kind: "files", title: "Files", selected: 0, top: 0, query: m.query };
+  const agents = agentsAt(state, m.query);
+  // Shown before the files are, and alone where the core lists none: a session on another computer.
+  const rows = agents.length ? { rows: agents } : {};
+  state.panel = { kind: "files", title: "Files", selected: 0, top: 0, query: m.query, ...rows };
   effects.push({ kind: "listFiles", query: m.query });
+}
+
+/** The agents an `@` word can name: only the first word of a prompt addresses one. */
+function agentsAt(state: State, query: string): PanelRow[] {
+  return mentionAt(state.editor)?.start === 0 ? mentionable(state.profiles, query) : [];
 }
 
 /** The core's reply for `query`. A reply for any query but the one shown is dropped. */
 export function filesListed(state: State, query: string, files: FileEntry[]) {
   const panel = state.panel;
   if (panel?.kind !== "files" || panel.query !== query) return;
-  panel.rows = files.map((f) => ({
-    id: f.path,
-    label: f.dir ? `${f.path}/` : f.path,
-    ...(f.dir ? { dir: true } : {}),
-  }));
+  panel.rows = [
+    ...agentsAt(state, query),
+    ...files.map((f) => ({
+      id: f.path,
+      label: f.dir ? `${f.path}/` : f.path,
+      ...(f.dir ? { dir: true } : {}),
+    })),
+  ];
   panel.selected = 0;
   panel.top = 0;
 }

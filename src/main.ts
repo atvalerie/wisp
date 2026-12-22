@@ -8,9 +8,7 @@ import { clientFolder } from "./client/identity.ts";
 import { limitsCommand } from "./client/limits-cli.ts";
 import { sniffMime } from "./client/picture.ts";
 import { statsText } from "./client/stats.ts";
-import { claudeAccount, claudeBaseline, claudeDriver, claudeForget, claudeModes } from "./core/claude.ts";
-import { probeMcp } from "./core/claude-mcp.ts";
-import { claudeUsage } from "./core/claude-usage.ts";
+import { backends } from "./core/backends.ts";
 import { type CoreConfig, configPath, LIMITS_EVERY, readConfig } from "./core/config.ts";
 import { promptAppend } from "./core/prompt-append.ts";
 import { remoteLayer } from "./core/remote.ts";
@@ -26,10 +24,10 @@ const USAGE = `usage:
   wisp [ui] [--socket PATH] [--data DIR] [--session ID] [--frame WxH [--ansi] [--settings]] [--print-defaults]   the terminal UI
   wisp ui --core NAME [--session ID]                          the terminal UI on one paired computer only
   wisp ui --local                                            the terminal UI on this computer only, without the paired ones
-  wisp pair <ticket | host:port> [--name NAME] [--as NAME]   pair this device with a computer that runs Claude
+  wisp pair <ticket | host:port> [--name NAME] [--as NAME]   pair this device with a computer that runs the agents
   wisp cores [forget NAME]                                  the computers this device paired with
   wisp web [--port N]                                       serve the web client on 127.0.0.1, for a browser here
-  wisp core [--data DIR] [--socket PATH] [--keep-api-key] [--allow-bypass]   run Claude's side in the foreground
+  wisp core [--data DIR] [--socket PATH] [--keep-api-key] [--allow-bypass]   run the agents' side in the foreground
   wisp say [--socket PATH] [--data DIR] [--cwd DIR] [--session ID] [--image PATH]... <text>
   wisp sessions [--socket PATH]                             list sessions
   wisp limits [--socket PATH] [--json] [--refresh]          each account's usage limits
@@ -119,26 +117,17 @@ async function core(args: ReturnType<typeof parse>) {
       socket: args.socket,
       note,
       defaults: config.defaults,
-      modes: { claude: claudeModes(allowBypass) },
+      ...backends({ keepApiKey, allowBypass, append: () => promptAppend(path) }),
       profiles: config.profiles,
       switchOnLimit: config.switchOnLimit,
       switchOrder: config.switchOrder,
       limitsEvery: config.limitsEvery,
-      usage: (profile) => claudeUsage(profile, { keepApiKey }),
       remote: config.remote,
       files: config.files,
       reload: () => readConfig(path, allowBypass),
-      forget: (profile) => claudeForget(profile),
-      account: (profile) => claudeAccount(profile, keepApiKey),
-      baseline: (profile) => claudeBaseline(profile, keepApiKey),
-      mcp: (profile, cwd, ask) => probeMcp({ profile, cwd, keepApiKey }, ask),
       config: path,
       flags: { allowBypass, keepApiKey },
       remoteLayer: remoteLayer(),
-      makeDriver: (backend, ctx) => {
-        if (backend !== "claude") throw new Error(`unknown backend ${backend}`);
-        return claudeDriver(ctx, { keepApiKey, allowBypass, append: () => promptAppend(path) });
-      },
     });
     for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void running.stop());
     const tray = (await import("./tray/start.ts")).startTray({ config: path, socket: args.socket, note });

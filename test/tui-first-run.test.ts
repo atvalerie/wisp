@@ -77,7 +77,7 @@ test("a console that cannot draw gets the same choices as numbered lines", async
   const chosen = await plainFirstRun({ cwd: "C:\\p", pair: async () => ({ core: { name: "bob" } }) as JoinTarget }, io);
   expect(chosen).toMatchObject({ kind: "joined" });
   expect(said.join("")).toContain("Joined bob.\n");
-  expect(said.join("")).toContain("  1  Join with an invite\n  2  Use Claude on this machine\n  3  Quit\n");
+  expect(said.join("")).toContain("  1  Join with an invite\n  2  Run agents on this machine\n  3  Quit\n");
   expect(said.join("")).toContain("not an invite");
 });
 

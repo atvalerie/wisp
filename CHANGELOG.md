@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Codex runs in wisp beside Claude Code. `[profiles.NAME] agent = "codex"` makes an account Codex's, or add one in /settings, and `[agent] profile = "NAME"` starts new sessions on it. It needs `codex` installed and signed in
+- Claude can have Codex do a task as its subagent, and Codex can have Claude. Ask for it by name. You're asked before it starts
+- Model, effort and mode are remembered for each agent on its own
+- The first screen and other text say agents where they said Claude
+- A session can be shared by Claude and Codex. Start a prompt with `@codex` or `@claude`, or pick the other's account with /profile, and it reads what it missed. Prompts then go to the last one you named
+
 ## 2026.12.3 (2026-12-22)
 
 - Every core now connects to the relay wss://wisp.wavedash.eu unless its config names another, so an invite works with nothing to set up. The relay cannot read what is sent. `[remote] relay = "off"`, or off in /settings, turns it off

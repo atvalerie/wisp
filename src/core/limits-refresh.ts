@@ -1,6 +1,6 @@
 import type { LimitWindow } from "../protocol.ts";
-import type { UsageAnswer } from "./claude-usage.ts";
-import type { ProfileSpec } from "./profiles.ts";
+import type { UsageAnswer } from "./driver.ts";
+import { type Backend, backendOf, type ProfileSpec } from "./profiles.ts";
 
 /** A profile asked this recently is not asked again, on request or on schedule. */
 export const ASK_SPACING_MS = 30_000;
@@ -10,6 +10,8 @@ export const TURN_FRESH_MS = 60_000;
 export const FIRST_ROUND_MS = 5_000;
 /** How often an `[agent] limitsEvery = 0` is looked at again, to start once it is set. */
 const IDLE_CHECK_MS = 60_000;
+
+const NAMES: Record<Backend, string> = { claude: "Claude Code", codex: "Codex" };
 
 export type Clock = {
   now(): number;
@@ -37,7 +39,7 @@ export type RefresherOptions = {
   clock?: Clock;
 };
 
-/** Asks Claude Code for each profile's plan limits in turn: after start, every `limitsEvery`, and on request. */
+/** Asks its agent for each profile's plan limits in turn: after start, every `limitsEvery`, and on request. */
 export function limitsRefresher(o: RefresherOptions) {
   const clock = o.clock ?? realClock;
   const queue: string[] = [];
@@ -45,15 +47,18 @@ export function limitsRefresher(o: RefresherOptions) {
   const reported = new Map<string, number>();
   const failing = new Set<string>();
   let working = false;
-  let unsupported = false;
+  /** Agents whose installed version cannot be asked. */
+  const unsupported = new Set<Backend>();
   let stopped = false;
   let timer = clock.later(round, FIRST_ROUND_MS);
+
+  const agentOf = (id: string) => backendOf(o.profiles().find((p) => p.id === id));
 
   /** Queues the profiles not asked in the last 30 s. `scheduled` also skips fresh ones from a turn. */
   function enqueue(ids: string[], scheduled: boolean) {
     const now = clock.now();
     for (const id of ids) {
-      if (queue.includes(id) || o.needsLogin(id)) continue;
+      if (queue.includes(id) || o.needsLogin(id) || unsupported.has(agentOf(id))) continue;
       if (now - (asked.get(id) ?? -Infinity) < ASK_SPACING_MS) continue;
       if (scheduled && now - (reported.get(id) ?? -Infinity) < TURN_FRESH_MS) continue;
       queue.push(id);
@@ -64,7 +69,7 @@ export function limitsRefresher(o: RefresherOptions) {
   function round() {
     if (stopped) return;
     const every = o.everyMinutes();
-    if (every > 0 && !unsupported) {
+    if (every > 0) {
       enqueue(
         o.profiles().map((p) => p.id),
         true,
@@ -78,17 +83,18 @@ export function limitsRefresher(o: RefresherOptions) {
     if (working) return;
     working = true;
     try {
-      while (queue.length && !stopped && !unsupported) {
+      while (queue.length && !stopped) {
         const id = queue.shift()!;
         const spec = o.profiles().find((p) => p.id === id);
-        if (!spec) continue;
+        if (!spec || unsupported.has(backendOf(spec))) continue;
         asked.set(id, clock.now());
         try {
           const answer = await o.ask(spec);
           failing.delete(id);
           if ("unsupported" in answer) {
-            unsupported = true;
-            o.note("limits: this Claude Code cannot be asked for its usage limits, they are shown from turns only");
+            const agent = backendOf(spec);
+            unsupported.add(agent);
+            o.note(`limits: this ${NAMES[agent]} cannot be asked for its usage limits, they are shown from turns only`);
           } else if ("windows" in answer && !stopped) {
             o.learned(id, answer.windows, clock.now());
           }
@@ -108,7 +114,7 @@ export function limitsRefresher(o: RefresherOptions) {
     request(profile?: string): boolean {
       const ids = o.profiles().map((p) => p.id);
       if (profile !== undefined && !ids.includes(profile)) return false;
-      if (!unsupported) enqueue(profile === undefined ? ids : [profile], false);
+      enqueue(profile === undefined ? ids : [profile], false);
       return true;
     },
     reported(profile: string) {

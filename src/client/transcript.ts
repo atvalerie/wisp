@@ -1,4 +1,5 @@
 import type { AgentId, AskId, CallId, Event, SubagentId, Usage } from "../protocol.ts";
+import { agentName } from "./accounts.ts";
 import type { Update } from "./lines.ts";
 import { type AgentView, type Item, inner, type Subagent, type Turn } from "./transcript-types.ts";
 
@@ -11,6 +12,8 @@ export class Transcript {
   worker?: { name: string; os: string };
   turns: Turn[] = [];
   agents: Record<AgentId, AgentView> = {};
+  /** The agent a prompt goes to when it names none. */
+  current: AgentId = "a1";
   archived = false;
   /** Lines added and removed per file by edits and writes, in the order files were first changed. */
   files: Record<string, { added: number; removed: number }> = {};
@@ -19,6 +22,18 @@ export class Transcript {
   #questions = new Map<AskId, Item & { kind: "question" }>();
   #subagents = new Map<string, Subagent>();
   #streaming = new Set<string>();
+
+  /** The agent prompts go to. */
+  get agent(): AgentView | undefined {
+    return this.agents[this.current] ?? Object.values(this.agents)[0];
+  }
+
+  /** The name of the agent a turn is of, in a session where more than one has had a turn. */
+  speaker(turn: Turn): string | undefined {
+    if (!this.turns.some((t) => t.agent !== this.turns[0]!.agent)) return undefined;
+    const agent = this.agents[turn.agent];
+    return agent && agentName(agent.backend);
+  }
 
   apply(update: Update): void {
     if (update.type === "event") {
@@ -72,6 +87,9 @@ export class Transcript {
           queue: [],
         };
         return;
+      case "agent_addressed":
+        this.current = e.agent;
+        return;
       case "agent_state":
         this.agents[e.agent] = { ...this.agents[e.agent]!, state: e.state, message: e.message };
         return;
@@ -117,7 +135,7 @@ export class Transcript {
       case "prompt_queued":
         this.#queue(e.agent, (q) => [
           ...q,
-          { queued: e.queued, text: e.text, ...(e.images?.length ? { images: e.images } : {}) },
+          { queued: e.queued, seq: e.seq, text: e.text, ...(e.images?.length ? { images: e.images } : {}) },
         ]);
         return;
       case "prompt_unqueued":

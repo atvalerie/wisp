@@ -1,6 +1,6 @@
 ---
-anchors: [src/core/claude.ts#NESTED, src/core/claude.ts#claudeDriver]
-date: 2026-12-21
+anchors: [src/core/claude.ts#NESTED, src/core/claude.ts#claudeDriver, src/codex-program.ts#CODEX_NESTED]
+date: 2026-12-22
 ---
 # A core started inside Claude Code drops the parent session's variables
 
@@ -16,4 +16,4 @@ which it does only when they are unset (`sdk.mjs`).
 **Kept:** everything else, user configuration (`CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_USE_BEDROCK`,
 …) included, `CLAUDE_CODE_PERSONS_COREDUMP_FILTER` (by its name the person's value, not the parent's)
 and `GIT_EDITOR` (Claude Code sets it to `true`, but a person may set it too).
-A new Claude Code version may add variables: compare `env` again when one appears.
+`CODEX_NESTED` is Codex's list, and each agent loses both. A new version may add variables: compare `env` again when one appears.

@@ -1,7 +1,7 @@
 import { chipRow } from "./attach.ts";
 import * as ed from "./editor.ts";
 import type { Line } from "./grid.ts";
-import { type Effect, openAgent, openView, running, type State } from "./state.ts";
+import { type Effect, openView, running, type State } from "./state.ts";
 import { clean, width as textWidth, truncate } from "./text.ts";
 
 export type Queued = { queued: string; text: string; images?: unknown[] };
@@ -10,7 +10,8 @@ export type Queued = { queued: string; text: string; images?: unknown[] };
 export type QueueTarget = { kind: "run" } | { kind: "chips" } | ({ kind: "queued" } & Queued);
 
 export function queueOf(state: State): Queued[] {
-  return openAgent(state)?.queue ?? [];
+  const agents = Object.values(openView(state)?.transcript.agents ?? {});
+  return agents.flatMap((a) => a.queue).sort((a, b) => a.seq - b.seq);
 }
 
 /** The queue waits for a person: no turn runs, so a cancel or a failure stopped it. */

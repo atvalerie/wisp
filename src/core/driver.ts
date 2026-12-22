@@ -69,6 +69,9 @@ export type DriverOutput =
   /** Tokens a running turn just spent, its subagents' too: the change since the last report. Not stored. */
   | { type: "turn_tokens"; input: number; output: number; cacheRead: number; cacheWrite: number };
 
+/** A profile's plan limits, asked. `nothing`: they do not apply, or the answer has a shape not known. */
+export type UsageAnswer = { windows: LimitWindow[] } | { nothing: true } | { unsupported: true };
+
 /** What a backend says a prompt runs with when nothing is chosen, asked without a turn. */
 export type Baseline = { models: { id: string; name: string; resolved?: string }[]; model: string; mode?: string };
 
@@ -102,6 +105,10 @@ export type DriverContext = {
   files?: SessionFiles;
   /** Threads the agent starts beside this session (threads.ts). */
   threads?: SessionThreads;
+  /** Other agents this one can have do a task (cross-agents.ts). */
+  agents?: SessionAgents;
+  /** Another agent of the session runs this one for a task, so what the session leaves behind is not this one's to stop. */
+  child?: boolean;
   /** Every tool runs on this worker, and `cwd` is a path there. `call` always resolves. */
   worker?: {
     name: string;
@@ -140,6 +147,17 @@ export type PreparedFetch = {
   run(call: CallId | undefined, signal?: AbortSignal): Promise<{ ok: boolean; text: string }>;
 };
 
+/** What `ask_agent` reaches of the session (kb/cross-agents.md). */
+export type SessionAgents = {
+  /** Why no other agent can be asked now, or undefined. */
+  refused(): string | undefined;
+  /** Runs another agent on `prompt` until it is done. Always resolves. */
+  run(
+    input: { agent: string; prompt: string; model?: string; continue?: string },
+    around: { call: CallId | undefined; mode: string | undefined; signal: AbortSignal },
+  ): Promise<{ ok: boolean; text: string }>;
+};
+
 export type SessionFiles = {
   /** Where files can go, as the `computers` tool says it. */
   computers(): string;
@@ -152,10 +170,10 @@ export type SessionFiles = {
   }): Promise<PreparedFetch | { refused: string }>;
 };
 
-/** The session's view of one agent's backend. The driver starts its process on the first prompt. */
 /** Lists the backend's own MCP servers, `server` turned on or off first. */
 export type McpAsk = { action: "list" | "on" | "off"; server?: string };
 
+/** The session's view of one agent's backend. The driver starts its process on the first prompt. */
 export type Driver = {
   /** `images`: pictures stored beside the log, sent before the text. */
   prompt(text: string, images?: Image[]): void;

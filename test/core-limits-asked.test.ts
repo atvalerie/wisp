@@ -2,9 +2,9 @@ import { afterEach, expect, test } from "bun:test";
 import { join } from "node:path";
 import { connect } from "../src/client/connection.ts";
 import { limitsCommand, limitsJson, limitsText } from "../src/client/limits-cli.ts";
-import type { UsageAnswer } from "../src/core/claude-usage.ts";
 import { limitsEveryProblem } from "../src/core/config.ts";
 import { editProblem } from "../src/core/config-check.ts";
+import type { UsageAnswer } from "../src/core/driver.ts";
 import type { CoreInfo, CoreMessage, LimitWindow } from "../src/protocol.ts";
 import { type FakeCore, startFake, tempDir } from "./support/harness.ts";
 

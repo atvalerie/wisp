@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { signInCommand } from "../claude-program.ts";
+import { CODEX_NESTED, codexSignIn } from "../codex-program.ts";
 import type { CoreInfo } from "../protocol.ts";
 
 /** What a Claude Code session sets for its children, kept from Claude Code run from here (kb nested-session-env). */
@@ -22,30 +23,37 @@ export const NESTED = [
   "CLAUDE_PID",
 ];
 
-/** This environment for Claude Code on a profile: the parent session's variables out, the folder in. */
+/** This environment for an agent on a profile: a parent session's variables out, the folder in. */
 export function launchEnv(
   env: Record<string, string | undefined>,
   dir: string | undefined,
   home = homedir(),
+  backend = "claude",
 ): Record<string, string | undefined> {
   const out = { ...env };
-  for (const name of NESTED) delete out[name];
-  delete out.CLAUDE_CONFIG_DIR;
-  if (dir) out.CLAUDE_CONFIG_DIR = dir === "~" || dir.startsWith("~/") ? join(home, dir.slice(1)) : dir;
+  for (const name of [...NESTED, ...CODEX_NESTED]) delete out[name];
+  // Codex keeps a CODEX_HOME of the person's own, as the core's does for a profile without a folder.
+  if (backend === "claude") delete out.CLAUDE_CONFIG_DIR;
+  if (dir) out[backend === "codex" ? "CODEX_HOME" : "CLAUDE_CONFIG_DIR"] = inHome(dir, home);
   return out;
 }
 
-/** Claude Code to run here to sign in, when the core reads this UI's config file. Else the command by hand. */
+export const inHome = (dir: string, home = homedir()) =>
+  dir === "~" || dir.startsWith("~/") ? join(home, dir.slice(1)) : dir;
+
+/** The agent to run here to sign in, when the core reads this UI's config file. Else the command by hand. */
 export function signInPlan(
   info: CoreInfo | undefined,
   configPath: string,
   which: (name: string) => string | null,
   dir?: string,
   exists: (path: string) => boolean = existsSync,
-): { run: string } | { byHand: string } {
-  const command = `${signInCommand(dir)}, then /login in it`;
-  const claude = which("claude");
+  backend = "claude",
+): { run: string[] } | { byHand: string } {
+  const codex = backend === "codex";
+  const command = codex ? codexSignIn(dir) : `${signInCommand(dir)}, then /login in it`;
+  const program = which(backend);
   const here = !!info?.configExists && info.config === resolve(configPath) && exists(configPath);
-  if (!claude || !here) return { byHand: command };
-  return { run: claude };
+  if (!program || !here) return { byHand: command };
+  return { run: codex ? [program, "login"] : [program] };
 }

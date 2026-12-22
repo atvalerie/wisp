@@ -54,7 +54,7 @@ test("a note is cleaned of control characters, kept to its lines, and refused pa
   expect(NOTE_MAX).toBe(2000);
 });
 
-test("notes are closed to guests, and set or read only at the computer that runs Claude", async () => {
+test("notes are closed to guests, and set or read only at the computer that runs the agents", async () => {
   const owner = await setup();
   expect(OWN_RULES.set_note).toBe("closed");
   expect(OWN_RULES.list_notes).toBe("closed");

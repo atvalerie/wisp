@@ -4,8 +4,8 @@ A harness for coding agents. One core owns sessions and agents, and clients atta
 agents per session and several people per core are what the design is for. Build them when their
 turn comes, not before.
 
-wisp runs coding agents. Claude Code is the one supported today, so interface text says "agent"
-wherever it is not specific to Claude.
+wisp runs coding agents, Claude Code and Codex. Interface text says "agent" wherever it is not
+specific to one of them.
 
 TypeScript on Bun. No Node. Run it with `bun src/main.ts`.
 

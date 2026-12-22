@@ -205,7 +205,7 @@ export type State = {
   /** A guest's note from this core, and the version of it this person opened. */
   note?: GuestNote;
 
-  /** At the computer that runs Claude: the notes for guests, as `list_notes` gave them. */
+  /** At the computer that runs the agents: the notes for guests, as `list_notes` gave them. */
   notes?: Extract<Result, { type: "notes" }>;
   guestAccounts?: Extract<Result, { type: "guest_accounts" }>;
   guestLimits?: Extract<Result, { type: "guest_limits" }>;
@@ -300,12 +300,12 @@ export function pickerAgent(state: State): Partial<AgentView> | undefined {
 /** The open session's agent, else what a prompt in a new session would run with, once the core said. */
 export function openAgent(state: State): AgentView | undefined {
   const view = openView(state);
-  const agent = view ? Object.values(view.transcript.agents)[0] : undefined;
+  const agent = view?.transcript.agent;
   if (agent) return agent;
-  const d = state.agentDefaults.claude ?? Object.values(state.agentDefaults)[0];
+  const d = Object.values(state.agentDefaults)[0];
   if (!d) return undefined;
   const { type: _, ...known } = d;
-  const kept = startChoice(state, state.newWorker);
+  const kept = startChoice(state, state.newWorker, d.backend);
   const model =
     kept.model && kept.model !== known.model ? { model: kept.model, resolved: undefined, modelName: undefined } : {};
   return {
@@ -329,6 +329,8 @@ export function applyUpdate(state: State, session: SessionId, update: Update) {
   if (update.type !== "event") return;
   const e = update.event;
   noteChoice(state, view, e);
+  // The models and commands listed were the other agent's.
+  if (e.type === "agent_addressed") state.choices.delete(session);
   if (e.type === "file_received") {
     const turn = view.transcript.turns.at(-1);
     const at = { turn: turn?.seq ?? -1, at: turn?.items.length ?? 0 };

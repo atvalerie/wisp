@@ -4,6 +4,7 @@ import { claudeProgram } from "../claude-program.ts";
 import type { LimitWindow } from "../protocol.ts";
 import { claudeConfigDir } from "./catalog.ts";
 import { claudeEnv, createInbox, runningQuery } from "./claude.ts";
+import type { UsageAnswer } from "./driver.ts";
 import type { ProfileSpec } from "./profiles.ts";
 
 /** Claude Code's name for the call that answers its own `/usage`. Experimental: checked before each use. */
@@ -11,9 +12,6 @@ const METHOD = "usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET";
 /** The windows a turn's `rate_limit_event` can also name, so the two sources merge under one name. */
 const WINDOWS = ["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet"];
 export const USAGE_DEADLINE_MS = 10_000;
-
-/** `nothing`: plan limits do not apply, or the answer has a shape not known. */
-export type UsageAnswer = { windows: LimitWindow[] } | { nothing: true } | { unsupported: true };
 
 export type UsageOptions = {
   keepApiKey: boolean;

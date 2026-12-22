@@ -245,11 +245,11 @@ test("a core of another build shows a lasting warning in the status line", () =>
   const state = testState(110, 10, { layout: { sidebarShown: false } });
   state.staleCore = true;
   const s = shot(state);
-  expect(s.line(9)).toContain("Claude's side is older than this wisp   wisp restart");
-  expect(s.grid.roleOf("Claude's side is older")).toBe("warn");
+  expect(s.line(9)).toContain("the core is older than this wisp   wisp restart");
+  expect(s.grid.roleOf("the core is older")).toBe("warn");
   const narrow = testState(40, 10, { layout: { sidebarShown: false } });
   narrow.staleCore = true;
-  expect(shot(narrow).line(9)).toContain("Claude's side is older than this wisp");
+  expect(shot(narrow).line(9)).toContain("the core is older than this wisp");
 });
 
 function twoMessages() {

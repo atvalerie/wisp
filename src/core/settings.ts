@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import type { Account, CoreInfo, CoreMessage, Profile } from "../protocol.ts";
 import { type CoreConfig, LIMITS_EVERY } from "./config.ts";
 import type { AgentChoice, Baseline } from "./driver.ts";
-import { DEFAULT_PROFILE, type ProfileSpec, profileList } from "./profiles.ts";
+import { backendOf, DEFAULT_PROFILE, type ProfileSpec, profileList } from "./profiles.ts";
 import type { Session, SessionHooks } from "./session.ts";
 
 /** How long one profile's account may take to answer before it is shown without one. */
@@ -115,7 +115,7 @@ export function coreSettings(options: SettingsOptions, around: Around) {
     const mode = d.mode ?? b.mode;
     return {
       type: "agent_defaults",
-      backend: "claude",
+      backend: backendOf(named.get(defaultProfile())),
       model,
       ...(entry?.resolved ? { resolved: entry.resolved } : {}),
       ...(entry?.name ? { modelName: entry.name } : {}),
@@ -202,7 +202,8 @@ export function coreSettings(options: SettingsOptions, around: Around) {
 
   /** Puts a changed config in force: new sessions take it, running ones keep their choices. */
   function apply(config: CoreConfig) {
-    const before = new Map(specs.map((s) => [s.id, s.dir]));
+    const place = (s: ProfileSpec) => `${backendOf(s)} ${s.dir ?? ""}`;
+    const before = new Map(specs.map((s) => [s.id, place(s)]));
     const remoteBefore = JSON.stringify(settings.remote);
     settings = {
       defaults: config.defaults,
@@ -214,7 +215,7 @@ export function coreSettings(options: SettingsOptions, around: Around) {
     };
     specs = withDefault(config.profiles);
     for (const spec of specs) {
-      if (before.has(spec.id) && before.get(spec.id) === spec.dir) continue;
+      if (before.get(spec.id) === place(spec)) continue;
       // A new folder, or one moved: what was known of the old one does not hold.
       baselines.delete(spec.id);
       accounts.delete(spec.id);

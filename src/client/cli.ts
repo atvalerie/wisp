@@ -73,7 +73,7 @@ async function pairing(argv: string[], opts: Partial<Out>): Promise<number> {
       const minutes = Math.max(1, Math.round((expiresAt - Date.now()) / 60_000));
       out(`code ${groupCode(code)}`);
       out(
-        `approve it on the devices screen of the computer that runs Claude if it shows the same code. Waiting up to ${minutes} min.`,
+        `approve it on the devices screen of the computer that runs the agents if it shows the same code. Waiting up to ${minutes} min.`,
       );
     },
     async confirm(code) {

@@ -47,7 +47,10 @@ export async function runCommand(d: CommandDeps, name: string): Promise<boolean>
         ...(worker ? { worker } : {}),
         ...(name === "/clear" ? { like: session } : {}),
       });
-      if (made && name === "/new") await applyRemembered(link.ask, state.core, worker, made.session.id);
+      if (made && name === "/new") {
+        const backend = made.session.agents[0]?.backend;
+        await applyRemembered(link.ask, { core: state.core, worker, backend }, made.session.id);
+      }
       if (made) await d.open(made.session.id);
       return true;
     }

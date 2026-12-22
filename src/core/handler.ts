@@ -260,7 +260,7 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
         need(optionalString(r.addFolder) && optionalString(r.removeFolder), "a folder is a path");
         need((r.addFolder === undefined) !== (r.removeFolder === undefined), "add or remove one folder at a time");
         // Only the person at a computer widens what it lends (kb/add-dir.md).
-        if (!peer.local) throw new WispError("local_only", "folders are added at the computer that runs Claude");
+        if (!peer.local) throw new WispError("local_only", "folders are added at the computer that runs the agents");
         const change = r.addFolder !== undefined ? { add: r.addFolder } : { remove: r.removeFolder! };
         return find(ctx, r.session)
           .changeFolders(by, r.agent, change)
@@ -296,7 +296,11 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
         const why = session.workerDevice ? "only that computer can turn on yolo there" : "yolo is off on this core";
         throw new WispError("forbidden", why);
       }
-      return session.configure(by, r.agent, change).then(() => done);
+      return session.configure(by, r.agent, change).then(() => {
+        const baseline = r.profile === undefined ? undefined : settings.baselineOf(session.profileOf());
+        if (baseline) session.fill(baseline);
+        return done;
+      });
     }
     case "refresh_limits":
       need(r.profile === undefined || typeof r.profile === "string", "profile must be a name");
@@ -467,7 +471,7 @@ function workerFor(
 
 /** The agent's own servers, listed or switched only by the person at this machine (kb/host-mcp.md). */
 async function coreMcp(ctx: HandlerContext, peer: Peer, r: Extract<Request, { type: "core_mcp" }>): Promise<Result> {
-  if (!peer.local) throw new WispError("local_only", "MCP servers are shown at the computer that runs Claude");
+  if (!peer.local) throw new WispError("local_only", "MCP servers are shown at the computer that runs the agents");
   need(["list", "on", "off"].includes(r.action), "action is list, on or off");
   need(r.action === "list" || (typeof r.server === "string" && r.server !== ""), "server is the name of one of them");
   const ask = { action: r.action, ...(r.server ? { server: r.server } : {}) };

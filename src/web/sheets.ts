@@ -1,4 +1,4 @@
-import { profileLabel } from "../client/accounts.ts";
+import { AGENT_NAMES, backendOf, profileLabel } from "../client/accounts.ts";
 import { changedFiles } from "../client/changes.ts";
 import { subagentList } from "../client/subagents.ts";
 import { type AgentView, type Item, inner } from "../client/transcript.ts";
@@ -6,7 +6,7 @@ import type { AgentOptions, Sheet, WebState } from "./state.ts";
 
 export function agentOf(state: WebState): (Partial<AgentView> & { backend: string }) | undefined {
   const view = state.open ? state.views.get(state.open) : undefined;
-  const logged = view && Object.values(view.transcript.agents)[0];
+  const logged = view?.transcript.agent;
   if (logged) return logged;
   return state.sessions.find((s) => s.id === state.open)?.agents[0];
 }
@@ -44,7 +44,7 @@ export function sheetFor(kind: Sheet["kind"], options: AgentOptions, state: WebS
       options: [
         ...(m?.efforts ?? []).map((e) => ({ id: e, label: e, current: e === a?.effort })),
         // Not a level: Claude Code's standing workflows, where its own tools run (kb/ultracode.md).
-        ...(onWorker(state)
+        ...(onWorker(state) || (a && a.backend !== "claude")
           ? []
           : [
               {
@@ -73,7 +73,7 @@ export function sheetFor(kind: Sheet["kind"], options: AgentOptions, state: WebS
     options: options.profiles.map((p) => ({
       id: p.id,
       label: profileLabel(options.profiles, p.id),
-      detail: p.available ? "" : p.reason,
+      detail: p.available ? (AGENT_NAMES[backendOf(p)] ?? "") : p.reason,
       disabled: !p.available,
       current: p.id === a?.profile,
     })),

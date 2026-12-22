@@ -1,12 +1,9 @@
 import type { CoreMessage, LimitWindow } from "../protocol.ts";
-import type { UsageAnswer } from "./claude-usage.ts";
+import type { UsageAnswer } from "./driver.ts";
 import { LimitHistory } from "./limit-history.ts";
 import { type Clock, limitsRefresher } from "./limits-refresh.ts";
 import { limitsStore } from "./limits-store.ts";
-import type { ProfileSpec } from "./profiles.ts";
-
-/** Plan limits are asked of Claude Code only: other backends report theirs during turns, if at all. */
-const ASKED_BACKEND = "claude";
+import { backendOf, type ProfileSpec } from "./profiles.ts";
 
 export type CoreLimitsOptions = {
   data: string;
@@ -15,13 +12,13 @@ export type CoreLimitsOptions = {
   profiles(): ProfileSpec[];
   needsLogin(id: string): boolean;
   everyMinutes(): number;
-  /** Asks Claude Code for a profile's limits. Without it the core learns limits from turns only. */
+  /** Asks the agent of a profile for its's limits. Without it the core learns limits from turns only. */
   usage?(profile: ProfileSpec): Promise<UsageAnswer>;
   clock?: Clock;
 };
 
 /**
- * The core's plan limits: kept on disk, learned from turns and asked of Claude Code, and sent to
+ * The core's plan limits: kept on disk, learned from turns and asked of each profile's agent, and sent to
  * every client with when they were learned (kb/limits-asked.md).
  */
 export function coreLimits(o: CoreLimitsOptions) {
@@ -30,7 +27,7 @@ export function coreLimits(o: CoreLimitsOptions) {
   const take = (backend: string, profile: string, windows: LimitWindow[], at?: number) => {
     if (!store.set(backend, profile, windows, at)) return;
     const kept = store.get(backend, profile)!;
-    if (backend === ASKED_BACKEND) history.add(profile, windows, kept.at ?? (o.clock?.now ?? Date.now)());
+    history.add(profile, windows, kept.at ?? (o.clock?.now ?? Date.now)());
     o.broadcast({ type: "limits", ...kept });
   };
   let refresher: ReturnType<typeof limitsRefresher> | undefined;
@@ -40,7 +37,8 @@ export function coreLimits(o: CoreLimitsOptions) {
       needsLogin: o.needsLogin,
       everyMinutes: o.everyMinutes,
       ask: o.usage,
-      learned: (profile, windows, at) => take(ASKED_BACKEND, profile, windows, at),
+      learned: (profile, windows, at) =>
+        take(backendOf(o.profiles().find((p) => p.id === profile)), profile, windows, at),
       note: o.note,
       ...(o.clock ? { clock: o.clock } : {}),
     });
@@ -48,7 +46,7 @@ export function coreLimits(o: CoreLimitsOptions) {
   return {
     /** A turn reported a profile's limits. */
     reported(backend: string, profile: string, windows: LimitWindow[]) {
-      if (backend === ASKED_BACKEND) refresher?.reported(profile);
+      refresher?.reported(profile);
       // A window the turn does not name, such as a model's own week, stays as asked until it resets.
       const now = (o.clock?.now ?? Date.now)();
       const named = (w: LimitWindow) => windows.some((n) => n.name === w.name);

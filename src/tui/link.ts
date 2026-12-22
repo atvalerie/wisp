@@ -164,7 +164,7 @@ export function startLink(state: State, opts: LinkOptions) {
       } else if (push.type === "introduced") {
         opts.introduced?.(push.by, push.cores);
       } else if (push.type === "agent_defaults") {
-        state.agentDefaults = { ...state.agentDefaults, [push.backend]: push };
+        state.agentDefaults = { [push.backend]: push };
       } else if (push.type === "session_deleted") {
         removeSession(state, push.session);
         attached.delete(push.session);
@@ -227,8 +227,8 @@ export function startLink(state: State, opts: LinkOptions) {
   async function make(c: Connection, cwd: string, like?: SessionId): Promise<SessionId> {
     const worker = like ? state.views.get(like)?.transcript.worker?.name : state.newWorker;
     const body = { type: "create_session" as const, cwd, ...(like ? { like } : {}), ...(worker ? { worker } : {}) };
-    const kept = like ? {} : startChoice(state, worker);
     const created = (await c.request(body)).session;
+    const kept = like ? {} : startChoice(state, worker, created.agents[0]?.backend);
     // Each remembered choice goes on its own: one the core refuses now leaves the default, quietly.
     for (const [key, value] of Object.entries(kept)) {
       await c.request({ type: "configure_agent", session: created.id, [key]: value }).catch(() => {});

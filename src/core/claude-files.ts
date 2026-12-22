@@ -72,7 +72,7 @@ export function fileTools(around: FileToolsAround): SdkMcpToolDefinition<any>[] 
     ),
     tool(
       "fetch_file",
-      "Fetch a file or folder from another computer to this session's computer. The person at that computer sees the path and allows it or not, each time: with nobody there it is refused. It lands in this computer's inbox folder, and the result says where. from: a computer's name, as computers lists them. path: the file or folder there, a whole path from / or ~ on the computer that runs Claude. note: a short word on why, shown to that person.",
+      "Fetch a file or folder from another computer to this session's computer. The person at that computer sees the path and allows it or not, each time: with nobody there it is refused. It lands in this computer's inbox folder, and the result says where. from: a computer's name, as computers lists them. path: the file or folder there, a whole path from / or ~ on the computer that runs the agents. note: a short word on why, shown to that person.",
       { from: z.string(), path: z.string(), note: z.string().optional() },
       async (input, extra) => {
         const fetch = around.files.prepareFetch;

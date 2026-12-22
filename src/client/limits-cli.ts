@@ -20,6 +20,7 @@ export type LimitsConnection = {
 const WINDOW_NAMES: Record<string, string> = {
   five_hour: "5 hours",
   seven_day: "7 days",
+  thirty_day: "30 days",
   seven_day_opus: "7 days Opus",
   seven_day_sonnet: "7 days Sonnet",
 };
@@ -34,7 +35,7 @@ export function windowName(name: string): string {
 
 /** Labels are never an email, whatever the owner allowed elsewhere. */
 export function limitsJson(info: CoreInfo): LimitsJson {
-  const kept = new Map((info.limits ?? []).filter((l) => l.backend === "claude").map((l) => [l.profile, l]));
+  const kept = new Map((info.limits ?? []).map((l) => [l.profile, l]));
   const profiles: Profile[] = info.profiles;
   return {
     profiles: profiles.map((p) => {
@@ -91,7 +92,7 @@ export async function limitsCommand(
     await waitFor(
       conn.status,
       (m) => {
-        if (m.type === "limits" && m.backend === "claude" && (m.at ?? 0) >= asked) waiting.delete(m.profile);
+        if (m.type === "limits" && (m.at ?? 0) >= asked) waiting.delete(m.profile);
         return waiting.size === 0;
       },
       options.waitMs ?? REFRESH_WAIT_MS,

@@ -202,7 +202,7 @@ export function usageStats(input: StatsInput): { people: StatsPerson[]; accounts
   const accounts: StatsAccount[] = [];
   for (const [profile, list] of byProfile) {
     if (!mine(list)) continue;
-    const kept = input.limits.find((l) => l.backend === "claude" && l.profile === profile)?.windows ?? [];
+    const kept = input.limits.find((l) => l.profile === profile)?.windows ?? [];
     const windows = Object.keys(WINDOWS).map((name) =>
       windowOf(
         name,

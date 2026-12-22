@@ -76,7 +76,8 @@ export async function picked(d: Deps, id: string) {
   const change = configureChange(sheet, id, !!agentOf(state)?.ultracode);
   const took = await d.link.request({ type: "configure_agent", session: open, ...change }, core);
   const worker = state.views.get(open)?.transcript.worker?.name;
-  if (took) rememberChange(core, worker, change);
+  const backend = agentOf(state)?.backend;
+  if (took) rememberChange({ core, worker, backend }, change);
   if (state.open === open && state.core === core) state.options = undefined;
   d.changed();
 }

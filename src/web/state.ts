@@ -231,6 +231,8 @@ export function applyUpdate(state: WebState, update: Update) {
   view.transcript.apply(update);
   if (update.type !== "event") return;
   const e = update.event;
+  // The models and commands listed were the other agent's.
+  if (e.type === "agent_addressed" && update.session === state.open) state.options = undefined;
   if (e.type === "file_received") {
     const turn = view.transcript.turns.at(-1);
     const at = { turn: turn?.seq ?? -1, at: turn?.items.length ?? 0 };

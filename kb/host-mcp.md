@@ -10,5 +10,6 @@ runs a model turn. Enter turns one on or off through Claude Code, which keeps th
 folder. One that needs a sign-in, a new one and a removal are left to `claude`. Only a client on
 that machine may ask. The panel asks again only while a server starts, since asking without a
 session starts every server.
+A Codex session's panel shows Codex's (kb/codex-mcp.md).
 **Why:** a notice that Claude Code has its own setup read as /mcp being broken.
 **Rules out:** reading `~/.claude.json`, which holds the servers' secrets.

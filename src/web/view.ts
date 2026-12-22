@@ -96,6 +96,7 @@ export function render(state: WebState, d: ViewDeps) {
         unfolded: state.unfolded,
         profiles: state.profiles,
         marks: view.marks,
+        speaker: (turn) => view.transcript.speaker(turn),
         me: state.welcome?.user,
       });
     d.pictures.load(turns);

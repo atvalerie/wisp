@@ -31,7 +31,7 @@ test("/add-dir on the core's machine asks the core, and lists the folders when g
   expect(state.notice?.text).toBe("/srv/docs   /srv/data");
   state.local = false;
   expect(typed(state, "/add-dir /srv/docs")).toEqual([]);
-  expect(state.notice?.text).toBe("folders are added at the computer that runs Claude");
+  expect(state.notice?.text).toBe("folders are added at the computer that runs the agents");
 });
 
 test("/add-dir in a session on another computer lends a folder only from that computer's own screen", () => {

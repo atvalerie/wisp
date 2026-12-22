@@ -118,6 +118,32 @@ test("adding an account asks for a name in place, writes its table, then offers 
   expect(await key("enter")).toEqual([{ kind: "signIn", profile: "travel", dir: "~/.claude-travel" }]);
 });
 
+test("the first Codex account uses Codex's own folder, a later one its own", async () => {
+  const { on, key, state, backend } = await screen(120, 18);
+  on("account.addCodex");
+  await key("enter");
+  await typeText(state, backend, "codex");
+  expect(shot(state).text).toContain("folder ~/.codex\n");
+  let effects = await key("enter");
+  expect(sent(effects)).toEqual([{ table: "profiles.codex", key: "agent", value: "codex" }]);
+  taken(state, effects);
+  expect(state.settingsView!.offer).toBeUndefined();
+  expect(state.settingsView!.selected).toBe("profile.codex");
+  expect(shot(state).text).toMatch(/acc 4 +Codex {3}not signed in {3}codex login {3}profile codex/);
+  on("account.addCodex");
+  await key("enter");
+  await typeText(state, backend, "work2");
+  effects = await key("enter");
+  expect(sent(effects)).toEqual([
+    { table: "profiles.work2", key: "agent", value: "codex" },
+    { table: "profiles.work2", key: "dir", value: "~/.codex-work2" },
+  ]);
+  taken(state, effects);
+  expect(state.profiles.at(-1)).toEqual({ id: "work2", backend: "codex", dir: "~/.codex-work2", available: false });
+  expect(shot(state).text.split("\n").at(-1)).toStartWith(" enter - sign in with codex login");
+  expect(await key("enter")).toEqual([{ kind: "signIn", profile: "work2", dir: "~/.codex-work2" }]);
+});
+
 test("a profile's label is renamed in place, a profile is removed after y, and one not signed in opens Claude Code", async () => {
   const { on, key, state, backend } = await screen();
   on("profile.work");
@@ -144,12 +170,17 @@ test("Claude Code runs here only on the core's machine with claude on the path, 
   const path = "/home/ada/.config/wisp/config.toml";
   const which = (name: string) => (name === "claude" ? "/usr/bin/claude" : null);
   const here = (p: string) => p === path;
-  expect(signInPlan(info, path, which, "/home/ada/.claude-x", here)).toEqual({ run: "/usr/bin/claude" });
+  expect(signInPlan(info, path, which, "/home/ada/.claude-x", here)).toEqual({ run: ["/usr/bin/claude"] });
   const byHand = { byHand: "CLAUDE_CONFIG_DIR=/home/ada/.claude-x claude, then /login in it" };
   expect(signInPlan(info, "/elsewhere/config.toml", which, "/home/ada/.claude-x", () => true)).toEqual(byHand);
   expect(signInPlan(info, path, which, "/home/ada/.claude-x", () => false)).toEqual(byHand);
   expect(signInPlan({ ...info, configExists: false }, path, which, "/home/ada/.claude-x", here)).toEqual(byHand);
   expect(signInPlan(info, path, () => null, undefined, here)).toEqual({ byHand: "claude, then /login in it" });
+  const codex = (name: string) => (name === "codex" ? "/usr/bin/codex" : null);
+  expect(signInPlan(info, path, codex, undefined, here, "codex")).toEqual({ run: ["/usr/bin/codex", "login"] });
+  expect(signInPlan(undefined, path, codex, "~/.codex-x", here, "codex")).toEqual({
+    byHand: "mkdir -p ~/.codex-x && CODEX_HOME=~/.codex-x codex login",
+  });
 });
 
 test("Claude Code gets the folder and loses the parent session's variables", () => {
@@ -160,6 +191,9 @@ test("Claude Code gets the folder and loses the parent session's variables", () 
   );
   expect(env).toEqual({ PATH: "/bin", CLAUDE_CONFIG_DIR: "/home/ada/.claude-x" });
   expect(launchEnv({ PATH: "/bin", CLAUDE_CONFIG_DIR: "/other" }, undefined)).toEqual({ PATH: "/bin" });
+  const nested = { PATH: "/bin", CODEX_THREAD_ID: "x", CODEX_HOME: "/own" };
+  expect(launchEnv(nested, undefined, "/home/ada", "codex")).toEqual({ PATH: "/bin", CODEX_HOME: "/own" });
+  expect(launchEnv(nested, "~/.codex-x", "/home/ada", "codex").CODEX_HOME).toBe("/home/ada/.codex-x");
 });
 
 test("ctrl+z suspends, from the transcript and from the settings screen", async () => {

@@ -74,11 +74,11 @@ export function wanted(
   state: WebState,
   text: string,
   cursor: number,
-): { kind: "slash"; query: string } | { kind: "files"; query: string } | undefined {
+): { kind: "slash"; query: string } | { kind: "files"; query: string; first: boolean } | undefined {
   if (!state.open || text === state.dismissed) return undefined;
   if (/^\/\S*$/.test(text)) return { kind: "slash", query: text.slice(1) };
   const m = mentionAt(text, cursor);
-  return m ? { kind: "files", query: m.query } : undefined;
+  return m ? { kind: "files", query: m.query, first: m.start === 0 } : undefined;
 }
 
 export function completionEls(state: WebState): Child[] {

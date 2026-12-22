@@ -2,17 +2,27 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } fr
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { signInCommand } from "../claude-program.ts";
+import { codexSignIn } from "../codex-program.ts";
 import type { Profile } from "../protocol.ts";
 
 /**
- * A Claude Code config folder the owner signed into themselves (`CLAUDE_CONFIG_DIR=<dir> claude`).
- * `default` has no `dir`: the agent keeps whatever the core's environment gives it.
+ * A config folder of an agent the owner signed into themselves (`CLAUDE_CONFIG_DIR=<dir> claude`).
+ * Without `dir`, as `default` is, the agent keeps whatever the core's environment gives it.
+ * `agent`: which one runs on it, Claude Code when absent (kb/profile-agent.md).
  */
-export type ProfileSpec = { id: string; dir?: string; label?: string };
+export type ProfileSpec = { id: string; dir?: string; label?: string; agent?: Backend };
+
+/** The agents wisp runs, by the name `[profiles.<name>] agent` and `agent_added` give them. */
+export const BACKENDS = ["claude", "codex"] as const;
+export type Backend = (typeof BACKENDS)[number];
+
+export const isBackend = (name: unknown): name is Backend => BACKENDS.includes(name as Backend);
+
+export const backendOf = (profile: ProfileSpec | undefined): Backend => profile?.agent ?? "claude";
 
 export const DEFAULT_PROFILE = "default";
 
-/** `[profiles.<name>] dir` and the switching settings of `[agent]`. Problems are named, never thrown. */
+/** `[profiles.<name>]` and the switching settings of `[agent]`. Problems are named, never thrown. */
 export function readProfiles(
   path: string,
   env: Record<string, string | undefined> = process.env,
@@ -32,19 +42,32 @@ export function readProfiles(
     problems.push("profiles should be a table");
   } else {
     for (const [id, value] of Object.entries((table ?? {}) as Record<string, unknown>)) {
-      const { dir, label } =
-        typeof value === "object" && value !== null ? (value as { dir?: unknown; label?: unknown }) : {};
+      const { dir, label, agent } =
+        typeof value === "object" && value !== null
+          ? (value as { dir?: unknown; label?: unknown; agent?: unknown })
+          : {};
       let named: { label?: string } | undefined = {};
       if (label !== undefined) named = typeof label === "string" && label ? { label } : undefined;
       if (!named) problems.push(`profiles.${id}.label should be text`);
       if (id === DEFAULT_PROFILE) {
-        if (dir !== undefined) problems.push("profiles.default takes only a label: its folder is Claude Code's own");
+        if (dir !== undefined || agent !== undefined) {
+          problems.push("profiles.default takes only a label: it is Claude Code with its own folder");
+        }
         Object.assign(profiles[0]!, named ?? {});
+      } else if (agent !== undefined && !isBackend(agent)) {
+        problems.push(`profiles.${id}.agent should be one of ${BACKENDS.join(" ")}`);
+      } else if (agent === "codex" && dir === undefined) {
+        profiles.push({ id, agent, ...named });
       } else if (typeof dir !== "string" || !dir) {
         problems.push(`profiles.${id} needs dir, a path`);
       } else {
         const home = dir === "~" || dir.startsWith("~/");
-        profiles.push({ id, dir: home ? join(env.HOME || homedir(), dir.slice(1)) : dir, ...named });
+        profiles.push({
+          id,
+          dir: home ? join(env.HOME || homedir(), dir.slice(1)) : dir,
+          ...named,
+          ...(agent === "codex" ? { agent } : {}),
+        });
       }
     }
   }
@@ -66,8 +89,8 @@ export function readProfiles(
 
 /** The profiles as a face sees them. A folder that does not exist makes its profile unavailable. */
 export function profileList(specs: ProfileSpec[]): Profile[] {
-  return specs.map(({ id, dir, label }) => {
-    const named = label ? { label } : {};
+  return specs.map(({ id, dir, label, agent }) => {
+    const named = { ...(label ? { label } : {}), ...(agent && agent !== "claude" ? { backend: agent } : {}) };
     if (!dir) return { id, ...named, available: true };
     if (isDir(dir)) return { id, dir, ...named, available: true };
     return {
@@ -75,7 +98,7 @@ export function profileList(specs: ProfileSpec[]): Profile[] {
       dir,
       ...named,
       available: false,
-      reason: `${dir} does not exist. Sign in with: ${signInCommand(dir)}`,
+      reason: `${dir} does not exist. Sign in with: ${agent === "codex" ? codexSignIn(dir) : signInCommand(dir)}`,
     };
   });
 }

@@ -404,7 +404,14 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
       return;
     }
     const made = await link.request({ type: "create_session", cwd, ...where }, on);
-    if (made) await applyRemembered(link.ask, on, "worker" in where ? where.worker : undefined, made.session.id);
+    if (made) {
+      const place = {
+        core: on,
+        worker: "worker" in where ? where.worker : undefined,
+        backend: made.session.agents[0]?.backend,
+      };
+      await applyRemembered(link.ask, place, made.session.id);
+    }
     if (made) await link.open(made.session.id, on);
   }
   document.addEventListener(

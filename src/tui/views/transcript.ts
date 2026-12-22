@@ -1,3 +1,4 @@
+import { agentName } from "../../client/accounts.ts";
 import type { Item, Subagent, Transcript, Turn } from "../../client/transcript.ts";
 import { sizeText } from "../../files/names.ts";
 import type { Line, Span } from "../grid.ts";
@@ -39,6 +40,8 @@ export type Ctx = {
   subagentNames?: Map<string, string>;
   /** The account label a turn's response is shown with, if responses are labelled. */
   account?: (turn: Turn) => string | undefined;
+  /** The agent a turn is of, in a session where two have had turns. */
+  speaker?: (turn: Turn) => string | undefined;
 };
 
 export type Push = (line: Line, extra?: Partial<Row>) => void;
@@ -61,10 +64,10 @@ export function transcriptRows(t: Transcript, ctx: Ctx, width: number): Row[] {
     if (n > 0) rows.push({ line: [] });
     turnRows(turn, ctx, width, rows);
   });
-  for (const [id, agent] of Object.entries(t.agents)) {
+  for (const agent of Object.values(t.agents)) {
     if ((agent.state === "failed" || agent.state === "needs_login") && agent.message) {
       const failed = agent.state === "failed";
-      const text = `${id} ${failed ? "failed" : "needs login"}: ${clean(agent.message)}`;
+      const text = `${agentName(agent.backend)} ${failed ? "failed" : "needs login"}: ${clean(agent.message)}`;
       rows.push({ line: [] });
       for (const line of wrap([{ text, style: { fg: failed ? "error" : "warn" } }], width)) rows.push({ line });
     }
@@ -74,8 +77,9 @@ export function transcriptRows(t: Transcript, ctx: Ctx, width: number): Row[] {
 
 function turnRows(turn: Turn, ctx: Ctx, width: number, rows: Row[]) {
   const { glyphs } = ctx.settings;
+  const to = ctx.speaker?.(turn);
   rows.push(
-    ...memo(turn, `${width}`, ctx.settings, () => promptRows(turn, width, glyphs)),
+    ...memo(turn, `${width} ${to ?? ""}`, ctx.settings, () => promptRows(turn, width, glyphs, to)),
     ...promptPictures(turn, ctx, width),
   );
   const questions = new Map<string, Question>();
@@ -109,8 +113,8 @@ function turnRows(turn: Turn, ctx: Ctx, width: number, rows: Row[]) {
   if (end.length) rows.push({ line: [] }, { line: end });
 }
 
-/** A person's prompt under their name and device. A turn the agent started itself shows why, quietly. */
-function promptRows(turn: Turn, width: number, glyphs: Settings["glyphs"]): Row[] {
+/** A person's prompt under their name and device, and the agent it went to when two have had turns. One the agent started itself shows why, quietly. */
+function promptRows(turn: Turn, width: number, glyphs: Settings["glyphs"], to: string | undefined): Row[] {
   const menu = { kind: "prompt" as const, seq: turn.seq };
   if (turn.by.kind === "agent") {
     // One row: what woke the agent is often a whole shell command. The menu copies it in full.
@@ -121,6 +125,7 @@ function promptRows(turn: Turn, width: number, glyphs: Settings["glyphs"]): Row[
   const head = [
     ...pill(turn.by.kind === "user" ? turn.by.name : "wisp", "accent2", glyphs),
     ...(device ? [{ text: ` from ${device.name}`, style: { fg: "textMute" } }] : []),
+    ...(to ? [{ text: ` to ${to}`, style: { fg: "textMute" } }] : []),
   ];
   const indent = textWidth(head.map((s) => s.text).join("")) + 1;
   const lines = paragraphs(turn.prompt, width, [...head, { text: " " }], [{ text: " ".repeat(indent) }]);

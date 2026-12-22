@@ -10,6 +10,7 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import type { FileChange, WorkChange, WorkTool } from "../protocol.ts";
+import { agentGuard } from "./agent-tools.ts";
 import { fetchGuard } from "./claude-files.ts";
 import { fileChange } from "./claude-results.ts";
 import { threadGuard } from "./claude-threads.ts";
@@ -262,6 +263,16 @@ export function workerAgents(worker: Worker, cwd: string): Record<string, AgentD
   };
 }
 
+/** Makes the empty folder an agent of a worker session runs in here. One another user made first is not used. */
+export function makeScratch(worker: Worker): string {
+  mkdirSync(worker.scratch, { recursive: true, mode: 0o700 });
+  const made = statSync(worker.scratch);
+  if (!made.isDirectory() || (process.getuid && made.uid !== process.getuid())) {
+    throw new Error(`${worker.scratch} is not this user's folder`);
+  }
+  return worker.scratch;
+}
+
 /** The query options of a worker session (kb/worker-tools-off.md, kb/worker-privacy.md). */
 export function workerOptions(
   worker: Worker,
@@ -271,12 +282,7 @@ export function workerOptions(
   // biome-ignore lint/suspicious/noExplicitAny: each tool has its own schema
   more: SdkMcpToolDefinition<any>[] = [],
 ): Partial<Options> & { append: string } {
-  mkdirSync(worker.scratch, { recursive: true, mode: 0o700 });
-  // A neutral folder another user could have made first is not used.
-  const made = statSync(worker.scratch);
-  if (!made.isDirectory() || (process.getuid && made.uid !== process.getuid())) {
-    throw new Error(`${worker.scratch} is not this user's folder`);
-  }
+  makeScratch(worker);
   const guest = worker.reach === "own";
   const mcp = worker.tools?.() ?? [];
   return {
@@ -295,7 +301,9 @@ export function workerOptions(
     },
     strictMcpConfig: true,
     agents: workerAgents(worker, cwd),
-    hooks: { PreToolUse: [{ hooks: [mcp.length ? guardOf(mcpNames(mcp)) : guard, fetchGuard, threadGuard] }] },
+    hooks: {
+      PreToolUse: [{ hooks: [mcp.length ? guardOf(mcpNames(mcp)) : guard, fetchGuard, threadGuard, agentGuard] }],
+    },
     planModeInstructions: PLAN_INSTRUCTIONS,
     systemPrompt: { type: "custom", prompt: workerSystemPrompt(workerPrompt(worker, cwd), append, guest) },
     settingSources: guest ? [] : ["user"],

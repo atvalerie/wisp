@@ -25,6 +25,8 @@ export const answers = new WeakMap<Element, string>();
 export type TurnContext = {
   unfolded: Set<string>;
   profiles: Profile[];
+  /** The agent a turn is of, in a session where two have had turns. */
+  speaker?: (turn: Turn) => string | undefined;
   marks: (Landmark | FileMark)[];
   me?: string;
   names?: Map<string, string>;
@@ -267,6 +269,7 @@ export function turnEl(turn: Turn, ctx: TurnContext): HTMLElement {
     items.push(itemEl(item, here, !!turn.ended));
   });
   for (const m of marks.filter((m) => m.at >= turn.items.length)) items.push(mark(m, ctx.profiles));
+  const to = by && ctx.speaker?.(turn);
   const account = responseNamer(ctx.profiles, "auto")?.(turn.profile);
   const end = turn.ended;
   const u = end?.usage;
@@ -279,6 +282,7 @@ export function turnEl(turn: Turn, ctx: TurnContext): HTMLElement {
       { class: "prompt" },
       by && h("span", { class: "pill", text: by }),
       device && h("span", { class: "c-textMute", text: ` from ${device}` }),
+      to && h("span", { class: "c-textMute", text: ` to ${to}` }),
       h("div", { class: turn.by.kind === "agent" ? "c-textMute prompt-text" : "prompt-text", text: turn.prompt }),
     ),
     pictureEls(turn),

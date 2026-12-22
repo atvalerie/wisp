@@ -72,7 +72,7 @@ test("[profiles.<name>] gives a folder each, with ~ expanded. default is built i
   expect(read.switchOrder).toEqual(["home", "work"]);
   expect(read.problems).toEqual([
     "profiles.home.label should be text",
-    "profiles.default takes only a label: its folder is Claude Code's own",
+    "profiles.default takes only a label: it is Claude Code with its own folder",
     "profiles.bad needs dir, a path",
   ]);
   expect(readProfiles(join(dir.path, "none.toml"), {}).profiles).toEqual([{ id: "default" }]);
@@ -337,4 +337,28 @@ test("a turn run again after a switch on limit names the profile that finished i
   await c.waitFor(isEvent("turn_ended", (e) => e.reason === "completed"));
   const ended = c.events().flatMap((e) => (e.type === "turn_ended" ? [`${e.reason} ${e.profile}`] : []));
   expect(ended).toEqual(["failed full-a", "completed b"]);
+});
+
+test("agent = codex makes a profile Codex's, on its own folder when none is named", () => {
+  dir = tempDir();
+  const path = join(dir.path, "config.toml");
+  writeFileSync(
+    path,
+    '[profiles.gpt]\nagent = "codex"\n[profiles.two]\nagent = "codex"\ndir = "~/.codex-two"\n[profiles.old]\nagent = "claude"\ndir = "/c"\n[profiles.odd]\nagent = "gemini"\ndir = "/x"\n[profiles.default]\nagent = "codex"\n',
+  );
+  const { profiles, problems } = readProfiles(path, { HOME: "/home/a" });
+  expect(profiles).toEqual([
+    { id: "default" },
+    { id: "gpt", agent: "codex" },
+    { id: "two", agent: "codex", dir: "/home/a/.codex-two" },
+    { id: "old", dir: "/c" },
+  ]);
+  expect(problems).toEqual([
+    "profiles.odd.agent should be one of claude codex",
+    "profiles.default takes only a label: it is Claude Code with its own folder",
+  ]);
+  const [, gpt, two] = profileList(profiles);
+  expect(gpt).toEqual({ id: "gpt", backend: "codex", available: true });
+  expect(two).toMatchObject({ backend: "codex", available: false });
+  expect(two!.reason).toContain("CODEX_HOME=/home/a/.codex-two codex login");
 });

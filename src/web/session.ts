@@ -58,7 +58,7 @@ export function drawTurns(box: HTMLElement, view: SessionView, ctx: TurnContext)
       wanted.push(had.el);
       continue;
     }
-    const sig = `${folds}|${marks}|${JSON.stringify(turn)}`;
+    const sig = `${folds}|${marks}|${ctx.speaker?.(turn) ?? ""}|${JSON.stringify(turn)}`;
     const el = had && had.sig === sig ? had.el : turnEl(turn, ctx);
     cache.set(turn.seq, { el, sig, seq: view.lastSeq });
     wanted.push(el);
@@ -72,8 +72,9 @@ export function drawTurns(box: HTMLElement, view: SessionView, ctx: TurnContext)
 }
 
 export function queueEls(state: WebState): Child[] {
-  const a = agentOf(state);
-  const queue = (a && "queue" in a ? a.queue : undefined) ?? [];
+  const view = state.open ? state.views.get(state.open) : undefined;
+  const agents = Object.values(view?.transcript.agents ?? {});
+  const queue = agents.flatMap((a) => a.queue).sort((a, b) => a.seq - b.seq);
   return queue.map((q) =>
     h(
       "div",

@@ -61,6 +61,19 @@ test("yolo is never remembered: the mode before it stays, and the default forget
   expect(loadRemembered(join(tempDir().path, "none.json"))).toEqual({});
 });
 
+test("each agent keeps its own model and effort: a new Codex session never starts on Claude's", () => {
+  const state = chosenHere();
+  chose(state, { type: "agent_model", agent: "a1", model: "fake-2" }, 10);
+  chose(state, { type: "agent_added", agent: "a1", backend: "codex" }, 11);
+  chose(state, { type: "agent_model", agent: "a1", model: "gpt-big" }, 12);
+  expect(startChoice(state, undefined, "claude")).toEqual({ model: "fake-2" });
+  expect(startChoice(state, undefined, "codex")).toEqual({ model: "gpt-big" });
+  expect(startChoice(state, "lab", "codex")).toEqual({});
+  state.open = undefined;
+  state.agentDefaults = { codex: { ...DEFAULTS, backend: "codex", model: "gpt-small", profile: "gpt" } };
+  expect(openAgent(state)).toMatchObject({ backend: "codex", model: "gpt-big" });
+});
+
 test("old events, other people's and other devices' choices are history, not choices", () => {
   const state = chosenHere();
   state.startedAt = NOW + 1;

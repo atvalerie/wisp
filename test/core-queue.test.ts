@@ -47,7 +47,7 @@ test("a prompt during a turn is queued, even while a question waits, and starts 
     event: { by: { kind: "user" }, queued, text: "hello" },
   });
   expect((await c.request({ type: "list_sessions" })).sessions[0]!.agents[0]!.queued).toBe(1);
-  expect(fold(c.events()).agents.a1!.queue).toEqual([{ queued, text: "hello" }]);
+  expect(fold(c.events()).agents.a1!.queue).toEqual([{ queued, seq: expect.any(Number), text: "hello" }]);
 
   await c.request({ type: "answer", session: id, ask: askOf(asked), choice: "allow" });
   await ended(c, 2);

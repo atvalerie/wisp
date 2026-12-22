@@ -138,7 +138,7 @@ test("a core where the page is not an approver is shown as unavailable, with the
   const { state, d } = await twoCores(false);
   await openDevices(d, "lab");
   expect(state.devices!.error).toBe(
-    "Only the computer that runs Claude, and devices allowed to approve others, see this list.",
+    "Only the computer that runs the agents, and devices allowed to approve others, see this list.",
   );
 });
 

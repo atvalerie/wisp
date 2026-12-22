@@ -73,7 +73,7 @@ test("the only computer removed this device: the sidebar and the main pane say s
   expect(handle(state, press("f"))).toEqual([{ kind: "forgetCore", name: "nook" }]);
 });
 
-test("a device away from the computer that runs Claude is not offered /invite, and typed it answers in one sentence", async () => {
+test("a device away from the computer that runs the agents is not offered /invite, and typed it answers in one sentence", async () => {
   const state = sessionState(100, 20);
   const { backend } = fakeBackend(state);
   state.local = false;

@@ -204,6 +204,7 @@ export function viewCtx(state: State, view: SessionView): Ctx {
     graphics: state.graphics,
     marks: view.marks,
     account: accountOf(state, view.transcript),
+    speaker: (turn) => view.transcript.speaker(turn),
     side: view.side?.sub,
   };
 }

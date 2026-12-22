@@ -11,6 +11,7 @@ import { editLine } from "./rename.ts";
 import { load } from "./settings.ts";
 import { applySettings, type Effect, notice, type State } from "./state.ts";
 import type { SettingRow } from "./views/settings.ts";
+import { ADD_CODEX, newFolder } from "./views/settings-account.ts";
 import { LISTEN_DEFAULT } from "./views/settings-remote.ts";
 
 const NAME = /^[A-Za-z0-9-]+$/;
@@ -67,7 +68,11 @@ export function choose(state: State, row: SettingRow, effects: Effect[]) {
       return openDevices(state, effects);
     case "add":
       view.offer = undefined;
-      view.input = { id: "account.add", kind: "name", editor: { text: "", cursor: 0 } };
+      view.input = {
+        id: act.backend === "codex" ? ADD_CODEX : "account.add",
+        kind: "name",
+        editor: { text: "", cursor: 0 },
+      };
       return;
     case "signIn":
       view.offer = undefined;
@@ -158,10 +163,14 @@ export function inputKey(state: State, key: Key, actions: Action[], effects: Eff
   if (!NAME.test(text)) return notice(state, "a name takes letters, digits and dashes", "warn");
   if (state.profiles.some((p) => p.id === text)) return notice(state, `there is a profile named ${text}`, "warn");
   view.input = undefined;
-  const dir = `~/.claude-${text}`;
-  view.offer = { profile: text, dir };
-  view.selected = "account.offer";
-  effects.push({ kind: "setConfig", edits: [{ table: `profiles.${text}`, key: "dir", value: dir }] });
+  const codex = input.id === ADD_CODEX;
+  const dir = newFolder(state, codex, text);
+  if (dir) view.offer = { profile: text, dir };
+  view.selected = dir ? "account.offer" : `profile.${text}`;
+  const table = `profiles.${text}`;
+  const edits: ConfigEdit[] = codex ? [{ table, key: "agent", value: "codex" }] : [];
+  if (dir) edits.push({ table, key: "dir", value: dir });
+  effects.push({ kind: "setConfig", edits });
 }
 
 /** Writes the UI's own edits to the config file, all or none, and reads the file again. */
@@ -190,8 +199,13 @@ export function configTaken(state: State, edit: ConfigEdit) {
   if ("drop" in edit) {
     state.profiles = state.profiles.filter((p) => p.id !== id);
     if (info) info.defaults.switchOrder = info.defaults.switchOrder.filter((p) => p !== id);
-  } else if (at === -1 && "value" in edit && edit.key === "dir") {
-    state.profiles = [...state.profiles, { id, dir: String(edit.value), available: false }];
+  } else if ("value" in edit && edit.key === "agent") {
+    // The first edit of an account being added: it runs on the agent's own folder until one is named.
+    state.profiles = [...state.profiles, { id, backend: String(edit.value), available: true }];
+  } else if ("value" in edit && edit.key === "dir") {
+    const { id: _, ...known } = state.profiles[at] ?? { id };
+    const added = { id, ...known, dir: String(edit.value), available: false };
+    state.profiles = at === -1 ? [...state.profiles, added] : state.profiles.map((p, i) => (i === at ? added : p));
   } else if (at !== -1 && edit.key === "label") {
     const { label: _, ...rest } = state.profiles[at]!;
     const relabelled = "value" in edit ? { ...rest, label: String(edit.value) } : rest;

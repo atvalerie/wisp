@@ -2,7 +2,7 @@
 import type { ModelOption } from "../protocol.ts";
 import { DEFAULT_EFFORT } from "./panel.ts";
 import { modelRows } from "./pickers.ts";
-import { type Effect, notice, openView, type PanelRow, pickerAgent, type State } from "./state.ts";
+import { type Effect, notice, openAgent, openView, type PanelRow, pickerAgent, type State } from "./state.ts";
 
 /** A few words for each level, as Claude Code's own picker describes them. */
 export const EFFORT_WORDS: Record<string, string> = {
@@ -13,13 +13,17 @@ export const EFFORT_WORDS: Record<string, string> = {
   high: "thinks longer",
   xhigh: "thinks much longer",
   max: "the most thinking, slowest",
+  // Codex's own two.
+  none: "no thinking",
+  minimal: "hardly any thinking",
 };
 
 export const ULTRACODE = "ultracode";
 
-/** Ultracode needs Claude Code's own tools: a session on another computer runs wisp's instead. */
+/** Ultracode is Claude Code's, and needs its own tools: a session on another computer runs wisp's instead. */
 export function ultracodeHere(state: State): boolean {
   if (state.panel?.defaults) return false;
+  if ((openAgent(state)?.backend ?? "claude") !== "claude") return false;
   const view = openView(state);
   return view ? !view.transcript.worker : !state.newWorker;
 }
@@ -62,9 +66,16 @@ export function chooseEffort(state: State, row: PanelRow, effects: Effect[]) {
   effects.push({ kind: "configure", change: { effort }, label: `effort: ${row.id}` });
 }
 
+/** The levels of the agent's model once its list has arrived, else every one there is. */
+function effortsKnown(state: State): string[] {
+  const models = state.choices.get(state.open ?? "")?.models;
+  const efforts = models && modelRows(models, openAgent(state)).find((r) => r.current)?.efforts;
+  return efforts?.length ? [DEFAULT_EFFORT, ...efforts] : Object.keys(EFFORT_WORDS);
+}
+
 /** `/effort LEVEL`: a level by name, as Claude Code's own command takes it. */
 export function effortCommand(state: State, level: string, effects: Effect[]) {
-  const known = Object.keys(EFFORT_WORDS);
+  const known = effortsKnown(state);
   if (!known.includes(level)) return notice(state, `no effort ${level}`, "warn", 6000, known.join(" "));
   effects.push({
     kind: "configure",

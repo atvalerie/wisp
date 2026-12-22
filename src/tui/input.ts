@@ -237,7 +237,7 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
         effects.push({ kind: "quit" });
       } else {
         state.quitArmed = state.now;
-        notice(state, `${keys.quit[0] ?? ""} again to quit`, "textDim", 1000, "Claude keeps running");
+        notice(state, `${keys.quit[0] ?? ""} again to quit`, "textDim", 1000, "the agent keeps running");
       }
       return true;
     case "quitIfEmpty":

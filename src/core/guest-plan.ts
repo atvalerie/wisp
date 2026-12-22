@@ -23,7 +23,7 @@ export type GuestPlanDeps = {
 
 export function guestPlan(d: GuestPlanDeps) {
   const now = d.now ?? Date.now;
-  const kept = (profile: string) => d.limits().find((l) => l.backend === "claude" && l.profile === profile);
+  const kept = (profile: string) => d.limits().find((l) => l.profile === profile);
   const plan = planEstimates({
     entries: () => d.ledger()?.entries ?? [],
     since: (device, profile, since) => d.ledger()?.since(device, profile, since) ?? [],

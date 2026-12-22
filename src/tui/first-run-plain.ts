@@ -10,15 +10,15 @@ type IO = { out(text: string): void; line(): Promise<string | undefined> };
 
 /** The first-run choices as numbered lines, for a console that cannot draw the screen. */
 export async function plainFirstRun(opts: Opts, io: IO = stdio()): Promise<FirstRunChoice> {
-  io.out("wisp: Claude, a coding agent, on this computer or on one that invites you.\n\n");
-  const ways = ["Join with an invite", "Use Claude on this machine", "Quit"];
+  io.out("wisp: coding agents on this computer or on one that invites you.\n\n");
+  const ways = ["Join with an invite", "Run agents on this machine", "Quit"];
   for (const [i, w] of ways.entries()) io.out(`  ${i + 1}  ${w}\n`);
   for (;;) {
     io.out("Type a number and press enter: ");
     const said = (await io.line())?.trim();
     const way = said === undefined ? "Quit" : ways[Number(said) - 1];
     if (way === "Quit") return { kind: "quit" };
-    if (way === "Use Claude on this machine") return { kind: "local" };
+    if (way === "Run agents on this machine") return { kind: "local" };
     if (way === "Join with an invite") break;
   }
   for (;;) {

@@ -26,7 +26,7 @@ const sidebar = (state: State, width = 30) =>
     )
     .join("\n");
 
-/** The owner at the computer that runs Claude: its folders, a guest's computer, and a computer that left. */
+/** The owner at the computer that runs the agents: its folders, a guest's computer, and a computer that left. */
 function owner() {
   const state = testState(110, 24);
   state.local = true;

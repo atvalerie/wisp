@@ -103,7 +103,7 @@ test("when the core goes away the box keeps its text, the status says so, and it
   await type("hello\r");
   await until((t) => t.includes("$0.0010"), "the first turn");
   await fake.core.stop();
-  await until((t) => t.includes("computer that runs Claude lost"), "the lost connection");
+  await until((t) => t.includes("computer that runs the agents lost"), "the lost connection");
   await type("kept text");
   await type("\r");
   expect(state.editor.text).toBe("kept text");

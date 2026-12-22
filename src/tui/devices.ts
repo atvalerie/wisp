@@ -30,7 +30,7 @@ export function openDevices(state: State, effects: Effect[]) {
   }
 }
 
-/** At the computer that runs Claude, which computers are guests, for the sidebar to say so. */
+/** At the computer that runs the agents, which computers are guests, for the sidebar to say so. */
 export function listGuests(
   state: State,
   c: { request(r: { type: "list_devices" }): Promise<unknown> },

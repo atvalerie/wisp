@@ -1,9 +1,10 @@
 // `/mcp`: this computer's own MCP servers, for the sessions that run on it (kb/worker-mcp.md). Where
-// the core runs they are Claude Code's own (kb/host-mcp.md).
+// the core runs they are the agent's own (kb/host-mcp.md, kb/codex-mcp.md).
 // Listed and turned on or off through the core, which answers only for the device's own computer.
 // Added and removed here, in this computer's wisp config: env and header values never leave it.
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { AGENT_NAMES } from "../client/accounts.ts";
 import type { Connection } from "../client/connection.ts";
 import { clientFolder } from "../client/identity.ts";
 import { shortPath } from "../client/places.ts";
@@ -13,7 +14,7 @@ import type { Key } from "./keys.ts";
 import { formKey, newForm } from "./mcp-form.ts";
 import { openPanel } from "./panel.ts";
 import { ownWorker } from "./reach.ts";
-import { type Effect, notice, openView, type State } from "./state.ts";
+import { type Effect, notice, openAgent, openView, type State } from "./state.ts";
 import type { PanelRow } from "./types.ts";
 
 export type McpEffect = Extract<Effect, { kind: "mcp" }>;
@@ -21,8 +22,8 @@ export type McpEffect = Extract<Effect, { kind: "mcp" }>;
 /** How often an open panel asks again, so a server that starts or fails shows it. */
 export const MCP_REFRESH_MS = 2000;
 
-/** The same where the core runs. */
-export const CORE_MCP_NONE = "none: claude mcp add NAME -- COMMAND adds one";
+/** The same where the core runs: the agent's own servers. */
+export const coreMcpNone = (backend: string) => `none: ${backend} mcp add NAME -- COMMAND adds one`;
 
 export const MCP_NONE = "none: .mcp.json in a lent folder, or [mcp.NAME] in the wisp config   a - add";
 
@@ -41,14 +42,16 @@ export function openMcp(state: State, effects: Effect[]) {
   effects.push({ kind: "mcp", action: "list" });
 }
 
-/** Claude Code's servers for the session on screen, or for a new one in the folder picked. */
+/** The agent's own servers for the session on screen, or for a new one in the folder picked. */
 function openCoreMcp(state: State, effects: Effect[]) {
   const session = state.open !== undefined && !openView(state)?.transcript.worker ? state.open : undefined;
   const elsewhere = state.open !== undefined || state.newWorker !== undefined;
   openPanel(state, "mcp", effects);
-  state.panel!.title = "MCP servers of Claude Code";
+  const backend = openAgent(state)?.backend ?? "claude";
+  state.panel!.title = `MCP servers of ${AGENT_NAMES[backend] ?? "Claude Code"}`;
   state.panel!.mcp = {
     core: session !== undefined ? { session } : { cwd: elsewhere ? state.cwd : state.newCwd },
+    backend,
     config: [],
   };
   effects.push({ kind: "mcp", action: "list" });
@@ -61,13 +64,15 @@ const SCOPES: Record<string, string> = {
   claudeai: "claude.ai",
 };
 
-/** Claude Code's servers. Enter turns one on or off in this folder, as its own /mcp does. */
-export function coreMcpRows(servers: McpServerInfo[]): PanelRow[] {
+/** The agent's own servers. Enter turns one on or off in this folder, as Claude Code's own /mcp does. */
+export function coreMcpRows(servers: McpServerInfo[], backend = "claude"): PanelRow[] {
   return servers.map((s) => {
     const row = mcpRows([{ ...s, folder: "" }])[0]!;
     const tools = s.state === "on" ? `   ${s.tools} tool${s.tools === 1 ? "" : "s"}` : "";
     const known = SCOPES[s.scope ?? ""] ?? s.scope ?? "";
-    if (s.state === "sign in") row.detail = "sign in: run claude here, then /mcp";
+    if (s.state === "sign in") {
+      row.detail = backend === "codex" ? `sign in: codex mcp login ${s.name}` : "sign in: run claude here, then /mcp";
+    }
     return { ...row, description: `${known}${tools}` };
   });
 }
@@ -163,7 +168,9 @@ export async function mcpRequest(
     if (panel?.kind !== "mcp" || !panel.mcp) return;
     const at = panel.rows?.[panel.selected]?.id;
     panel.mcp.config = configNames(config);
-    panel.rows = panel.mcp.core ? coreMcpRows(servers) : mcpRows(servers, homedir(), panel.mcp.confirm);
+    panel.rows = panel.mcp.core
+      ? coreMcpRows(servers, panel.mcp.backend)
+      : mcpRows(servers, homedir(), panel.mcp.confirm);
     panel.selected = Math.max(
       0,
       panel.rows.findIndex((r) => r.id === at),
@@ -173,7 +180,7 @@ export async function mcpRequest(
     notice(state, (error as Error).message, "warn", 6000);
   }
   changed();
-  // Claude Code is asked again only while a server starts: with no session each ask starts a process.
+  // The agent is asked again only while a server starts: with no session each ask starts a process.
   const rows = state.panel?.mcp?.core && state.panel.rows;
   if (rows ? !rows.some((r) => r.tags?.includes("starting")) : effect.action !== "list") return;
   setTimeout(() => {

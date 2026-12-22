@@ -1,8 +1,8 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`a screen takes the whole pane: no prompt box and no bar, one dim line of keys at the bottom 1`] = `
-"   meterUsedFirst    on
-   showEmail         off
+"   statusSpan        main
+   meterUsedFirst    on
  enter - switch   r - rename   escape - back                             ↓ more"
 `;
 

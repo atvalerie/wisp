@@ -75,6 +75,6 @@ test("no other device adds a folder on the core's machine, the owner's own phone
   const phone = await device({ url: `ws://${info.remote.address}/`, coreKey: fromHex(info.remote.key)! }, keys);
   rig.ends.push(() => phone.close());
   await expect(phone.request({ type: "configure_agent", session: session.id, addFolder: docs })).rejects.toThrow(
-    "folders are added at the computer that runs Claude",
+    "folders are added at the computer that runs the agents",
   );
 });

@@ -7,8 +7,12 @@ import type { SessionView, State } from "./state.ts";
 /** What a person last chose for a session's agent. Never yolo, never ultracode. */
 export type Choice = { model?: string; effort?: string; mode?: string };
 
-/** By core key, then by the computer the session runs on ("" for the core's own). */
+/** By core key, then by `placeOf`: the computer the session runs on ("" for the core's own), and the agent. */
 export type Remembered = Record<string, Record<string, Choice>>;
+
+/** A model and an effort are one agent's own, so each agent's choices are kept apart. */
+const placeOf = (worker: string | undefined, backend = "claude") =>
+  backend === "claude" ? (worker ?? "") : `${backend}:${worker ?? ""}`;
 
 const KEYS = ["model", "effort", "mode"] as const;
 const YOLO = "bypassPermissions";
@@ -29,10 +33,12 @@ export function noteChoice(state: State, view: SessionView, e: Event): boolean {
   if (key === "mode" && value === YOLO) return false;
   state.remembered[state.at] ??= {};
   const core = state.remembered[state.at]!;
-  const place = view.transcript.worker?.name ?? "";
+  const backend = view.transcript.agents[e.agent]?.backend;
+  const place = placeOf(view.transcript.worker?.name, backend);
   core[place] ??= {};
   const where = core[place]!;
-  const fallback = Object.values(state.agentDefaults)[0]?.[key];
+  const defaults = Object.values(state.agentDefaults)[0];
+  const fallback = defaults?.backend === (backend ?? "claude") ? defaults[key] : undefined;
   const before = where[key];
   if (value === null || value === fallback) delete where[key];
   else where[key] = value;
@@ -42,11 +48,11 @@ export function noteChoice(state: State, view: SessionView, e: Event): boolean {
 }
 
 /**
- * What a new session on `worker` starts with: the remembered choices this core still offers.
+ * What a new session of the agent `backend` on `worker` starts with: the remembered choices this core still offers.
  * A list not known yet lets the value through, and the core checks it when it is sent.
  */
-export function startChoice(state: State, worker: string | undefined): Choice {
-  const kept = state.remembered[state.at]?.[worker ?? ""] ?? {};
+export function startChoice(state: State, worker: string | undefined, backend?: string): Choice {
+  const kept = state.remembered[state.at]?.[placeOf(worker, backend)] ?? {};
   const out: Choice = {};
   const modes = Object.values(state.modes).flat();
   const models = [...state.choices.values()].flatMap((c) => c.models ?? []);

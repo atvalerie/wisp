@@ -11,7 +11,9 @@ import type {
   QueuedId,
   SubagentId,
 } from "../protocol.ts";
+import type { CrossAgents } from "./cross-agents.ts";
 import type { AgentChoice, Driver } from "./driver.ts";
+import { isCommand } from "./shared-session.ts";
 
 /** One agent of a session as its log builds it, with what the running core adds. */
 export type Agent = {
@@ -41,13 +43,20 @@ export type Agent = {
   /** The last context recorded, to skip a repeat. */
   context?: string;
   /** Prompts sent during a turn, oldest first, with who sent them. */
-  queue: { queued: QueuedId; text: string; by: Actor; images?: Image[] }[];
+  queue: { queued: QueuedId; seq: number; text: string; by: Actor; images?: Image[] }[];
   /** Open asks: their choices, and the questions of an agent's own question. */
   asks: Map<AskId, { choices: Choice[]; questions?: AskQuestion[] }>;
+  /** The prompt it was last sent with what it had missed, and the last such one it took in. */
+  told?: number;
+  heard: number;
+  /** Its process still has the mode and folders from before the other agent's turns. */
+  behind?: boolean;
   /** Text streamed for blocks whose finished event has not come yet, by delta id. */
   partial: Map<string, { kind: "message" | "thinking"; text: string; parent?: CallId; subagent?: SubagentId }>;
   subagents: Set<SubagentId>;
   driver?: Driver;
+  /** The other agents it has had work for it. */
+  others?: CrossAgents;
 };
 
 export function newAgent(id: AgentId, backend: string): Agent {
@@ -60,6 +69,7 @@ export function newAgent(id: AgentId, backend: string): Agent {
     turnTokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     tried: new Set(),
     limitHit: false,
+    heard: -1,
     queue: [],
     asks: new Map(),
     partial: new Map(),
@@ -108,14 +118,21 @@ export function trackAgent(agent: Agent, event: Event): void {
       if (event.by.kind !== "agent" || agent.chosen.mode !== undefined) agent.chosen.mode = event.mode;
       break;
     }
+    case "agent_fresh":
+      // Its conversation is gone, and what it was told of the other agent's turns with it.
+      agent.told = undefined;
+      agent.heard = -1;
+      break;
     case "prompt": {
       agent.turn = true;
+      agent.told = event.by.kind === "agent" || isCommand(event.text) ? undefined : event.seq;
       if (event.queued) agent.queue = agent.queue.filter((p) => p.queued !== event.queued);
       break;
     }
     case "prompt_queued":
       agent.queue.push({
         queued: event.queued,
+        seq: event.seq,
         text: event.text,
         by: event.by,
         ...(event.images ? { images: event.images } : {}),
@@ -127,10 +144,16 @@ export function trackAgent(agent: Agent, event: Event): void {
     }
     case "turn_ended":
       agent.turn = false;
+      if (event.reason === "completed") agent.heard = agent.told ?? agent.heard;
       break;
     case "message":
     case "thinking":
       agent.partial.delete(event.id);
+      // Said by the model, so the prompt reached it. A `plain` one is its program's, such as "not signed in".
+      if (!event.subagent && !(event.type === "message" && event.plain)) agent.heard = agent.told ?? agent.heard;
+      break;
+    case "tool_call":
+      if (!event.subagent) agent.heard = agent.told ?? agent.heard;
       break;
     case "asked":
       agent.asks.set(event.ask, { choices: event.choices, ...(event.questions ? { questions: event.questions } : {}) });

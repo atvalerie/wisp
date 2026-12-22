@@ -1,4 +1,5 @@
 // The prompt: the list over it as it is typed, and its keys, as in the terminal.
+import { mentionable } from "../client/accounts.ts";
 import { type CommandDeps, runCommand } from "./commands.ts";
 import { filtered, slashRows, wanted, withMention } from "./complete.ts";
 import { actionOf, chordOf } from "./keys.ts";
@@ -44,10 +45,12 @@ export function startPrompt(d: PromptDeps) {
     }
     if (state.completion?.kind === "files" && state.completion.query === want.query) return;
     const asked = state.open!;
+    // Only the first word of a prompt addresses an agent.
+    const agents = want.first ? mentionable(state.profiles, want.query) : [];
     state.completion = {
       kind: "files",
       query: want.query,
-      rows: state.completion?.kind === "files" ? state.completion.rows : [],
+      rows: agents.length || state.completion?.kind !== "files" ? agents : state.completion.rows,
       selected: 0,
     };
     changed();
@@ -56,7 +59,7 @@ export function startPrompt(d: PromptDeps) {
     state.completion = {
       kind: "files",
       query: want.query,
-      rows: (got?.files ?? []).map((f) => ({ id: f.path, label: f.path, dir: f.dir })),
+      rows: [...agents, ...(got?.files ?? []).map((f) => ({ id: f.path, label: f.path, dir: f.dir }))],
       selected: 0,
     };
     changed();

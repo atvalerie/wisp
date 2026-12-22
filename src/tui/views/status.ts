@@ -215,7 +215,7 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
       return n ? [[{ text: `${tokens(n)} tokens`, style: { fg: "textMute" } }]] : [];
     }
     case "connection": {
-      const core = state.core ?? "the computer that runs Claude";
+      const core = state.core ?? "the computer that runs the agents";
       if (state.connection.state === "lost") {
         const wait = Math.max(0, Math.ceil(((state.connection.retryAt ?? state.now) - state.now) / 1000));
         const why = state.connection.reason ? `: ${state.connection.reason}` : "";
@@ -234,7 +234,7 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
     case "core":
       if (!state.staleCore) return [];
       return [
-        [{ text: "Claude's side is older than this wisp", style: { fg: "warn" } }],
+        [{ text: "the core is older than this wisp", style: { fg: "warn" } }],
         [{ text: "wisp restart", style: { fg: "textMute" } }],
       ];
     case "notice": {

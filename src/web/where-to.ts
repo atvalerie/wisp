@@ -65,7 +65,7 @@ export function pickWhere(state: WebState, core: string, worker: string, cwd: st
 /** The new-session form's folder: the one picked in the list on the shown core, else the core's own folder. */
 export function pickedFolder(state: WebState): { worker: string; cwd: string; on: string } {
   const slot = slotOf(state, state.core);
-  // A guest has no folder on the computer that runs Claude: its own computer's folder comes first.
+  // A guest has no folder on the computer that runs the agents: its own computer's folder comes first.
   const mine = slot.welcome?.reach === "own" ? placesOn(state, state.core ?? "")[0] : undefined;
   let w: { worker: string; cwd: string } | undefined;
   if (state.where?.core === state.core) w = state.where;

@@ -4,7 +4,7 @@ import { keepCore, storedCores } from "./identity.ts";
 import type { Deps } from "./pairing.ts";
 import { type DevicesView, type IntroRow, notice, type WebOffer, type WebState } from "./state.ts";
 
-const NOT_APPROVER = "Only the computer that runs Claude, and devices allowed to approve others, see this list.";
+const NOT_APPROVER = "Only the computer that runs the agents, and devices allowed to approve others, see this list.";
 const why = (error: unknown) => {
   if ((error as { code?: string }).code === "forbidden") return "this device may not approve others there";
   return (error as Error).message;

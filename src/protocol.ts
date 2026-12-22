@@ -38,6 +38,8 @@ export type EventBody =
   /** Set by a person, or by the core from the first prompt. */
   | { type: "session_titled"; title: string }
   | { type: "agent_added"; agent: AgentId; backend: string }
+  /** A prompt that names no agent goes to this one from now on. The session's first until one says so. */
+  | { type: "agent_addressed"; agent: AgentId }
   | { type: "agent_state"; agent: AgentId; state: AgentState; message?: string }
   /**
    * By a person or the core: a choice, applied again when the agent restarts. By the agent: the
@@ -800,9 +802,13 @@ export type GuestLimitsList = { reserve?: LimitValues; general?: GuestRule; devi
 /** The owner's note a guest reads, never given to the agent. `version` changes with the text. */
 export type GuestNote = { text: string; version: string };
 
-/** A backend config folder the owner signed into. `default` has no `dir`. `reason`: why unavailable. */
+/**
+ * A backend config folder the owner signed into. `default` has no `dir`. `reason`: why unavailable.
+ * `backend`: which agent runs on it, absent for Claude Code.
+ */
 export type Profile = {
   id: string;
+  backend?: string;
   dir?: string;
   label?: string;
   available: boolean;
@@ -878,7 +884,7 @@ export type SessionInfo = {
   title: string;
   createdAt: number;
   updatedAt: number;
-  /** `waiting`: a question is open. `model`, `effort` and `mode` are the latest recorded. */
+  /** The one a prompt goes to comes first. `waiting`: a question is open. `model`, `effort` and `mode` are the latest recorded. */
   agents: {
     agent: AgentId;
     backend: string;

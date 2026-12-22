@@ -16,7 +16,7 @@ export const REFUSED_MS = 60_000;
 /** Why the computer will not take this device as it is, or undefined when dialling again soon may work. */
 export function refusal(
   error: unknown,
-  core = "the computer that runs Claude",
+  core = "the computer that runs the agents",
 ): { text: string; state: "removed" | "waiting" | "refused" } | undefined {
   if (error instanceof KeyMismatch) return { text: error.message, state: "refused" };
   if (error instanceof Unpaired && /approved/.test(error.message)) {

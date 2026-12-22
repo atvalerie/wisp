@@ -1,8 +1,10 @@
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { claudeProgram } from "../claude-program.ts";
+import { backendOf } from "../client/accounts.ts";
 import type { Connection } from "../client/connection.ts";
+import { codexProgram } from "../codex-program.ts";
 import { runAttach } from "./attach-run.ts";
 import { coreKeys, forEachCore, scoped } from "./cores.ts";
 import { forgetPairing, pairingsHere } from "./forget.ts";
@@ -19,7 +21,7 @@ import { loadRemembered, saveRemembered } from "./remember.ts";
 import { loadSizes, saveSizes } from "./resize.ts";
 import { load, watchConfig } from "./settings.ts";
 import { runWrite } from "./settings-edit.ts";
-import { launchEnv, signInPlan } from "./signin.ts";
+import { inHome, launchEnv, signInPlan } from "./signin.ts";
 import {
   applySettings,
   busySubagents,
@@ -157,20 +159,25 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
   }
 
   /**
-   * Claude Code on the profile's folder, in the foreground on this terminal, for the owner to sign
-   * in with its own /login. wisp passes it the folder and nothing else, and reads nothing it prints.
+   * The agent on the profile's folder, in the foreground on this terminal, for the owner to sign
+   * in with its own /login or `codex login`. wisp passes it the folder and nothing else, and reads nothing it prints.
    */
   async function signIn(effect: Extract<Effect, { kind: "signIn" }>) {
-    const plan = signInPlan(state.settingsView?.info, opts.configPath, () => claudeProgram() ?? null, effect.dir);
+    const backend = backendOf(state.profiles.find((p) => p.id === effect.profile));
+    const codex = backend === "codex";
+    const program = () => (codex ? codexProgram() : claudeProgram()) ?? null;
+    const plan = signInPlan(state.settingsView?.info, opts.configPath, program, effect.dir, undefined, backend);
     if ("byHand" in plan) {
       if (state.settingsView) state.settingsView.hint = plan.byHand;
       return changed();
     }
     leaveScreen();
-    term.write(`Sign in with /login, then exit Claude Code to come back to wisp.\n`);
+    if (!codex) term.write(`Sign in with /login, then exit Claude Code to come back to wisp.\n`);
     try {
-      const env = launchEnv(process.env, effect.dir);
-      await Bun.spawn([plan.run], { env, stdio: ["inherit", "inherit", "inherit"] }).exited;
+      const env = launchEnv(process.env, effect.dir, undefined, backend);
+      // Codex refuses a folder that is not there. Claude Code makes its own.
+      if (codex && effect.dir) mkdirSync(inHome(effect.dir), { recursive: true, mode: 0o700 });
+      await Bun.spawn(plan.run, { env, stdio: ["inherit", "inherit", "inherit"] }).exited;
     } finally {
       returned();
     }

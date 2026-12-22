@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { UsageAnswer } from "../src/core/claude-usage.ts";
+import type { UsageAnswer } from "../src/core/driver.ts";
 import { type Clock, limitsRefresher } from "../src/core/limits-refresh.ts";
 
 /** A clock that moves only when told: `advance` runs what falls due, in order, and lets asks settle. */

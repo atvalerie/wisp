@@ -114,7 +114,7 @@ test("over an open session the note is one notice, with /note - read when it has
   expect(state.editor.text).toBe("n");
 });
 
-test("at the computer that runs Claude /note writes the note for every guest in the prompt box", async () => {
+test("at the computer that runs the agents /note writes the note for every guest in the prompt box", async () => {
   const state = testState(90, 16);
   state.notes = { type: "notes", general: "Old", devices: {} };
   state.editor = { text: "a draft", cursor: 7 };

@@ -13,24 +13,25 @@
 ## What it is
 
 wisp runs coding agent sessions on one computer and lets your other computers attach to them.
-Claude Code is the agent it supports today. Others can be added, and ACP is planned.
+It runs Claude Code and Codex. Others can be added, and ACP is planned.
 
 - **Sessions outlive the window.** Close the terminal and the session keeps running.
-- **One sign-in, many computers.** Claude runs on one computer of yours. Other computers join
+- **One sign-in, many computers.** The agents run on one computer of yours. Other computers join
   it with an invite and never hold your credentials.
 - **Work where the code is.** A session runs in a folder on a computer. Pick the folder in the
-  sidebar and Claude works there. That computer does not have to be the one Claude runs on.
-- **Guests.** Invite a friend and they work on their own computer through your Claude account.
+  sidebar and the agent works there. That computer does not have to be the one the agents run on.
+- **Guests.** Invite a friend and they work on their own computer through your account.
   They see nothing of yours.
 - **A terminal client first.** There is also a web page for a phone or for people who prefer a
   browser.
 
-wisp uses your own Claude Code sign-in. It never reads or stores your Claude credentials.
+wisp uses your own Claude Code and Codex sign-ins. It never reads or stores your credentials.
 
 ## Quick start
 
-You need [Bun](https://bun.sh) 1.4 or newer and [Claude Code](https://claude.com/claude-code),
-signed in, on the computer that will run Claude. That is Linux, or Windows, which is new there.
+You need [Bun](https://bun.sh) 1.4 or newer and [Claude Code](https://claude.com/claude-code)
+or [Codex](https://developers.openai.com/codex), signed in, on the computer that will run the
+agents. That is Linux, or Windows, which is new there.
 
 ```sh
 git clone https://github.com/atvalerie/wisp
@@ -40,6 +41,17 @@ bun src/main.ts
 ```
 
 That opens the terminal client in the current folder. Type a prompt and press enter.
+
+Claude Code is the agent until a profile says otherwise. For Codex, add this to
+`~/.config/wisp/config.toml`, or pick "add a Codex account" in `/settings`:
+
+```toml
+[profiles.codex]
+agent = "codex"      # dir = "~/.codex-work" for a second account
+
+[agent]
+profile = "codex"    # what new sessions start on
+```
 
 To get a single file with no Bun needed:
 
@@ -60,7 +72,7 @@ other.
 
 ## Another computer
 
-1. On the computer that runs Claude, type `/invite` and choose who it is for.
+1. On the computer that runs the agents, type `/invite` and choose who it is for.
 2. On the other computer, open `wisp` in a project folder and paste the invite.
 3. The folder appears in the sidebar on both sides. Select it and type.
 
@@ -82,12 +94,12 @@ your own: see [deploy/README](deploy/README).
 |---|---|---|
 | Sessions in its own folder | yes | yes |
 | Your sessions and folders | no | yes |
-| Your settings, devices and invites | no | at the computer that runs Claude |
+| Your settings, devices and invites | no | at the computer that runs the agents |
 | Your instructions and memory in its sessions | not loaded | loaded |
 
 Two things to know before you invite someone:
 
-- They use your Claude plan.
+- They use your plan.
 - Claude Code tells the model which account is signed in. wisp instructs the model not to
   repeat it to a guest, but that is an instruction and not a boundary.
 
@@ -100,6 +112,10 @@ the folder you opened wisp in. Commands do not.
   prints them for a status bar widget.
 - **Pictures in prompts.** Paste one, or `wisp say --image PATH`.
 - **Subagents and plan mode** as in Claude Code.
+- **One agent asks the other.** Tell Claude to have Codex do something, or Codex to have Claude do it, and
+  it works as a subagent you can watch.
+- **Both in one session.** Start a prompt with `@codex` or `@claude`, or switch account with `/profile`.
+  The other agent reads what it missed and carries on.
 - **MCP servers of the computer a session runs on.** A guest's `.mcp.json` and `[mcp]` servers
   run on the guest's computer, for the guest's sessions there.
 - **A tray icon** on Linux that marks sessions waiting for you.
@@ -119,10 +135,11 @@ Inside the client, `f1` lists the keys and `/` lists the commands.
 
 ## How it is built
 
-TypeScript on Bun, with the [Claude Agent SDK](https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk).
+TypeScript on Bun, with the [Claude Agent SDK](https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk)
+and Codex's `app-server`.
 
 ```
-src/core      owns sessions and runs Claude Code
+src/core      owns sessions and runs the agents
 src/tui       the terminal client
 src/web       the web client
 src/worker    file and shell tools on another computer

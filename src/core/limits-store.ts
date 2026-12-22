@@ -42,6 +42,8 @@ export function limitsStore(data: string, now: () => number = Date.now) {
       const before = kept.get(k);
       const same = JSON.stringify(before?.windows) === JSON.stringify(windows);
       if (same && before?.at !== undefined && at - before.at < RESTAMP_MS) return false;
+      // A profile the config gave to another agent: the old one's limits are not its own.
+      for (const [other, e] of kept) if (e.profile === profile && e.backend !== backend) kept.delete(other);
       kept.set(k, { backend, profile, windows, at });
       try {
         replaceFile(path, JSON.stringify([...kept.values()]));

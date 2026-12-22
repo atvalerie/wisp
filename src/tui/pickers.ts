@@ -1,7 +1,7 @@
 import { CoreError } from "../client/connection.ts";
 import type { AgentView } from "../client/transcript.ts";
 import type { ModelOption, SessionId } from "../protocol.ts";
-import { profileLabel } from "./accounts.ts";
+import { AGENT_NAMES, backendOf, profileLabel } from "./accounts.ts";
 import type { Backend, Choices } from "./backend.ts";
 import { isCurrent } from "./cores.ts";
 import { effortRows } from "./effort.ts";
@@ -88,10 +88,11 @@ export function profileRows(state: State): PanelRow[] {
     let about: { description?: string; unavailable?: string } = {};
     if (!p.available) about = { description: p.reason ?? "not available", unavailable: p.reason ?? "not available" };
     else if (p.dir) about = { description: p.dir };
+    const tags = [AGENT_NAMES[backendOf(p)], p.account?.plan].filter((t): t is string => !!t);
     return {
       id: p.id,
       label: profileLabel(state.profiles, p.id),
-      ...(p.account?.plan ? { tags: [p.account.plan] } : {}),
+      ...(tags.length ? { tags } : {}),
       ...about,
       current: p.id === current,
     };

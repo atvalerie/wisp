@@ -104,7 +104,7 @@ export function joinFailed(v: JoinView, why: string) {
 
 const LABELS: Record<JoinChoice, string> = {
   join: "Join with an invite",
-  local: "Use Claude on this machine",
+  local: "Run agents on this machine",
   quit: "Quit",
 };
 
@@ -119,7 +119,7 @@ export function joinLines(
   const lines: { line: Line; selected?: boolean; cursor?: number }[] = [
     title,
     ...(v.version ? [plain(v.version, "textMute")] : []),
-    plain("Claude, a coding agent, on this computer or on one that invites you."),
+    plain("Coding agents on this computer or on one that invites you."),
     { line: [] },
   ];
   for (const c of choices(v)) {

@@ -23,6 +23,7 @@ import type {
 import { ANSWER_CHOICE } from "../protocol.ts";
 import { hideEmails } from "../wire/text.ts";
 import { nextFolders } from "./add-dir.ts";
+import { CrossAgents } from "./cross-agents.ts";
 import type {
   AgentChoice,
   Baseline,
@@ -35,9 +36,10 @@ import type {
   SessionThreads,
 } from "./driver.ts";
 import { type Log, openLog } from "./log.ts";
-import type { ProfileSpec } from "./profiles.ts";
+import { type Backend, backendOf, DEFAULT_PROFILE, type ProfileSpec } from "./profiles.ts";
 import { checkAnswers } from "./questions.ts";
 import { type Agent, isRunning, newAgent, trackAgent } from "./session-agent.ts";
+import { addressed, isCommand, missed, NAMES } from "./shared-session.ts";
 import type { SendFrom } from "./transfers.ts";
 
 export class WispError extends Error {
@@ -118,6 +120,8 @@ const MOVED = "the owner's accounts for this guest changed";
 
 export class Session {
   readonly agents = new Map<AgentId, Agent>();
+  /** The agent a prompt goes to when it names none. */
+  private current: AgentId = "a1";
   private readonly subscribers = new Set<Subscriber>();
   private cwd = "";
   private worker: { name: string; os: string; device: string; shell?: string; reach?: "own" } | undefined;
@@ -166,13 +170,18 @@ export class Session {
       ...(worker ? { worker } : {}),
       ...(from ? { from } : {}),
     });
-    session.record(CORE, { type: "agent_added", agent: "a1", backend: "claude" });
     const defaults = hooks.defaults ?? {};
     const who = (key: keyof AgentChoice) => (like[key] ? by : CORE);
-    const model = like.model || defaults.model;
-    const effort = like.effort || defaults.effort;
     const mode = like.mode || defaults.mode;
     const profile = like.profile || defaults.profile;
+    const listed = session.listedStart();
+    const backend = session.backendAt(listed ?? profile);
+    session.record(CORE, { type: "agent_added", agent: "a1", backend });
+    // A model and an effort are one agent's own words, so another agent does not start with them.
+    const liked = session.backendAt(profile) === backend ? like : {};
+    const given = session.backendAt(defaults.profile) === backend ? defaults : {};
+    const model = liked.model || given.model;
+    const effort = liked.effort || given.effort;
     if (model) session.record(who("model"), { type: "agent_model", agent: "a1", model });
     if (effort) session.record(who("effort"), { type: "agent_effort", agent: "a1", effort });
     if (mode) session.record(who("mode"), { type: "agent_mode", agent: "a1", mode });
@@ -181,7 +190,6 @@ export class Session {
       session.record(by, { type: "agent_folders", agent: "a1", folders: like.folders });
     }
     session.leaveYolo(like.mode && by.kind === "user" ? by.device?.id : undefined);
-    const listed = session.listedStart();
     if (listed && listed !== (profile || "default")) {
       session.record(CORE, { type: "agent_profile", agent: "a1", profile: listed });
     }
@@ -191,8 +199,8 @@ export class Session {
   /** Records what a prompt would run with, by the agent so none of it becomes a choice. */
   fill(baseline: Baseline): void {
     if (this.closed) return;
-    for (const agent of this.agents.values()) {
-      if (agent.turn || agent.state !== "idle") continue;
+    const agent = this.agents.get(this.current);
+    if (agent && !agent.turn && agent.state === "idle") {
       const model = agent.chosen.model ?? agent.model ?? baseline.model;
       const entry = baseline.models.find((m) => m.id === model);
       if (model !== agent.model || entry?.resolved !== agent.resolved || entry?.name !== agent.modelName) {
@@ -213,15 +221,23 @@ export class Session {
     }
   }
 
-  /** The profile of the session's first agent. */
-  profileOf(): string {
-    return this.agents.values().next().value?.profile ?? "default";
+  /** The agent that runs on a profile, by its id. */
+  private backendAt(profile: string | undefined): Backend {
+    return backendOf(this.hooks.profiles?.spec(profile ?? DEFAULT_PROFILE));
   }
 
-  /** What was chosen for the session's first agent, to start another session like it. */
+  /** The profile of the agent prompts go to. */
+  profileOf(): string {
+    return this.agents.get(this.current)?.profile ?? "default";
+  }
+
+  /** What was chosen for the agent prompts go to, to start another session like it. */
   choices(): AgentChoice {
-    const agent = this.agents.values().next().value;
-    return agent ? { ...agent.chosen } : {};
+    const agent = this.agents.get(this.current);
+    if (!agent) return {};
+    // Said when the config's own profile is another agent's by now: the model goes with this one.
+    const elsewhere = !agent.profile && this.backendAt(this.hooks.defaults?.profile) !== agent.backend;
+    return { ...agent.chosen, ...(elsewhere ? { profile: DEFAULT_PROFILE } : {}) };
   }
 
   static open(id: SessionId, hooks: SessionHooks): Session {
@@ -287,7 +303,7 @@ export class Session {
       ...(this.worker ? { worker: this.worker.name } : {}),
       createdAt: events[0]?.at ?? 0,
       updatedAt: events.at(-1)?.at ?? 0,
-      agents: [...this.agents.values()].map((a) => ({
+      agents: this.inOrder().map((a) => ({
         agent: a.id,
         backend: a.backend,
         state: a.state,
@@ -306,6 +322,12 @@ export class Session {
         ? { changed: { files: this.changedFiles.size, added: this.added, removed: this.removed } }
         : {}),
     };
+  }
+
+  /** The agents, the one prompts go to first. */
+  private inOrder(): Agent[] {
+    const all = [...this.agents.values()];
+    return [...all.filter((a) => a.id === this.current), ...all.filter((a) => a.id !== this.current)];
   }
 
   /** Replays stored events from `from`, then sends live ones. Both happen in one tick, so nothing falls between. */
@@ -332,9 +354,8 @@ export class Session {
 
   /** Starts a turn now. Refused while one runs: `send` queues instead. */
   prompt(by: Actor, agentId: AgentId | undefined, text: string, images?: Image[]): number {
-    const agent = this.agent(agentId);
-    if (agent.turn) throw new WispError("turn_running", `${agent.id} is still working`);
-    return this.start(agent, by, text, images);
+    if (this.busy) throw new WispError("turn_running", `${this.agent(agentId).id} is still working`);
+    return this.start(this.addressee(by, agentId, text, images), by, text, images);
   }
 
   send(
@@ -343,8 +364,9 @@ export class Session {
     text: string,
     images?: Image[],
   ): { type: "prompted"; seq: number } | { type: "queued"; queued: QueuedId; seq: number } {
-    const agent = this.agent(agentId);
-    if (!agent.turn) return { type: "prompted", seq: this.start(agent, by, text, images) };
+    const agent = this.addressee(by, agentId, text, images);
+    // One agent works at a time: they share the folder.
+    if (!this.busy) return { type: "prompted", seq: this.start(agent, by, text, images) };
     const queued = crypto.randomUUID().slice(0, 8);
     const event = this.record(by, {
       type: "prompt_queued",
@@ -362,11 +384,20 @@ export class Session {
     this.record(by, { type: "prompt_unqueued", agent: agent.id, queued });
   }
 
+  /** The oldest prompt waiting, of any agent or of one. */
+  private nextQueued(agentId?: AgentId) {
+    return [...this.agents.values()]
+      .filter((agent) => agentId === undefined || agent.id === agentId)
+      .flatMap((agent) => agent.queue.slice(0, 1).map((prompt) => ({ agent, prompt })))
+      .sort((a, b) => a.prompt.seq - b.prompt.seq)[0];
+  }
+
   /** Starts the next queued prompt if no turn runs. A turn that ends any way but completed holds the queue. */
   runQueue(agentId: AgentId | undefined): void {
-    const agent = this.agent(agentId);
-    const next = agent.queue[0];
-    if (!agent.turn && next) this.start(agent, next.by, next.text, next.images, next.queued);
+    const next = this.nextQueued(agentId === undefined ? undefined : this.agent(agentId).id);
+    if (this.busy || !next) return;
+    const { by, text, images, queued } = next.prompt;
+    this.start(next.agent, by, text, images, queued);
   }
 
   archive(by: Actor, archived: boolean): void {
@@ -385,7 +416,14 @@ export class Session {
 
   private start(agent: Agent, by: Actor, text: string, images?: Image[], queued?: QueuedId, retry = false): number {
     const list = retry ? undefined : this.guestList();
-    let wanted = list && !list.includes(agent.profile ?? "default") ? this.listedStart() : undefined;
+    const outside = !!list && !list.includes(agent.profile ?? "default");
+    let wanted = outside ? this.listedStart(agent) : undefined;
+    if (outside && !wanted) {
+      throw new WispError(
+        "unsupported",
+        `the owner gives this session no account of ${NAMES[agent.backend as Backend]}`,
+      );
+    }
     let reason = MOVED;
     const guest = this.limitedBy(by);
     if (guest) {
@@ -404,6 +442,7 @@ export class Session {
     agent.turnBy = by;
     agent.turnTokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
     agent.limitHit = false;
+    const told = this.told(agent, text);
     const event = this.record(by, {
       type: "prompt",
       agent: agent.id,
@@ -411,11 +450,15 @@ export class Session {
       ...(queued ? { queued } : {}),
       ...(images?.length ? { images } : {}),
     });
-    const title = titleFrom(text);
+    const title = titleFrom(addressed(text)?.rest ?? text);
     if (this.titledBy === "none" && title) this.record(CORE, { type: "session_titled", title });
+    const behind =
+      agent.behind && agent.driver ? { mode: agent.chosen.mode, folders: agent.chosen.folders ?? [] } : undefined;
     agent.driver ??= this.startDriver(agent);
-    if (moving) void this.moveThenPrompt(agent, wanted!, text, images, reason);
-    else agent.driver.prompt(text, images);
+    agent.behind = undefined;
+    if (moving) void this.moveThenPrompt(agent, wanted!, told, images, reason);
+    else if (behind) void this.catchUpThenPrompt(agent, behind, told, images);
+    else agent.driver.prompt(told, images);
     return event.seq;
   }
 
@@ -440,9 +483,12 @@ export class Session {
     return resets === null || (resets !== undefined && resets > Date.now());
   }
 
-  /** Where a guest's turn starts: the first of its list usable and not at its limit, never one outside it. */
-  private listedStart(): string | undefined {
-    const list = this.guestList();
+  /**
+   * Where a guest's turn starts: the first of its list usable and not at its limit, never one outside
+   * it. For a session that has its `agent`, only profiles that agent runs on.
+   */
+  private listedStart(agent?: Agent): string | undefined {
+    const list = this.guestList()?.filter((id) => !agent || this.backendAt(id) === agent.backend);
     if (!list?.length) return undefined;
     const usable = this.usable(list);
     return usable.find((id) => !this.atLimit(id)) ?? usable[0] ?? list[0];
@@ -466,13 +512,26 @@ export class Session {
     agent.driver!.prompt(text, images);
   }
 
+  /** A process that ran before the other agent's turns gets the mode and folders of now before the prompt. */
+  private async catchUpThenPrompt(agent: Agent, change: AgentChoice, text: string, images?: Image[]) {
+    try {
+      await agent.driver!.configure(change);
+    } catch (error) {
+      agent.behind = true;
+      const message = `could not take on the session's mode: ${(error as Error).message}`;
+      return this.endTurn(agent, CORE, { type: "turn_ended", reason: "failed", message });
+    }
+    if (!this.closed && agent.turn) agent.driver!.prompt(text, images);
+  }
+
   /** After a completed turn the next queued prompt starts, once the driver has finished its report. */
-  private release(agent: Agent): void {
+  private release(): void {
     queueMicrotask(() => {
-      const next = agent.queue[0];
-      if (this.closed || agent.turn || !next) return;
+      const next = this.nextQueued();
+      if (this.closed || this.busy || !next) return;
+      const { agent, prompt } = next;
       try {
-        this.start(agent, next.by, next.text, next.images, next.queued);
+        this.start(agent, prompt.by, prompt.text, prompt.images, prompt.queued);
       } catch (error) {
         // A guest over a limit: the prompt stays queued until it is run again or taken back.
         this.hooks.note(`${this.id} ${agent.id} queue held: ${(error as Error).message}`);
@@ -534,7 +593,7 @@ export class Session {
     if (refused) throw new WispError("over_limit", refused);
     const why = guests.blocked(device, profile);
     if (!why) return undefined;
-    const others = move ? this.usable(this.guestList() ?? []) : [];
+    const others = move ? this.usable(this.guestList() ?? []).filter((id) => this.backendAt(id) === agent.backend) : [];
     const away = others.find((id) => id !== profile && !this.atLimit(id) && !guests.blocked(device, id));
     if (!away) throw new WispError("over_limit", why);
     return { profile: away, reason: `${profile}: ${why}` };
@@ -556,6 +615,7 @@ export class Session {
       if (typeof checked === "string") throw new WispError("bad_request", checked);
       this.record(by, { type: "answered", agent: agent.id, ask, choice, answers: checked });
       agent.driver?.answer(ask, choice, checked);
+      agent.others?.answer(ask, choice, checked);
       return;
     }
     if (!open.choices.some((c) => c.id === choice)) {
@@ -563,10 +623,13 @@ export class Session {
     }
     this.record(by, { type: "answered", agent: agent.id, ask, choice });
     agent.driver?.answer(ask, choice);
+    agent.others?.answer(ask, choice);
   }
 
   cancel(by: Actor, agentId: AgentId | undefined): void {
-    const agent = this.agent(agentId);
+    const now = this.agent(agentId);
+    const working = agentId === undefined && !now.turn ? [...this.agents.values()].find((a) => a.turn) : undefined;
+    const agent = working ?? now;
     if (!agent.turn) throw new WispError("no_turn", `${agent.id} has no turn running`);
     this.record(by, { type: "cancel_requested", agent: agent.id });
     for (const ask of agent.asks.keys()) {
@@ -584,7 +647,7 @@ export class Session {
     });
   }
 
-  /** The MCP servers of the first agent's backend, for a session on the core's own machine. */
+  /** The MCP servers of the backend prompts go to, for a session on the core's own machine. */
   async mcp(ask: McpAsk): Promise<McpServerInfo[]> {
     const agent = this.agent(undefined);
     agent.driver ??= this.startDriver(agent);
@@ -596,7 +659,14 @@ export class Session {
 
   /** Applies a choice now and at every later start. Model and effort wait for the turn to end. */
   async configure(by: Actor, agentId: AgentId | undefined, change: AgentChoice): Promise<void> {
-    const agent = this.agent(agentId);
+    const profiles = this.hooks.profiles;
+    if (change.profile !== undefined && profiles && !profiles.list().some((p) => p.id === change.profile)) {
+      throw new WispError("bad_request", `no profile ${change.profile}`);
+    }
+    let agent = this.agent(agentId);
+    const other = change.profile === undefined ? agent.backend : this.backendAt(change.profile);
+    // Another agent's account brings that agent in, whatever this one is doing.
+    if (other !== agent.backend) agent = this.address(by, other as Backend, change.profile!);
     const waits =
       change.model !== undefined ||
       change.effort !== undefined ||
@@ -609,12 +679,12 @@ export class Session {
       );
     }
     if (change.ultracode !== undefined && this.worker) {
-      throw new WispError("unsupported", "ultracode runs only in sessions on the computer that runs Claude");
+      throw new WispError("unsupported", "ultracode runs only in sessions on the computer that runs the agents");
     }
-    const profiles = this.hooks.profiles;
-    if (change.profile !== undefined && profiles && !profiles.list().some((p) => p.id === change.profile)) {
-      throw new WispError("bad_request", `no profile ${change.profile}`);
+    if (agent.behind && agent.driver) {
+      change = { mode: agent.chosen.mode, folders: agent.chosen.folders ?? [], ...change };
     }
+    agent.behind = undefined;
     agent.driver ??= this.startDriver(agent);
     const applied = await agent.driver.configure(change).catch((error) => {
       throw new WispError("bad_request", error instanceof Error ? error.message : String(error));
@@ -635,6 +705,79 @@ export class Session {
     if (applied.profile !== undefined && applied.profile !== agent.profile) {
       this.record(by, { type: "agent_profile", agent: agent.id, profile: applied.profile });
     }
+  }
+
+  /**
+   * Makes the agent of `backend` the one prompts go to, added on `profile` when the session has none
+   * yet. The mode and the folders go along. A model and an effort are each agent's own (kb/shared-session.md).
+   */
+  private address(by: Actor, backend: Backend, profile: string): Agent {
+    const now = this.agent(undefined);
+    if (now.backend === backend) return now;
+    let id = [...this.agents.values()].find((a) => a.backend === backend)?.id;
+    if (id === undefined) {
+      id = `a${this.agents.size + 1}`;
+      this.record(by, { type: "agent_added", agent: id, backend });
+      this.record(by, { type: "agent_profile", agent: id, profile });
+      const defaults = this.hooks.defaults ?? {};
+      const given = this.backendAt(defaults.profile) === backend ? defaults : {};
+      if (given.model) this.record(CORE, { type: "agent_model", agent: id, model: given.model });
+      if (given.effort) this.record(CORE, { type: "agent_effort", agent: id, effort: given.effort });
+    }
+    const agent = this.agent(id);
+    const { mode } = now;
+    const { folders } = now.chosen;
+    if (mode && mode !== agent.mode) {
+      this.record(CORE, { type: "agent_mode", agent: id, mode });
+      agent.behind = true;
+    }
+    if (JSON.stringify(folders ?? []) !== JSON.stringify(agent.chosen.folders ?? [])) {
+      this.record(CORE, { type: "agent_folders", agent: id, folders: folders ?? [] });
+      agent.behind = true;
+    }
+    this.record(by, { type: "agent_addressed", agent: id });
+    return agent;
+  }
+
+  /** The agent a prompt goes to, by the name it starts with, and what that agent is to read of it. */
+  private addressee(by: Actor, agentId: AgentId | undefined, text: string, images?: Image[]): Agent {
+    const named = by.kind === "user" && agentId === undefined ? addressed(text) : undefined;
+    const now = this.agent(agentId);
+    if (!named || named.backend === now.backend) return now;
+    const profile = this.accountFor(named.backend);
+    // With no account of that agent the word is only a word, such as a file's name.
+    if (!profile) return now;
+    if (!named.rest.trim() && !images?.length) {
+      throw new WispError("bad_request", `say what ${NAMES[named.backend]} should do`);
+    }
+    return this.address(by, named.backend, profile);
+  }
+
+  /** The account another agent joins on: the config's own when it is that agent's, else the first usable. */
+  private accountFor(backend: Backend): string | undefined {
+    const had = [...this.agents.values()].find((a) => a.backend === backend);
+    if (had) return had.profile ?? DEFAULT_PROFILE;
+    const list = this.guestList();
+    // A guest's session gets another account only from the list its owner made.
+    if (!list && this.sendFrom().guest) return undefined;
+    const all = list ?? [
+      this.hooks.defaults?.profile ?? DEFAULT_PROFILE,
+      ...(this.hooks.profiles?.list() ?? []).map((p) => p.id),
+    ];
+    const usable = this.usable(
+      all.filter((id) => this.backendAt(id) === backend),
+      !!list,
+    );
+    return usable.find((id) => !this.atLimit(id)) ?? usable[0];
+  }
+
+  /** The text a driver gets: without the name it starts with, after what the agent missed. */
+  private told(agent: Agent, text: string): string {
+    const named = addressed(text);
+    const own = named?.backend === agent.backend ? named.rest : text;
+    if (this.agents.size < 2 || isCommand(text)) return own;
+    const before = missed(this.log.events, agent.id, agent.heard);
+    return before ? `${before}\n\n${own}` : own;
   }
 
   /**
@@ -668,7 +811,13 @@ export class Session {
     const over = (id: string) => guest !== undefined && !!this.hooks.guests!.blocked(guest, id);
     // A guest's list is the whole order: the core's own never reaches its sessions.
     return (list ?? profiles.order).find(
-      (id) => !agent.tried.has(id) && usable.has(id) && !this.atLimit(id) && !over(id),
+      (id) =>
+        !agent.tried.has(id) &&
+        usable.has(id) &&
+        // A limit never brings another agent in (kb/profile-agent.md).
+        this.backendAt(id) === agent.backend &&
+        !this.atLimit(id) &&
+        !over(id),
     );
   }
 
@@ -701,8 +850,10 @@ export class Session {
   }
 
   async close(): Promise<void> {
-    const drivers = [...this.agents.values()].flatMap((a) => (a.driver ? [a.driver] : []));
-    await Promise.all(drivers.map((d) => d.stop()));
+    const all = [...this.agents.values()];
+    // The others first: the agent's own end stops everything the session started.
+    await Promise.all(all.map((a) => a.others?.stop()));
+    await Promise.all(all.map((a) => a.driver?.stop()));
     this.settle("the core shut down during this turn");
     this.closed = true;
     this.subscribers.clear();
@@ -710,35 +861,73 @@ export class Session {
   }
 
   private agent(id: AgentId | undefined): Agent {
-    if (id === undefined) {
-      if (this.agents.size !== 1) throw new WispError("bad_request", "this session has several agents: name one");
-      return this.agents.values().next().value!;
-    }
-    const agent = this.agents.get(id);
-    if (!agent) throw new WispError("unknown_agent", `no agent ${id}`);
+    const agent = this.agents.get(id ?? this.current);
+    if (!agent) throw new WispError("unknown_agent", `no agent ${id ?? this.current}`);
     return agent;
   }
 
   private startDriver(agent: Agent): Driver {
     const sidecar = sidecarPath(this.hooks.data, this.id);
-    const resumes: Record<AgentId, string> = existsSync(sidecar) ? JSON.parse(readFileSync(sidecar, "utf8")) : {};
-    return this.hooks.makeDriver(agent.backend, {
-      session: this.id,
+    const read = (): Record<AgentId, string> => (existsSync(sidecar) ? JSON.parse(readFileSync(sidecar, "utf8")) : {});
+    const backend = agent.backend as Backend;
+    agent.others ??= this.othersOf(agent);
+    const offered = backend === "codex" || !agent.others.refused();
+    return this.hooks.makeDriver(backend, {
+      ...this.place(backend),
       agent: agent.id,
-      cwd: this.cwd,
-      blobs: join(this.hooks.data, "blobs", this.id),
-      resume: resumes[agent.id],
+      resume: read()[agent.id],
       chosen: { ...agent.chosen },
       remember: (resume) => {
-        if (this.closed || resumes[agent.id] === resume) return;
+        if (this.closed) return;
+        // Read again each time: the session's other agent keeps its own here too.
+        const resumes = read();
+        if (resumes[agent.id] === resume) return;
         resumes[agent.id] = resume;
         writeFileSync(sidecar, JSON.stringify(resumes), { mode: 0o600 });
       },
       emit: (out) => this.fromDriver(agent, out),
-      profileSpec: (id) => this.hooks.profiles?.spec(id),
-      ...(this.worker ? { worker: this.hands(this.worker) } : {}),
+      // Codex's tools are set when its thread starts, so it has this one even while no other can be asked.
+      ...(offered ? { agents: agent.others } : {}),
       ...(this.hooks.files ? { files: this.hooks.files(this.sendFrom()) } : {}),
       ...(this.hooks.threads ? { threads: this.hooks.threads(this) } : {}),
+    });
+  }
+
+  /** Where every agent of the session works, whichever it is. */
+  private place(backend: Backend): Pick<DriverContext, "session" | "cwd" | "blobs" | "profileSpec" | "worker"> {
+    return {
+      session: this.id,
+      cwd: this.cwd,
+      blobs: join(this.hooks.data, "blobs", this.id),
+      profileSpec: (id) => {
+        const spec = this.hooks.profiles?.spec(id);
+        // A profile the config gave to another agent since: its folder is not this one's.
+        return spec && backendOf(spec) !== backend ? { id } : spec;
+      },
+      ...(this.worker ? { worker: this.hands(this.worker) } : {}),
+    };
+  }
+
+  /** The other agents this one can have do a task (kb/cross-agents.md). */
+  private othersOf(agent: Agent): CrossAgents {
+    return new CrossAgents({
+      backend: agent.backend as Backend,
+      emit: (out) => this.fromDriver(agent, out),
+      refused: () => {
+        // Whose account pays, and how much, is settled for the session's own agent only.
+        const guest = this.sendFrom().guest || (this.starter && this.hooks.deviceLimited?.(this.starter));
+        return guest ? "No other agent can be asked in a guest's session." : undefined;
+      },
+      profiles: () => this.hooks.profiles?.list() ?? [],
+      backendAt: (profile) => this.backendAt(profile),
+      atLimit: (profile) => this.atLimit(profile),
+      folders: () => agent.chosen.folders,
+      makeDriver: (backend, own) => this.hooks.makeDriver(backend, { ...this.place(backend), ...own, child: true }),
+      limits: (backend, profile, windows) => this.hooks.limits?.(backend, profile, windows),
+      limited: (profile, resetsAt) => {
+        if (resetsAt === undefined) this.hooks.profiles?.limited.delete(profile);
+        else this.hooks.profiles?.limited.set(profile, resetsAt);
+      },
     });
   }
 
@@ -858,7 +1047,7 @@ export class Session {
         return;
       }
       this.endTurn(agent, { kind: "agent", agent: agent.id }, out);
-      if (out.reason === "completed") this.release(agent);
+      if (out.reason === "completed") this.release();
       return;
     }
     if (out.type === "agent_state" && !isRunning(out.state)) {
@@ -983,6 +1172,9 @@ export class Session {
         break;
       case "agent_added":
         this.agents.set(event.agent, newAgent(event.agent, event.backend));
+        break;
+      case "agent_addressed":
+        this.current = event.agent;
         break;
       case "session_archived":
         this.archived = event.archived;

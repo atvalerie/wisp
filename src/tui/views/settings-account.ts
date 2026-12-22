@@ -1,43 +1,61 @@
 import { signInCommand } from "../../claude-program.ts";
+import { codexSignIn } from "../../codex-program.ts";
 import type { Profile } from "../../protocol.ts";
-import { profileLabel } from "../accounts.ts";
+import { AGENT_NAMES, backendOf, profileLabel } from "../accounts.ts";
 import type { Line, Span } from "../grid.ts";
 import { openAgent, type State } from "../state.ts";
 import { truncate, width } from "../text.ts";
 import { LABEL, type SettingRow } from "./settings.ts";
 import { limitGroups } from "./status.ts";
 
-/** The Account section: each profile, then the row that adds one, or the add in progress. */
+export const ADD_CODEX = "account.addCodex";
+
+/** Where a new account's sign-in goes. The first of Codex uses Codex's own folder, so one signed in already works. */
+export function newFolder(state: State, codex: boolean, name: string): string | undefined {
+  if (!codex) return `~/.claude-${name}`;
+  return state.profiles.some((p) => backendOf(p) === "codex") ? `~/.codex-${name}` : undefined;
+}
+
+/** The Account section: each profile, then the rows that add one, or the add in progress. */
 export function accountRows(state: State): SettingRow[] {
   const view = state.settingsView!;
   const rows = state.profiles.flatMap((p) => profileRows(state, p));
-  const input = view.input?.id === "account.add" ? view.input : undefined;
+  const input = view.input?.kind === "name" ? view.input : undefined;
   if (input) {
     const name = input.editor.text;
+    const codex = input.id === ADD_CODEX;
     const prompt = "  name ".padEnd(LABEL);
     rows.push({
-      id: "account.add",
-      act: { kind: "add" },
+      id: input.id,
+      act: { kind: "add", backend: codex ? "codex" : "claude" },
       field: {
         editor: input.editor,
-        after: [{ text: `   folder ~/.claude-${name || "<name>"}`, style: { fg: "textMute" } }],
+        after: [
+          { text: `   folder ${newFolder(state, codex, name || "<name>") ?? "~/.codex"}`, style: { fg: "textMute" } },
+        ],
       },
       line: [{ text: prompt, style: { fg: "textDim" } }],
     });
   } else if (state.local) {
-    rows.push({
-      id: "account.add",
-      act: { kind: "add" },
-      line: [{ text: `  ${state.settings.glyphs.plus} add an account`, style: { fg: "text" } }],
-      hint: "enter - name it",
-    });
+    for (const [id, backend, name] of [
+      ["account.add", "claude", "Claude"],
+      [ADD_CODEX, "codex", "Codex"],
+    ] as const) {
+      rows.push({
+        id,
+        act: { kind: "add", backend },
+        line: [{ text: `  ${state.settings.glyphs.plus} add a ${name} account`, style: { fg: "text" } }],
+        hint: "enter - name it",
+      });
+    }
   }
   if (view.offer) {
+    const codex = backendOf(state.profiles.find((p) => p.id === view.offer!.profile)) === "codex";
     rows.push({
       id: "account.offer",
       act: { kind: "signIn", profile: view.offer.profile, dir: view.offer.dir },
       line: [{ text: `  sign in to ${view.offer.dir}`, style: { fg: "text" } }],
-      hint: "enter - open, then /login and exit",
+      hint: codex ? "enter - sign in with codex login" : "enter - open, then /login and exit",
     });
   }
   return rows;
@@ -56,6 +74,7 @@ function profileRows(state: State, p: Profile): SettingRow[] {
   if (view.confirm === p.id) {
     add(`remove ${profileLabel(state.profiles, p.id)} from the config? its folder stays   y/n`, "warn");
   } else if (a) {
+    add(AGENT_NAMES[backendOf(p)], "text");
     add(a.plan, "text");
     if (layout.showEmail) add(a.email, "textDim");
     // A personal account's organization is named after its email, so it is shown only with it.
@@ -63,7 +82,8 @@ function profileRows(state: State, p: Profile): SettingRow[] {
       add(a.organization, "textDim");
     }
   } else {
-    copy = signInCommand(p.dir);
+    copy = backendOf(p) === "codex" ? codexSignIn(p.dir) : signInCommand(p.dir);
+    add(AGENT_NAMES[backendOf(p)], "text");
     add("not signed in", "warn");
     add(copy, "textDim");
   }
