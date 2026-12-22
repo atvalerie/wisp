@@ -40,7 +40,7 @@ export function remoteRows(state: State): SettingRow[] {
     });
   }
   const relay = remote.relay;
-  let relayText = "none";
+  let relayText = "off";
   let relayFg = "textDim";
   if (relay?.connected) {
     relayText = `${relay.url}, connected`;
@@ -49,7 +49,7 @@ export function remoteRows(state: State): SettingRow[] {
     relayText = `${relay.url}, not connected${relay.problem ? `: ${relay.problem}` : ""}`;
     relayFg = "warn";
   }
-  const setRelay = { act: { kind: "relay" } as const, hint: "enter - set the wss:// address   empty - remove" };
+  const setRelay = { act: { kind: "relay" } as const, hint: "enter - change   empty - the default   off - none" };
   rows.push({
     id: "remote.relay",
     ...(local ? setRelay : { hint: AT_MACHINE }),

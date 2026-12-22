@@ -1,4 +1,5 @@
-// `/mcp`: this computer's own MCP servers, for the sessions that run on it (kb/worker-mcp.md).
+// `/mcp`: this computer's own MCP servers, for the sessions that run on it (kb/worker-mcp.md). Where
+// the core runs they are Claude Code's own (kb/host-mcp.md).
 // Listed and turned on or off through the core, which answers only for the device's own computer.
 // Added and removed here, in this computer's wisp config: env and header values never leave it.
 import { homedir } from "node:os";
@@ -12,7 +13,7 @@ import type { Key } from "./keys.ts";
 import { formKey, newForm } from "./mcp-form.ts";
 import { openPanel } from "./panel.ts";
 import { ownWorker } from "./reach.ts";
-import { type Effect, notice, type State } from "./state.ts";
+import { type Effect, notice, openView, type State } from "./state.ts";
 import type { PanelRow } from "./types.ts";
 
 export type McpEffect = Extract<Effect, { kind: "mcp" }>;
@@ -20,21 +21,55 @@ export type McpEffect = Extract<Effect, { kind: "mcp" }>;
 /** How often an open panel asks again, so a server that starts or fails shows it. */
 export const MCP_REFRESH_MS = 2000;
 
+/** The same where the core runs. */
+export const CORE_MCP_NONE = "none: claude mcp add NAME -- COMMAND adds one";
+
 export const MCP_NONE = "none: .mcp.json in a lent folder, or [mcp.NAME] in the wisp config   a - add";
 
 /** This computer's wisp config, which the servers it lends read `[mcp]` from. */
 export const mcpConfig = () => join(clientFolder(), "config.toml");
 
-/** Opens the panel at a computer that lends folders. Elsewhere one short notice. */
+/** Opens the panel where the core runs and at a computer that lends folders. Elsewhere one short notice. */
 export function openMcp(state: State, effects: Effect[]) {
   if (!ownWorker(state)) {
-    if (state.local) return notice(state, "sessions here use Claude Code's own MCP setup", "textDim", 6000);
+    if (state.local) return openCoreMcp(state, effects);
     return notice(state, "this computer lends no folder now", "warn", 6000);
   }
   openPanel(state, "mcp", effects);
   state.panel!.title = "MCP servers   a - add";
   state.panel!.mcp = { config: [] };
   effects.push({ kind: "mcp", action: "list" });
+}
+
+/** Claude Code's servers for the session on screen, or for a new one in the folder picked. */
+function openCoreMcp(state: State, effects: Effect[]) {
+  const session = state.open !== undefined && !openView(state)?.transcript.worker ? state.open : undefined;
+  const elsewhere = state.open !== undefined || state.newWorker !== undefined;
+  openPanel(state, "mcp", effects);
+  state.panel!.title = "MCP servers of Claude Code";
+  state.panel!.mcp = {
+    core: session !== undefined ? { session } : { cwd: elsewhere ? state.cwd : state.newCwd },
+    config: [],
+  };
+  effects.push({ kind: "mcp", action: "list" });
+}
+
+const SCOPES: Record<string, string> = {
+  user: "yours, in every folder",
+  local: "yours, in this folder",
+  project: ".mcp.json",
+  claudeai: "claude.ai",
+};
+
+/** Claude Code's servers. Enter turns one on or off in this folder, as its own /mcp does. */
+export function coreMcpRows(servers: McpServerInfo[]): PanelRow[] {
+  return servers.map((s) => {
+    const row = mcpRows([{ ...s, folder: "" }])[0]!;
+    const tools = s.state === "on" ? `   ${s.tools} tool${s.tools === 1 ? "" : "s"}` : "";
+    const known = SCOPES[s.scope ?? ""] ?? s.scope ?? "";
+    if (s.state === "sign in") row.detail = "sign in: run claude here, then /mcp";
+    return { ...row, description: `${known}${tools}` };
+  });
 }
 
 function stateWords(s: McpServerInfo): string {
@@ -49,7 +84,7 @@ export function mcpRows(servers: McpServerInfo[], home = homedir(), confirm?: st
     const tools = s.state === "on" ? `   ${s.tools} tool${s.tools === 1 ? "" : "s"}` : "";
     const on = s.state === "on" || s.state === "starting";
     let detail = on ? "enter - turn off" : "enter - turn on";
-    if (!s.folder) detail = confirm === s.name ? "remove?   y/n" : "x - remove";
+    if (s.folder === undefined) detail = confirm === s.name ? "remove?   y/n" : "x - remove";
     return {
       id: s.name,
       label: s.name,
@@ -88,7 +123,7 @@ export function mcpKey(state: State, key: Key, effects: Effect[]): boolean {
     if (panel.rows) panel.rows = panel.rows.map((r) => (r.id === name ? { ...r, detail: "x - remove" } : r));
     return true;
   }
-  if (key.ctrl || key.alt || key.super) return false;
+  if (key.ctrl || key.alt || key.super || at.core) return false;
   if (key.text === "a") {
     at.form = newForm();
     return true;
@@ -118,8 +153,9 @@ export async function mcpRequest(
       else notice(state, `${effect.server} ${action === "add" ? "added" : "removed"}`, "success", 4000);
       action = "list";
     }
+    const core = state.panel?.mcp?.core;
     const { servers } = await c.request({
-      type: "worker_mcp",
+      ...(core ? { type: "core_mcp", ...core } : { type: "worker_mcp" }),
       action,
       ...(action !== "list" && effect.server ? { server: effect.server } : {}),
     });
@@ -127,7 +163,7 @@ export async function mcpRequest(
     if (panel?.kind !== "mcp" || !panel.mcp) return;
     const at = panel.rows?.[panel.selected]?.id;
     panel.mcp.config = configNames(config);
-    panel.rows = mcpRows(servers, homedir(), panel.mcp.confirm);
+    panel.rows = panel.mcp.core ? coreMcpRows(servers) : mcpRows(servers, homedir(), panel.mcp.confirm);
     panel.selected = Math.max(
       0,
       panel.rows.findIndex((r) => r.id === at),
@@ -137,7 +173,9 @@ export async function mcpRequest(
     notice(state, (error as Error).message, "warn", 6000);
   }
   changed();
-  if (effect.action !== "list") return;
+  // Claude Code is asked again only while a server starts: with no session each ask starts a process.
+  const rows = state.panel?.mcp?.core && state.panel.rows;
+  if (rows ? !rows.some((r) => r.tags?.includes("starting")) : effect.action !== "list") return;
   setTimeout(() => {
     if (state.panel?.kind === "mcp") void mcpRequest(state, c, { kind: "mcp", action: "list" }, changed, config);
   }, MCP_REFRESH_MS).unref?.();

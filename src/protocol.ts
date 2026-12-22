@@ -399,6 +399,11 @@ export type RequestBody =
    * lends a folder now, by its own worker. Replies `mcp_servers`.
    */
   | { type: "worker_mcp"; action: "list" | "on" | "off"; server?: string }
+  /**
+   * The agent's own MCP servers on the core's machine, for a client there only: those of `session`,
+   * or without one those a session in `cwd` would have. Replies `mcp_servers`.
+   */
+  | { type: "core_mcp"; action: "list" | "on" | "off"; server?: string; session?: SessionId; cwd?: string }
   /** From a worker: the folders it lends beside `root` now, as the person there set them (kb/add-dir.md). */
   | { type: "worker_folders"; folders: string[] }
   /**
@@ -471,8 +476,11 @@ export type McpServerInfo = {
   name: string;
   folder?: string;
   transport: "stdio" | "http" | "sse";
-  state: "off" | "starting" | "on" | "failed";
+  /** `sign in`: only an agent's own server says so. */
+  state: "off" | "starting" | "on" | "failed" | "sign in";
   tools: number;
+  /** Where the agent has it from, as its backend names it. Only in the answer to `core_mcp`. */
+  scope?: string;
   error?: string;
 };
 export type FileOp = "file_list" | "file_read" | "file_open" | "file_write" | "file_end" | "file_abort";

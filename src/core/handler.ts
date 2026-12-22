@@ -1,11 +1,21 @@
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute, join, posix, win32 } from "node:path";
 import { writeEdits } from "../config-edit.ts";
-import type { Actor, ConfigEdit, CoreInfo, CoreMessage, Profile, Request, Result, SessionId } from "../protocol.ts";
+import type {
+  Actor,
+  ConfigEdit,
+  CoreInfo,
+  CoreMessage,
+  McpServerInfo,
+  Profile,
+  Request,
+  Result,
+  SessionId,
+} from "../protocol.ts";
 import { printable } from "../wire/text.ts";
 import { readStoredImage, savePromptImages } from "./attachments.ts";
 import { editsProblem } from "./config-check.ts";
-import type { AgentChoice } from "./driver.ts";
+import type { AgentChoice, McpAsk } from "./driver.ts";
 import { feed } from "./feed.ts";
 import { listFiles } from "./files.ts";
 import { makeFolder } from "./folders.ts";
@@ -37,6 +47,8 @@ export type HandlerContext = {
   manages?(peer: Peer): boolean;
   /** The usage ledger's stats as this peer may see them (usage-stats.ts). */
   stats?(peer: Peer): Result;
+  /** The backend's own MCP servers in a folder, under the default profile. */
+  mcp?(cwd: string, ask: McpAsk): Promise<McpServerInfo[]>;
   workers?: Workers;
   transfers?: Transfers;
   notes: Notes;
@@ -240,6 +252,8 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
             profiles: own ? ownProfiles(profiles) : profilesFor(peer, profiles, showEmail),
           };
         });
+    case "core_mcp":
+      return coreMcp(ctx, peer, r);
     case "configure_agent": {
       need(optionalString(r.agent), "agent must be a string");
       if (r.addFolder !== undefined || r.removeFolder !== undefined) {
@@ -449,6 +463,25 @@ function workerFor(
     ...(w.shell ? { shell: w.shell } : {}),
     ...(ctx.hooks.deviceReach?.(w.device) === "own" ? { reach: "own" as const } : {}),
   };
+}
+
+/** The agent's own servers, listed or switched only by the person at this machine (kb/host-mcp.md). */
+async function coreMcp(ctx: HandlerContext, peer: Peer, r: Extract<Request, { type: "core_mcp" }>): Promise<Result> {
+  if (!peer.local) throw new WispError("local_only", "MCP servers are shown at the computer that runs Claude");
+  need(["list", "on", "off"].includes(r.action), "action is list, on or off");
+  need(r.action === "list" || (typeof r.server === "string" && r.server !== ""), "server is the name of one of them");
+  const ask = { action: r.action, ...(r.server ? { server: r.server } : {}) };
+  if (r.session !== undefined) {
+    const session = find(ctx, r.session);
+    need(session.workerDevice === undefined, "that session runs on another computer: ask there");
+    return { type: "mcp_servers", servers: await session.mcp(ask) };
+  }
+  need(typeof r.cwd === "string" && isAbsolute(r.cwd) && isDir(r.cwd), "cwd must be an absolute path to a folder");
+  if (!ctx.mcp) throw new WispError("unsupported", "this core does not tell MCP servers");
+  const servers = await ctx.mcp(r.cwd, ask).catch((error: Error) => {
+    throw new WispError("unsupported", error.message);
+  });
+  return { type: "mcp_servers", servers };
 }
 
 function isDir(path: string): boolean {

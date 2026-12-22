@@ -1,7 +1,7 @@
-import type { Account, Option } from "../protocol.ts";
+import type { Account, McpServerInfo, Option } from "../protocol.ts";
 import type { UsageAnswer } from "./claude-usage.ts";
 import type { CoreConfig } from "./config.ts";
-import type { AgentChoice, Baseline, DriverFactory } from "./driver.ts";
+import type { AgentChoice, Baseline, DriverFactory, McpAsk } from "./driver.ts";
 import type { Clock } from "./limits-refresh.ts";
 import type { ProfileSpec } from "./profiles.ts";
 import type { CoreInside, RemoteLayer } from "./remote-layer.ts";
@@ -25,7 +25,7 @@ export type CoreOptions = {
   limitsEvery?: number;
   usage?(profile: ProfileSpec): Promise<UsageAnswer>;
   limitsClock?: Clock;
-  /** `[remote]`: the encrypted listener for devices elsewhere. Off without `listen`. */
+  /** `[remote]`: the encrypted listener for devices elsewhere. Off without `listen`, as the relay is without `relay`. */
   remote?: CoreConfig["remote"];
   /** `[files]`: what other computers may send here. */
   files?: CoreConfig["files"];
@@ -35,6 +35,8 @@ export type CoreOptions = {
   account?(profile: ProfileSpec): Promise<Account | undefined>;
   /** What the backend runs with under a profile when nothing is chosen. Asked at start, never awaited by `welcome`. */
   baseline?(profile: ProfileSpec): Promise<Baseline | undefined>;
+  /** The backend's own MCP servers in a folder with no session, listed or one turned on or off. No model turn. */
+  mcp?(profile: ProfileSpec, cwd: string, ask: McpAsk): Promise<McpServerInfo[]>;
   /** Drops what the backend keeps for a profile, so the next ask probes it afresh. */
   forget?(profile: ProfileSpec): void;
   config?: string;

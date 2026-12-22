@@ -28,6 +28,11 @@ export const SILENCE_MS = 75_000;
 /** Time a core gives the relay from opening the control socket to a finished handshake. */
 export const CONNECT_MS = 10_000;
 
+/** The relay a core uses when its config names none (kb/relay-default.md). */
+export const DEFAULT_RELAY = "wss://wisp.wavedash.eu";
+/** `[remote] relay = "off"`: no relay at all. */
+export const RELAY_OFF = "off";
+
 export function relayDeviceUrl(relay: string, coreKey: Uint8Array): string {
   return `${relay.replace(/\/+$/, "")}${DEVICE_PATH}${toHex(coreKey)}`;
 }

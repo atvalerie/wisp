@@ -72,7 +72,8 @@ Windows can join as another computer too. See [docs/guest-windows.md](docs/guest
 ## From a phone
 
 `wisp web` serves the web client on this computer. To reach it from outside your network, wisp
-connects through a relay. The relay passes encrypted traffic and cannot read it. You can run
+connects through a relay. The relay passes encrypted traffic and cannot read it. It is
+`wss://wisp.wavedash.eu` unless `[remote] relay` in the config names another, or is `"off"`. You can run
 your own: see [deploy/README](deploy/README).
 
 ## What a guest can and cannot do

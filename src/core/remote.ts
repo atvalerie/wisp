@@ -250,7 +250,7 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
             return { type: "devices", devices: [], pending: [] };
           }
           if (isDeviceRequest(r)) {
-            const why = problem ?? "remote access has not run yet: set [remote] listen or relay first";
+            const why = problem ?? "remote access has not run yet: [remote] relay is off and listen is not set";
             throw new WispError("unsupported", why);
           }
           return undefined;

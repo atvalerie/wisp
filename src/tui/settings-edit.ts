@@ -1,5 +1,5 @@
 import { type ConfigEdit, writeEdits } from "../config-edit.ts";
-import { relayUrlProblem } from "../wire/relay.ts";
+import { RELAY_OFF, relayUrlProblem } from "../wire/relay.ts";
 import { profileLabel } from "./accounts.ts";
 import { configWrites } from "./config-owner.ts";
 import type { Action } from "./defaults.ts";
@@ -142,9 +142,10 @@ export function inputKey(state: State, key: Key, actions: Action[], effects: Eff
       effects.push({ kind: "setConfig", edits: [{ table: "remote", key: "relay", unset: true }] });
       return;
     }
-    const problem = relayUrlProblem(text);
+    const off = text.replace(/^wss:\/\//, "") === RELAY_OFF;
+    const problem = off ? undefined : relayUrlProblem(text);
     if (problem) return notice(state, problem, "warn");
-    effects.push({ kind: "setConfig", edits: [{ table: "remote", key: "relay", value: text }] });
+    effects.push({ kind: "setConfig", edits: [{ table: "remote", key: "relay", value: off ? RELAY_OFF : text }] });
     return;
   }
   if (input.kind === "label") {

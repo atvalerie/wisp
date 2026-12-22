@@ -11,6 +11,7 @@ import type {
   EventBody,
   Image,
   LimitWindow,
+  McpServerInfo,
   McpToolInfo,
   Profile,
   QueuedId,
@@ -29,6 +30,7 @@ import type {
   DriverContext,
   DriverFactory,
   DriverOutput,
+  McpAsk,
   SessionFiles,
   SessionThreads,
 } from "./driver.ts";
@@ -578,6 +580,16 @@ export class Session {
     const agent = this.agent(agentId);
     agent.driver ??= this.startDriver(agent);
     return agent.driver.options().catch((error) => {
+      throw new WispError("unsupported", error instanceof Error ? error.message : String(error));
+    });
+  }
+
+  /** The MCP servers of the first agent's backend, for a session on the core's own machine. */
+  async mcp(ask: McpAsk): Promise<McpServerInfo[]> {
+    const agent = this.agent(undefined);
+    agent.driver ??= this.startDriver(agent);
+    if (!agent.driver.mcp) throw new WispError("unsupported", "this agent does not tell its MCP servers");
+    return agent.driver.mcp(ask).catch((error) => {
       throw new WispError("unsupported", error instanceof Error ? error.message : String(error));
     });
   }

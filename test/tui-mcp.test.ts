@@ -5,7 +5,7 @@ import type { Connection } from "../src/client/connection.ts";
 import type { McpServerInfo } from "../src/protocol.ts";
 import { handle } from "../src/tui/input.ts";
 import { key } from "../src/tui/keys.ts";
-import { MCP_NONE, mcpRequest, mcpRows, openMcp } from "../src/tui/mcp-panel.ts";
+import { CORE_MCP_NONE, MCP_NONE, mcpRequest, mcpRows, openMcp } from "../src/tui/mcp-panel.ts";
 import type { Effect, State } from "../src/tui/state.ts";
 import { workersArrived } from "../src/tui/workers.ts";
 import { tempDir } from "./support/harness.ts";
@@ -42,17 +42,48 @@ function core(servers: McpServerInfo[]) {
   return { c, asked };
 }
 
-test("at a screen that lends nothing /mcp is one short line", () => {
-  const owner = testState(110, 24);
-  owner.local = true;
-  const effects: Effect[] = [];
-  openMcp(owner, effects);
-  expect(owner.notice?.text).toBe("sessions here use Claude Code's own MCP setup");
+test("a client elsewhere that lends nothing gets one short line", () => {
   const away = testState(110, 24);
   away.local = false;
+  const effects: Effect[] = [];
   openMcp(away, effects);
   expect(away.notice?.text).toBe("this computer lends no folder now");
   expect(effects).toEqual([]);
+});
+
+test("where the core runs /mcp lists Claude Code's own servers for the folder, and enter turns one on or off", async () => {
+  const state = testState(110, 24);
+  state.local = true;
+  state.open = undefined;
+  state.newCwd = "/home/ada/proj";
+  const effects: Effect[] = [];
+  openMcp(state, effects);
+  expect(effects).toEqual([{ kind: "mcp", action: "list" }]);
+  const { c, asked } = core([
+    { name: "github", scope: "user", transport: "stdio", state: "on", tools: 3 },
+    { name: "docs", scope: "project", transport: "stdio", state: "off", tools: 0 },
+    { name: "mail", scope: "claudeai", transport: "http", state: "sign in", tools: 0 },
+  ]);
+  await mcpRequest(state, c, { kind: "mcp", action: "list" }, () => {}, "/nowhere");
+  expect(asked).toEqual([{ type: "core_mcp", cwd: "/home/ada/proj", action: "list" }]);
+  const text = shot(state).text;
+  expect(text).toContain("MCP servers of Claude Code");
+  expect(text).toMatch(/github +yours, in every folder {3}3 tools {3}on +enter - turn off/);
+  expect(text).toMatch(/docs +\.mcp\.json {3}off +enter - turn on/);
+  expect(text).toMatch(/mail +claude\.ai {3}sign in/);
+  expect(handle(state, { type: "key", key: key("enter") })).toEqual([{ kind: "mcp", action: "off", server: "github" }]);
+  // Adding and removing are Claude Code's own.
+  handle(state, { type: "key", key: key("a", { text: "a" }) });
+  expect(state.panel?.mcp?.form).toBeUndefined();
+});
+
+test("where the core runs and Claude Code has no server, the panel says how to add one", async () => {
+  const state = testState(110, 24);
+  state.local = true;
+  state.open = undefined;
+  openMcp(state, []);
+  await mcpRequest(state, core([]).c, { kind: "mcp", action: "list" }, () => {}, "/nowhere");
+  expect(shot(state).text).toContain(CORE_MCP_NONE);
 });
 
 /** A temp wisp config holding github, the one server of SERVERS from the config. */

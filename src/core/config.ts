@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, win32 } from "node:path";
-import { relayUrlProblem } from "../wire/relay.ts";
+import { DEFAULT_RELAY, RELAY_OFF, relayUrlProblem } from "../wire/relay.ts";
 import type { AgentChoice } from "./driver.ts";
 import { type ProfileSpec, readProfiles } from "./profiles.ts";
 
@@ -87,7 +87,7 @@ export const FILES_KEYS = ["inbox", "acceptFrom", "ask", "maxBytes"];
 
 export type RemoteConfig = {
   listen?: string;
-  /** A relay's `wss://` address the core keeps a connection to. */
+  /** The relay's `wss://` address the core keeps a connection to. Undefined when it is off. */
   relay?: string;
   /** Lets remote devices see account emails. */
   showEmail?: boolean;
@@ -152,15 +152,19 @@ function readLimitsEvery(path: string): number {
   return limitsEveryProblem(value) ? LIMITS_EVERY : (value as number);
 }
 
+/** The relay of a config that names none. WISP_RELAY=off turns it off, as every test does. */
+const unnamedRelay = (): RemoteConfig => (process.env.WISP_RELAY === RELAY_OFF ? {} : { relay: DEFAULT_RELAY });
+
 function readRemote(path: string, problems: string[]): RemoteConfig {
-  if (!existsSync(path)) return {};
+  if (!existsSync(path)) return unnamedRelay();
   const table = (Bun.TOML.parse(readFileSync(path, "utf8")) as Record<string, unknown>).remote;
-  if (table === undefined) return {};
+  if (table === undefined) return unnamedRelay();
   if (typeof table !== "object" || table === null || Array.isArray(table)) {
     problems.push("remote should be a table");
     return {};
   }
-  const remote: RemoteConfig = {};
+  // One named wrongly is not swapped for the default: the person meant another.
+  const remote: RemoteConfig = "relay" in table ? {} : unnamedRelay();
   for (const [key, value] of Object.entries(table)) {
     const problem = remoteProblem(key, value);
     if (problem) {
@@ -168,7 +172,7 @@ function readRemote(path: string, problems: string[]): RemoteConfig {
     } else if (key === "listen") {
       remote.listen = value as string;
     } else if (key === "relay") {
-      remote.relay = value as string;
+      if (value !== RELAY_OFF) remote.relay = value as string;
     } else if (key === "pushContact") {
       remote.pushContact = value as string;
     } else if (key === "pushHosts") {
@@ -234,7 +238,7 @@ export function remoteProblem(key: string, value: unknown): string | undefined {
   if (key === "listen") {
     return typeof value === "string" && hostPort(value) ? undefined : "remote.listen should be host:port";
   }
-  if (key === "relay") return relayUrlProblem(value);
+  if (key === "relay") return value === RELAY_OFF ? undefined : relayUrlProblem(value);
   if (key === "showEmail") return typeof value === "boolean" ? undefined : "remote.showEmail should be true or false";
   if (key === "pushTitles") return typeof value === "boolean" ? undefined : "remote.pushTitles should be true or false";
   if (key === "pushContact") return pushContactProblem(value);

@@ -9,6 +9,7 @@ import { limitsCommand } from "./client/limits-cli.ts";
 import { sniffMime } from "./client/picture.ts";
 import { statsText } from "./client/stats.ts";
 import { claudeAccount, claudeBaseline, claudeDriver, claudeForget, claudeModes } from "./core/claude.ts";
+import { probeMcp } from "./core/claude-mcp.ts";
 import { claudeUsage } from "./core/claude-usage.ts";
 import { type CoreConfig, configPath, LIMITS_EVERY, readConfig } from "./core/config.ts";
 import { promptAppend } from "./core/prompt-append.ts";
@@ -130,6 +131,7 @@ async function core(args: ReturnType<typeof parse>) {
       forget: (profile) => claudeForget(profile),
       account: (profile) => claudeAccount(profile, keepApiKey),
       baseline: (profile) => claudeBaseline(profile, keepApiKey),
+      mcp: (profile, cwd, ask) => probeMcp({ profile, cwd, keepApiKey }, ask),
       config: path,
       flags: { allowBypass, keepApiKey },
       remoteLayer: remoteLayer(),

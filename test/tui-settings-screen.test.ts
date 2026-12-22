@@ -251,7 +251,7 @@ test("on the core's machine remote access turns on at an address and off, and th
 test("the relay: its link is shown, and on the core's machine its address is set, checked and removed", async () => {
   const { state, backend } = await opened(110, 44);
   infoArrived(state, { ...structuredClone(INFO), remote: { listening: false, key: "k3y-made-up", showEmail: false } });
-  expect(shot(state).text).toContain("relay             none");
+  expect(shot(state).text).toContain("relay             off");
   state.settingsView!.selected = "remote.relay";
   expect(await send(state, backend, press("enter"))).toEqual([]);
   await typeText(state, backend, "relay.example/path");
@@ -277,6 +277,12 @@ test("the relay: its link is shown, and on the core's machine its address is set
   for (let i = 0; i < 19; i++) await send(state, backend, press("backspace"));
   expect(await send(state, backend, press("enter"))).toEqual([
     { kind: "setConfig", edits: [{ table: "remote", key: "relay", unset: true }] },
+  ]);
+  await send(state, backend, press("enter"));
+  for (let i = 0; i < 13; i++) await send(state, backend, press("backspace"));
+  await typeText(state, backend, "off");
+  expect(await send(state, backend, press("enter"))).toEqual([
+    { kind: "setConfig", edits: [{ table: "remote", key: "relay", value: "off" }] },
   ]);
   state.local = false;
   infoArrived(state, {

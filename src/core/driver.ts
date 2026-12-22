@@ -6,6 +6,7 @@ import type {
   EventBody,
   Image,
   LimitWindow,
+  McpServerInfo,
   McpToolInfo,
   ModelOption,
   Option,
@@ -152,6 +153,9 @@ export type SessionFiles = {
 };
 
 /** The session's view of one agent's backend. The driver starts its process on the first prompt. */
+/** Lists the backend's own MCP servers, `server` turned on or off first. */
+export type McpAsk = { action: "list" | "on" | "off"; server?: string };
+
 export type Driver = {
   /** `images`: pictures stored beside the log, sent before the text. */
   prompt(text: string, images?: Image[]): void;
@@ -160,6 +164,8 @@ export type Driver = {
   cancel(): void;
   /** What the agent can be set to. May start something to ask, but never a model turn. */
   options(): Promise<{ models: ModelOption[]; modes: Option[]; commands: Command[] }>;
+  /** The MCP servers the backend itself runs with here. Never a model turn. Absent when it has none to tell. */
+  mcp?(ask: McpAsk): Promise<McpServerInfo[]>;
   /** Applies a choice now and at every later start. Resolves with what is in effect, which can differ. */
   configure(change: AgentChoice): Promise<AgentChoice>;
   /** Ends the process. Nothing is emitted once it resolves. */

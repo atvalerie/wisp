@@ -1,7 +1,7 @@
 import { shownDescription } from "../backend.ts";
 import type { Grid, Span } from "../grid.ts";
 import { formLines } from "../mcp-form.ts";
-import { MCP_NONE } from "../mcp-panel.ts";
+import { CORE_MCP_NONE, MCP_NONE } from "../mcp-panel.ts";
 import { effortsOf, panelWindow } from "../panel.ts";
 import type { PanelKind, State } from "../state.ts";
 import { truncate, width } from "../text.ts";
@@ -54,7 +54,7 @@ export function drawPanel(state: State, grid: Grid, area: { x: number; y: number
     let empty = "";
     if (panel.rows) {
       const own = panel.kind === "changes" && total ? undefined : EMPTY[panel.kind];
-      empty = own ?? (total ? "nothing matches the filter" : "there are none");
+      empty = (panel.mcp?.core ? CORE_MCP_NONE : own) ?? (total ? "nothing matches the filter" : "there are none");
     }
     grid.put(area.x + 2, area.y + 1, truncate(empty, area.width - 2, glyphs.ellipsis), { fg: "textMute" }, end);
     return;

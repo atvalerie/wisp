@@ -201,7 +201,14 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       note(`a guest's account ${profile} is skipped: ${why}`);
     },
   };
+  const askMcp = options.mcp;
   const context: HandlerContext = {
+    ...(askMcp
+      ? {
+          mcp: (cwd, ask) =>
+            askMcp(settings.hooks.profiles.spec(settings.defaultProfile()) ?? { id: "default" }, cwd, ask),
+        }
+      : {}),
     data,
     note,
     sessions,

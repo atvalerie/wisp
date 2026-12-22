@@ -57,6 +57,7 @@ export const OWN_RULES: Record<RequestBody["type"], "open" | "session" | "closed
   // Only this device's own worker: its tools, and its servers listed or turned on (workers.ts).
   worker_tools: "open",
   worker_mcp: "open",
+  core_mcp: "closed",
   // Answered only for a file offered to this device's own worker (transfers.ts).
   file_answer: "open",
   // From its own folders only, to its own computer or the owner's (Transfers.typed).

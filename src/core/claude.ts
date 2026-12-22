@@ -42,12 +42,14 @@ import {
   SEND_FILE,
   wispServer,
 } from "./claude-files.ts";
+import { askMcp, probeMcp } from "./claude-mcp.ts";
 import { fileChange, limitWindows, resultContent, toolTitle } from "./claude-results.ts";
 import { ClaudeSubagents } from "./claude-subagents.ts";
 import { START_THREAD, THREAD_TOOLS, threadGuard, threadTools } from "./claude-threads.ts";
 import { lentText, shownTool, WorkerChanges, workerDecision, workerOptions } from "./claude-worker.ts";
 import { mcpNames } from "./claude-worker-mcp.ts";
-import type { AgentChoice, Baseline, Driver, DriverContext } from "./driver.ts";
+
+import type { AgentChoice, Baseline, Driver, DriverContext, McpAsk } from "./driver.ts";
 import { carryConversation, DEFAULT_PROFILE, type ProfileSpec } from "./profiles.ts";
 import { ASK_TOOL, QUESTION_CHOICES, questionsFrom, toolAnswers } from "./questions.ts";
 
@@ -854,6 +856,10 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     return probeLists(profile(), ctx.worker ? homedir() : ctx.cwd, options.keepApiKey);
   }
 
+  /** The running process's servers, or those a process started to ask would have. */
+  const mcp = (ask: McpAsk) =>
+    run ? askMcp(run.q, ask) : probeMcp({ profile: profile(), cwd: ctx.cwd, keepApiKey: options.keepApiKey }, ask);
+
   async function configure(change: AgentChoice): Promise<AgentChoice> {
     const { model, effort, mode, ultracode } = change;
     if (ultracode !== undefined && ctx.worker) {
@@ -990,6 +996,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         commands: commands.map(command),
       };
     },
+    mcp,
     configure,
     async stop() {
       stopping = true;

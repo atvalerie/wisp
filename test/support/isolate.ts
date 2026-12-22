@@ -13,6 +13,8 @@ process.env.XDG_RUNTIME_DIR = join(home, "run");
 mkdirSync(process.env.XDG_RUNTIME_DIR, { mode: 0o700 });
 // Nor the owner's desktop: a core a test starts must not put a tray on the live session bus.
 delete process.env.DBUS_SESSION_BUS_ADDRESS;
+// Nor the public relay every core uses unless its config says otherwise.
+process.env.WISP_RELAY = "off";
 // Nor GitHub: a client a test starts never asks it for updates (src/update/check.ts).
 process.env.WISP_UPDATE_CHECK = "off";
 // No test starts a systemd unit on the machine it runs on. test/units.test.ts injects its own runner.
