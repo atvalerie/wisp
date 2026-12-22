@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { profileLabel } from "./client/accounts.ts";
 import { connect, connectOrStart, type Update } from "./client/connection.ts";
+import { clientFolder } from "./client/identity.ts";
 import { limitsCommand } from "./client/limits-cli.ts";
 import { sniffMime } from "./client/picture.ts";
 import { statsText } from "./client/stats.ts";
@@ -13,6 +14,8 @@ import { type CoreConfig, configPath, LIMITS_EVERY, readConfig } from "./core/co
 import { promptAppend } from "./core/prompt-append.ts";
 import { remoteLayer } from "./core/remote.ts";
 import { AlreadyRunning, startCore } from "./core/server.ts";
+import { answers } from "./core/socket.ts";
+import { isPipe, userPipe } from "./local-socket.ts";
 import type { AgentId, Event } from "./protocol.ts";
 import { readTrayConfig } from "./tray/config.ts";
 import { selfCommand } from "./tray/terminal.ts";
@@ -67,15 +70,20 @@ function parse(argv: string[]) {
   }
   const socket = (flags["--socket"] as string | undefined) ?? defaultSocket();
   if (!isAbsolute(socket)) fail("--socket must be an absolute path");
-  const dataHome = process.env.XDG_DATA_HOME || join(homedir(), ".local/share");
-  const data = resolve((flags["--data"] as string | undefined) ?? join(dataHome, "wisp"));
+  const data = resolve((flags["--data"] as string | undefined) ?? defaultData());
   return { flags, rest, socket, data, images };
+}
+
+/** On Windows the folder for what stays on this machine, private to the user by its place. */
+function defaultData(): string {
+  const { XDG_DATA_HOME, LOCALAPPDATA } = process.env;
+  const local = process.platform === "win32" ? LOCALAPPDATA || join(homedir(), "AppData", "Local") : undefined;
+  return join(XDG_DATA_HOME || local || join(homedir(), ".local/share"), "wisp");
 }
 
 function defaultSocket(): string {
   const runtime = process.env.XDG_RUNTIME_DIR;
-  // Windows has no core and no uid: the path is only a placeholder there, never opened.
-  if (process.platform === "win32") return join(process.env.TEMP || homedir(), "wisp", "core.sock");
+  if (process.platform === "win32") return userPipe(clientFolder());
   return join(runtime ? join(runtime, "wisp") : `/tmp/wisp-${process.getuid!()}`, "core.sock");
 }
 
@@ -338,7 +346,7 @@ async function restart(args: ReturnType<typeof parse>) {
     }
     await old.request({ type: "shutdown" });
     await old.closed;
-    for (let waited = 0; existsSync(args.socket); waited += 50) {
+    for (let waited = 0; await held(args.socket); waited += 50) {
       if (waited > 10_000) fail(`wisp: the old core did not let go of ${args.socket}`, 1);
       await Bun.sleep(50);
     }
@@ -348,6 +356,9 @@ async function restart(args: ReturnType<typeof parse>) {
   process.stdout.write(`core ${from}${conn.welcome.core}\n`);
   conn.close();
 }
+
+/** Whether a core still has the socket: its file is there, or its pipe answers. */
+const held = async (socket: string) => (isPipe(socket) ? answers(socket) : existsSync(socket));
 
 function coreCommand(args: ReturnType<typeof parse>): string[] {
   const passed = ["--keep-api-key", "--allow-bypass"].filter((flag) => args.flags[flag] === true);
@@ -365,7 +376,8 @@ async function ui(argv: string[], bare = false) {
       data: args.data,
       session: args.flags["--session"] as string | undefined,
       coreCommand: coreCommand(args),
-      fresh: bare && !existsSync(args.data) && !existsSync(args.socket),
+      bare,
+      ran: existsSync(args.data) || (await held(args.socket)),
     });
   } catch (error) {
     if (bare && process.platform === "win32") {

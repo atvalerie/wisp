@@ -6,6 +6,7 @@
 - The web page on a phone: the prompt stays in sight with the keyboard up, and the conversation keeps to its end as replies come in. Usage and keys open over the session list, not under it.
 - The web's model list shows program models such as Mythos, and a new web page takes effect on the next reload. A finished turn is notified as soon as the phone is locked or the app is left.
 - Without Claude Code installed, wisp's own copy is now 2.1.354, which has Opus 5.6 and Sonnet 5.6
+- Claude can run on Windows: pick Use Claude on this machine on the first screen, or run `wisp ui --local` when the computer has joined others
 
 ## 2026.12.1 (2026-12-17)
 

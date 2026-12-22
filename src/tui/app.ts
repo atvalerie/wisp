@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { claudeProgram } from "../claude-program.ts";
 import type { Connection } from "../client/connection.ts";
 import { runAttach } from "./attach-run.ts";
 import { coreKeys, forEachCore, scoped } from "./cores.ts";
@@ -160,7 +161,7 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
    * in with its own /login. wisp passes it the folder and nothing else, and reads nothing it prints.
    */
   async function signIn(effect: Extract<Effect, { kind: "signIn" }>) {
-    const plan = signInPlan(state.settingsView?.info, opts.configPath, Bun.which, effect.dir);
+    const plan = signInPlan(state.settingsView?.info, opts.configPath, () => claudeProgram() ?? null, effect.dir);
     if ("byHand" in plan) {
       if (state.settingsView) state.settingsView.hint = plan.byHand;
       return changed();
@@ -299,5 +300,6 @@ function openHere(state: State, path: string) {
     file = join(tmpdir(), `wisp-${basename(path)}`);
     writeFileSync(file, Buffer.from(data, "base64"), { mode: 0o600 });
   }
-  Bun.spawn(["xdg-open", file], { stdio: ["ignore", "ignore", "ignore"], detached: true }).unref();
+  const opener = process.platform === "win32" ? "explorer.exe" : "xdg-open";
+  Bun.spawn([opener, file], { stdio: ["ignore", "ignore", "ignore"], detached: true }).unref();
 }

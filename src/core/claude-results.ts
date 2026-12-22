@@ -117,7 +117,7 @@ export function toolTitle(name: string, input: unknown, cwd: string): string {
   if (typeof i.subject === "string") return clip(`${name}: ${i.subject}`);
   const path = i.file_path ?? i.notebook_path ?? i.path;
   if (typeof path === "string") {
-    const shown = path.startsWith(`${cwd}/`) ? relative(cwd, path) : path;
+    const shown = path.startsWith(`${cwd}/`) || path.startsWith(`${cwd}\\`) ? path.slice(cwd.length + 1) : path;
     return clip(`${name} ${shown}`);
   }
   const main = i.pattern ?? i.url ?? i.query ?? i.description ?? i.prompt;

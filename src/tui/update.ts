@@ -1,6 +1,7 @@
 // The update check and the changelog as the terminal client shows them (kb/update-check.md).
-import { existsSync } from "node:fs";
+
 import { join } from "node:path";
+import { mayAnswer } from "../local-socket.ts";
 import { headLine, markSeen, type Section, sections, seenLines, unseen } from "../update/changelog.ts";
 import { checkUpdate, keptUpdate, type Update, updateSettings, updateWords } from "../update/check.ts";
 import { HOW_WORDS, type How, howToUpdate, updateBy } from "../update/cli.ts";
@@ -88,7 +89,7 @@ export async function runUpdate(
   try {
     const how = launch.how ?? { kind: "told" };
     const done = await updateBy(how, launch.commit, launch.repo, launch.update);
-    const restart = done.ok && done.lines.some((l) => l.startsWith("updated")) && socket && existsSync(socket);
+    const restart = done.ok && done.lines.some((l) => l.startsWith("updated")) && socket && mayAnswer(socket);
     say(restart ? [...done.lines, "wisp restart - restart the core here"] : done.lines, done.ok);
   } finally {
     launch.updating = false;

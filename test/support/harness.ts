@@ -1,6 +1,6 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { type Connection, connect, type Status, type Update } from "../../src/client/connection.ts";
 import { type Core, type CoreOptions, startCore } from "../../src/core/server.ts";
 import type { Event } from "../../src/protocol.ts";
@@ -16,7 +16,10 @@ export type FakeCore = Awaited<ReturnType<typeof startFake>>;
 /** A core in this process with scripted drivers, its data and socket in a temp folder. */
 export async function startFake(dir: string, extra: Partial<CoreOptions> = {}) {
   const data = join(dir, "data");
-  const socket = join(dir, "run", "core.sock");
+  const socket =
+    process.platform === "win32"
+      ? `\\\\.\\pipe\\${basename(dir)}-${crypto.randomUUID()}`
+      : join(dir, "run", "core.sock");
   if (socket.length > 100) throw new Error(`socket path too long: ${socket}`);
   const factory = fakeFactory();
   const notes: string[] = [];

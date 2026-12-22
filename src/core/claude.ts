@@ -13,6 +13,7 @@ import {
   type SDKUserMessage,
   type SlashCommand,
 } from "@anthropic-ai/claude-agent-sdk";
+import { claudeProgram, signInCommand } from "../claude-program.ts";
 import {
   type Account,
   ANSWER_CHOICE,
@@ -47,7 +48,7 @@ import { START_THREAD, THREAD_TOOLS, threadGuard, threadTools } from "./claude-t
 import { lentText, shownTool, WorkerChanges, workerDecision, workerOptions } from "./claude-worker.ts";
 import { mcpNames } from "./claude-worker-mcp.ts";
 import type { AgentChoice, Baseline, Driver, DriverContext } from "./driver.ts";
-import { carryConversation, DEFAULT_PROFILE, type ProfileSpec, signInCommand } from "./profiles.ts";
+import { carryConversation, DEFAULT_PROFILE, type ProfileSpec } from "./profiles.ts";
 import { ASK_TOOL, QUESTION_CHOICES, questionsFrom, toolAnswers } from "./questions.ts";
 
 export { fileChange, toolTitle } from "./claude-results.ts";
@@ -117,7 +118,7 @@ export async function claudeAccount(profile: ProfileSpec, keepApiKey: boolean): 
     options: {
       cwd: homedir(),
       env: claudeEnv(keepApiKey, profile.dir),
-      pathToClaudeCodeExecutable: Bun.which("claude") ?? undefined,
+      pathToClaudeCodeExecutable: claudeProgram(),
     },
   });
   try {
@@ -187,7 +188,7 @@ function probeLists(
       options: {
         cwd,
         env: claudeEnv(keepApiKey, profile.dir),
-        pathToClaudeCodeExecutable: Bun.which("claude") ?? undefined,
+        pathToClaudeCodeExecutable: claudeProgram(),
       },
     });
     try {
@@ -460,7 +461,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         forwardSubagentText: true,
         // Not the `claude_code` preset, which swaps in a longer prompt (kb/prompt-append.md).
         ...(append ? { extraArgs: { "append-system-prompt": append } } : {}),
-        pathToClaudeCodeExecutable: Bun.which("claude") ?? undefined,
+        pathToClaudeCodeExecutable: claudeProgram(),
         resume,
         // Folders beside the session's, on this machine only (kb/add-dir.md).
         ...(!ctx.worker && chosen.folders?.length ? { additionalDirectories: chosen.folders } : {}),

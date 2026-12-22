@@ -30,7 +30,7 @@ wisp uses your own Claude Code sign-in. It never reads or stores your Claude cre
 ## Quick start
 
 You need [Bun](https://bun.sh) 1.4 or newer and [Claude Code](https://claude.com/claude-code),
-signed in, on the computer that will run Claude. Linux is supported there today.
+signed in, on the computer that will run Claude. That is Linux, or Windows, which is new there.
 
 ```sh
 git clone https://github.com/atvalerie/wisp
@@ -67,7 +67,7 @@ other.
 An invite works once, within five minutes. `/devices` lists the computers you are connected to
 and the devices that can reach yours.
 
-Windows can join as another computer. See [docs/guest-windows.md](docs/guest-windows.md).
+Windows can join as another computer too. See [docs/guest-windows.md](docs/guest-windows.md).
 
 ## From a phone
 
@@ -149,7 +149,7 @@ find out why something is the way it is.
 ## Status
 
 Early. The terminal client on Linux is used daily. Windows as another computer works and is
-young. macOS is untested.
+young. Running Claude on Windows is newer still. macOS is untested.
 
 ## License
 

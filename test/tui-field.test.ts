@@ -51,7 +51,7 @@ test("a long relay address scrolls in its settings field, and a paste goes into 
 });
 
 test("the invite field takes any length and can be edited in the middle", () => {
-  const v = joinView(true, true, "/tmp");
+  const v = joinView(true, "/tmp");
   v.step = "ticket";
   const ticket = `wisp1:${"A".repeat(200)}`;
   for (const c of ticket) v.editor = { text: v.editor.text + c, cursor: v.editor.cursor + 1 };

@@ -11,7 +11,6 @@ import { enterTerminal } from "./term.ts";
 export type FirstRunChoice = { kind: "joined"; target: JoinTarget } | { kind: "local" } | { kind: "quit" };
 
 type Opts = {
-  local: boolean;
   cwd: string;
   pair(ticket: string, cwd: string): Promise<JoinTarget | { problem: string }>;
 };
@@ -39,7 +38,7 @@ export function firstRunFlow(view: JoinView, opts: Opts, changed: () => void, do
 export async function firstRunScreen(opts: Opts): Promise<FirstRunChoice> {
   if (!(await vtOutput())) return (await import("./first-run-plain.ts")).plainFirstRun(opts);
   const { settings } = load(configPath());
-  const view = joinView(true, opts.local, opts.cwd);
+  const view = joinView(true, opts.cwd);
   const commit = thisCommit();
   if (commit) view.version = commitLine(commit);
   const term = enterTerminal();

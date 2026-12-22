@@ -11,8 +11,6 @@ export type JoinChoice = "join" | "local" | "quit";
 export type JoinView = {
   /** The first-run screen, with no client behind it. Otherwise /join inside the client. */
   alone: boolean;
-  /** Whether a core can run here: not on Windows yet. */
-  local: boolean;
   selected: JoinChoice;
   step: "choose" | "ticket" | "pairing";
   editor: ed.Editor;
@@ -24,9 +22,8 @@ export type JoinView = {
 
 export type JoinOutcome = { kind: "pair"; ticket: string } | { kind: "local" } | { kind: "quit" } | { kind: "close" };
 
-export const joinView = (alone: boolean, local: boolean, cwd: string): JoinView => ({
+export const joinView = (alone: boolean, cwd: string): JoinView => ({
   alone,
-  local,
   selected: "join",
   step: "choose",
   editor: ed.emptyEditor(),
@@ -34,8 +31,7 @@ export const joinView = (alone: boolean, local: boolean, cwd: string): JoinView 
 });
 
 function choices(v: JoinView): JoinChoice[] {
-  if (!v.alone) return ["join"];
-  return v.local ? ["join", "local", "quit"] : ["join", "quit"];
+  return v.alone ? ["join", "local", "quit"] : ["join"];
 }
 
 export function ticketProblem(text: string): string | undefined {

@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { join, sep } from "node:path";
+import { isAbsolute, join, sep } from "node:path";
 import { type Image, MAX_IMAGE_BYTES } from "../protocol.ts";
 import { imageSize } from "./image.ts";
 import { WispError } from "./session.ts";
@@ -53,7 +53,7 @@ function bytesOf(image: unknown, local: boolean): { bytes: Uint8Array; mime: str
       throw new WispError("local_only", "a path names a file on the core's machine: send the image's bytes instead");
     }
     const path = (image as { path: unknown }).path;
-    if (typeof path !== "string" || !path.startsWith("/")) {
+    if (typeof path !== "string" || !isAbsolute(path)) {
       throw new WispError("bad_request", "an image path must be absolute");
     }
     let size: number;

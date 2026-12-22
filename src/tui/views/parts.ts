@@ -41,13 +41,19 @@ export function meter(
 }
 
 export function home(path: string, homeDir: string): string {
-  if (homeDir && (path === homeDir || path.startsWith(`${homeDir}/`))) return `~${path.slice(homeDir.length)}`;
+  const inside = path.startsWith(`${homeDir}/`) || path.startsWith(`${homeDir}\\`);
+  if (homeDir && (path === homeDir || inside)) return `~${path.slice(homeDir.length)}`;
   return path;
 }
 
 export function folderName(path: string, homeDir: string): string {
   if (path === homeDir) return "~";
-  return path.split("/").filter(Boolean).at(-1) ?? "/";
+  return (
+    path
+      .split(/^[a-zA-Z]:[\\/]|^\\\\/.test(path) ? /[\\/]/ : "/")
+      .filter(Boolean)
+      .at(-1) ?? "/"
+  );
 }
 
 export function tokens(n: number): string {

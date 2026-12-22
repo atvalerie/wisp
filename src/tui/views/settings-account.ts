@@ -1,3 +1,4 @@
+import { signInCommand } from "../../claude-program.ts";
 import type { Profile } from "../../protocol.ts";
 import { profileLabel } from "../accounts.ts";
 import type { Line, Span } from "../grid.ts";
@@ -5,8 +6,6 @@ import { openAgent, type State } from "../state.ts";
 import { truncate, width } from "../text.ts";
 import { LABEL, type SettingRow } from "./settings.ts";
 import { limitGroups } from "./status.ts";
-
-export const signInCommand = (dir?: string) => (dir ? `CLAUDE_CONFIG_DIR=${dir} claude` : "claude");
 
 /** The Account section: each profile, then the row that adds one, or the add in progress. */
 export function accountRows(state: State): SettingRow[] {

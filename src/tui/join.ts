@@ -5,7 +5,6 @@ import { type JoinIO, type JoinTarget, joinTarget } from "../worker/join.ts";
 import { firstRunScreen } from "./first-run-screen.ts";
 import { lendHere } from "./lend.ts";
 import { remoteUi } from "./main.ts";
-import { claudeHere } from "./platform.ts";
 
 /** As long as pairing may take before the screen says so: the welcome's own deadline. */
 export const PAIR_MS = 15_000;
@@ -56,14 +55,14 @@ export async function joinEntry(argv: string[]): Promise<number | "local"> {
     return (await import("../worker/join-main.ts")).joinMain(argv);
   }
   if (!argv.some((a) => a.startsWith("wisp1:")) && !knownCores(clientFolder()).length) {
-    return (await firstRun(claudeHere())) === "local" ? "local" : 0;
+    return (await firstRun()) === "local" ? "local" : 0;
   }
   return joinUi(argv, { out: (l) => process.stdout.write(`${l}\n`), err: (l) => process.stderr.write(`${l}\n`) });
 }
 
 /** The first-run screen, then the client on the core joined, or "local" for the caller to start one. */
-export async function firstRun(local: boolean): Promise<"local" | "done"> {
-  const chosen = await firstRunScreen({ local, cwd: process.cwd(), pair: (ticket, cwd) => pairInvite(ticket, cwd) });
+export async function firstRun(): Promise<"local" | "done"> {
+  const chosen = await firstRunScreen({ cwd: process.cwd(), pair: (ticket, cwd) => pairInvite(ticket, cwd) });
   if (chosen.kind === "local") return "local";
   if (chosen.kind === "joined" && (await runJoined(chosen.target)) === "local") return "local";
   return "done";

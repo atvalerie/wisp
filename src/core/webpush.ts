@@ -51,7 +51,8 @@ export async function vapidKey(data: string): Promise<VapidKey> {
     createFile(path, `${JSON.stringify({ publicKey: toBase64Url(publicKey), privateKey: jwk.d })}\n`);
     return { privateKey: pair.privateKey, publicKey };
   }
-  if (statSync(path).mode & 0o077) throw new StoreProblem(`${path} can be read by others: run chmod 600 ${path}`);
+  if (process.platform !== "win32" && statSync(path).mode & 0o077)
+    throw new StoreProblem(`${path} can be read by others: run chmod 600 ${path}`);
   try {
     const stored = JSON.parse(readFileSync(path, "utf8")) as { publicKey?: string; privateKey?: string };
     const publicKey = fromBase64Url(stored.publicKey ?? "")!;

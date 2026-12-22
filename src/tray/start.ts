@@ -25,6 +25,7 @@ export function startTray(opts: {
     const p = Bun.spawn([...selfCommand(), "tray", "--socket", opts.socket, "--config", opts.config], {
       stdio: ["ignore", "ignore", "pipe"],
       env,
+      windowsHide: true,
     });
     void (async () => {
       const said = (await new Response(p.stderr).text()).trim().split("\n").at(-1);

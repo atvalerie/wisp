@@ -1,12 +1,15 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import { relayUrlProblem } from "../wire/relay.ts";
 import type { AgentChoice } from "./driver.ts";
 import { type ProfileSpec, readProfiles } from "./profiles.ts";
 
 /** The file the faces read their settings from. The core reads its `[agent]` and `[profiles]` tables. */
-export function configPath(env = process.env): string {
+export function configPath(env = process.env, platform: string = process.platform): string {
+  if (platform === "win32" && !env.XDG_CONFIG_HOME) {
+    return win32.join(env.APPDATA || win32.join(homedir(), "AppData", "Roaming"), "wisp", "config.toml");
+  }
   return join(env.XDG_CONFIG_HOME || join(homedir(), ".config"), "wisp", "config.toml");
 }
 

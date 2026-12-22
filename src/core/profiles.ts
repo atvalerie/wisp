@@ -1,6 +1,7 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { signInCommand } from "../claude-program.ts";
 import type { Profile } from "../protocol.ts";
 
 /**
@@ -77,10 +78,6 @@ export function profileList(specs: ProfileSpec[]): Profile[] {
       reason: `${dir} does not exist. Sign in with: ${signInCommand(dir)}`,
     };
   });
-}
-
-export function signInCommand(dir: string): string {
-  return `CLAUDE_CONFIG_DIR=${dir} claude`;
 }
 
 /**

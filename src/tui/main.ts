@@ -10,7 +10,7 @@ import { type AppOptions, runApp } from "./app.ts";
 import type { Grid } from "./grid.ts";
 import type { OtherCore } from "./links.ts";
 import { ansiLines } from "./paint.ts";
-import { claudeHere, uiTarget } from "./platform.ts";
+import { uiTarget } from "./platform.ts";
 import { refusal } from "./refusal.ts";
 import { configPath, defaultsToml, load } from "./settings.ts";
 import { infoArrived } from "./settings-screen.ts";
@@ -60,13 +60,14 @@ export function uiFlags(argv: string[]): {
   return { frame: size, ansi, printDefaults, settings, ...(core ? { core } : {}), local, rest };
 }
 
-/** `fresh`: bare `wisp` on a machine with no core data and no socket yet. */
+/** `bare`: `wisp` alone. `ran`: this machine has core data, or a core on the socket. */
 export type UiArgs = ReturnType<typeof uiFlags> & {
   socket: string;
   data: string;
   session?: string;
   coreCommand: string[];
-  fresh?: boolean;
+  bare: boolean;
+  ran: boolean;
 };
 
 export async function ui(args: UiArgs): Promise<void> {
@@ -79,15 +80,9 @@ export async function ui(args: UiArgs): Promise<void> {
   if (!process.stdin.isTTY || !process.stdout.isTTY)
     throw new Error("wisp ui needs a terminal. Use --frame WxH to print one frame.");
   // Each way in ends, or answers "local": Claude on this machine, chosen on a first-run screen.
-  const target = args.core
-    ? { core: args.core, others: [] }
-    : uiTarget(
-        knownCores(clientFolder()).map((c) => c.name),
-        process.platform,
-        args.fresh,
-      );
+  const target = wayIn(args);
   if ("core" in target && (await remoteUi(target.core, args.session, undefined, target.others)) !== "local") return;
-  if ("firstRun" in target && (await (await import("./join.ts")).firstRun(target.local)) !== "local") return;
+  if ("firstRun" in target && (await (await import("./join.ts")).firstRun()) !== "local") return;
   let first = true;
   await runApp({
     session: args.session,
@@ -102,6 +97,15 @@ export async function ui(args: UiArgs): Promise<void> {
       return connectOrStart(args.socket, args.data, args.coreCommand, "wisp ui");
     },
   });
+}
+
+function wayIn(args: UiArgs): ReturnType<typeof uiTarget> {
+  if (args.core) return { core: args.core, others: [] };
+  if (args.local) return { local: true };
+  return uiTarget(
+    knownCores(clientFolder()).map((c) => c.name),
+    args,
+  );
 }
 
 /** A stored core by name, dialled, for one paired from inside the client. */
@@ -167,7 +171,7 @@ export async function remoteUi(
     },
   });
   // Forgetting the last computer starts over, as a fresh start does: "local" asks the caller for Claude here.
-  if (how === "firstRun" && (await (await import("./join.ts")).firstRun(claudeHere())) === "local") return "local";
+  if (how === "firstRun" && (await (await import("./join.ts")).firstRun()) === "local") return "local";
   return undefined;
 }
 

@@ -3,6 +3,7 @@ import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import type { UnixSocketListener } from "bun";
 import { buildId } from "../build.ts";
+import { isPipe } from "../local-socket.ts";
 import {
   type CoreMessage,
   type GuestNote,
@@ -49,7 +50,7 @@ export class AlreadyRunning extends Error {}
 
 export async function startCore(options: CoreOptions): Promise<Core> {
   const { data, socket: path, note } = options;
-  const user = process.env.USER ?? "unknown";
+  const user = process.env.USER ?? process.env.USERNAME ?? "unknown";
   const build = buildId();
   const peers = new Set<Peer>();
   /** Every open Unix socket peer, welcomed or not, to close on stop. */
@@ -246,7 +247,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   const lock = lockFile(join(data, "core.lock"));
   if ("heldBy" in lock) throw new AlreadyRunning(`a wisp core (${lock.heldBy}) is already using ${data}`);
   const unlock = lock.release;
-  if (existsSync(path)) unlinkSync(path);
+  if (!isPipe(path) && existsSync(path)) unlinkSync(path);
   for (const file of readdirSync(join(data, "sessions"))) {
     if (!file.endsWith(".jsonl")) continue;
     const id = file.slice(0, -".jsonl".length);
@@ -288,7 +289,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   } finally {
     process.umask(umask);
   }
-  chmodSync(path, 0o600);
+  if (!isPipe(path)) chmodSync(path, 0o600);
   remote = options.remoteLayer?.({
     data,
     note,
@@ -483,7 +484,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       await Promise.all([...sessions.values()].map((s) => s.close()));
       for (const peer of new Set<Peer>([...peers, ...opened])) peer.close();
       listener.stop();
-      if (existsSync(path)) unlinkSync(path);
+      if (!isPipe(path) && existsSync(path)) unlinkSync(path);
       stopWatching();
       unlock();
       note("core stopped");

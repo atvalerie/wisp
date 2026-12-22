@@ -60,6 +60,7 @@ async function fromGit(cwd: string): Promise<string[] | undefined> {
       cwd,
       stdout: "pipe",
       stderr: "ignore",
+      windowsHide: true,
     });
     const out = await new Response(git.stdout).text();
     if ((await git.exited) !== 0) return undefined;

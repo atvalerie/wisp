@@ -1,6 +1,6 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
-exports[`the first-run screen says what wisp is and offers the ways in, joining first, and Windows has no local one 1`] = `
+exports[`the first-run screen says what wisp is and offers the ways in, joining first 1`] = `
 "
   ⣠⠀⠀⠀⠀⠀⢀⡆
   ⢻⡆⢰⡿⣧⠀⣼⠀
@@ -11,25 +11,6 @@ exports[`the first-run screen says what wisp is and offers the ways in, joining 
     Join with an invite
     Use Claude on this machine
     Quit
-
-
-
-
-  enter - choose   ctrl+c - quit
-"
-`;
-
-exports[`the first-run screen says what wisp is and offers the ways in, joining first, and Windows has no local one 2`] = `
-"
-  ⣠⠀⠀⠀⠀⠀⢀⡆
-  ⢻⡆⢰⡿⣧⠀⣼⠀
-  ⠈⠷⠿⠁⠻⠾⠃⠀
-  wisp
-  Claude, a coding agent, on this computer or on one that invites you.
-
-    Join with an invite
-    Quit
-
 
 
 

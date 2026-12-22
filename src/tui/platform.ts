@@ -7,17 +7,17 @@ export function endSignals(platform: string = process.platform): Record<string, 
 /** Whether ctrl+z can hand the terminal to the shell. A Windows console has no job control. */
 export const canSuspend = (platform: string = process.platform) => platform !== "win32";
 
-/** Whether Claude can run on this machine: everywhere but Windows, for now. */
-export const claudeHere = (platform: string = process.platform) => platform !== "win32";
-
-/** What `wisp ui` without `--core` opens. `fresh` is bare `wisp` on a machine that never ran a core. */
+/**
+ * What `wisp ui` without `--core` or `--local` opens. `bare`: no command was given. `ran`: a core has
+ * run on this machine. A Windows computer that only joined others opens on them (kb/tui-first-run.md).
+ */
 export function uiTarget(
   names: string[],
+  how: { bare: boolean; ran: boolean },
   platform: string = process.platform,
-  fresh = false,
-): { local: true } | { core: string; others: string[] } | { firstRun: true; local: boolean } {
-  const local = claudeHere(platform);
-  if (local && !(fresh && !names.length)) return { local: true };
-  if (!local && names.length) return { core: names[0]!, others: names.slice(1) };
-  return { firstRun: true, local };
+): { local: true } | { core: string; others: string[] } | { firstRun: true } {
+  if (how.ran) return { local: true };
+  if (platform === "win32" && names.length) return { core: names[0]!, others: names.slice(1) };
+  if (platform !== "win32" && (names.length || !how.bare)) return { local: true };
+  return { firstRun: true };
 }

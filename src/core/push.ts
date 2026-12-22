@@ -27,7 +27,10 @@ export function pushTitle(session: { title?: string; cwd: string }, titles: bool
   const cut = (text: string, max: number) => [...printable(text, 10_000)].slice(0, max).join("");
   if (!titles) return "a session";
   if (session.title) return cut(session.title, 80);
-  const folder = session.cwd.split("/").filter(Boolean).at(-1);
+  const folder = session.cwd
+    .split(/^[a-zA-Z]:[\\/]|^\\\\/.test(session.cwd) ? /[\\/]/ : "/")
+    .filter(Boolean)
+    .at(-1);
   return folder ? `a session in ${cut(folder, 40)}` : "a session";
 }
 

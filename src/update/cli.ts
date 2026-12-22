@@ -1,8 +1,8 @@
 // `wisp update` and `wisp changelog`.
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { clientFolder } from "../client/identity.ts";
 import { installTo } from "../install.ts";
+import { mayAnswer } from "../local-socket.ts";
 import { compiledWords, type Run, updateSource } from "./apply.ts";
 import { CHANGELOG } from "./changelog.ts";
 import { checkUpdate, type Follow, type Update, updateSettings, updateWords } from "./check.ts";
@@ -62,7 +62,7 @@ type Opts = Steps & { commit?: Commit; folder?: string; socket?: string; fetch?:
 
 /** The words after an update: reopen, and restart the core here if one runs. */
 export function afterUpdate(lines: string[], ok: boolean, socket: string | undefined): string[] {
-  const restart = ok && lines.some((l) => l.startsWith("updated")) && socket && existsSync(socket);
+  const restart = ok && lines.some((l) => l.startsWith("updated")) && socket && mayAnswer(socket);
   return restart ? [...lines, "wisp restart - restart the core on this computer"] : lines;
 }
 

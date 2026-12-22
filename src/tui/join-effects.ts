@@ -8,7 +8,7 @@ export function openJoin(state: State) {
   state.devicesView = undefined;
   state.help = false;
   state.panel = undefined;
-  state.joinView = joinView(false, false, process.cwd());
+  state.joinView = joinView(false, process.cwd());
 }
 
 /** A key or paste on /join, and what it asks the app to run. */

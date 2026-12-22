@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { signInCommand } from "../claude-program.ts";
 import type { CoreInfo } from "../protocol.ts";
-import { signInCommand } from "./views/settings-account.ts";
 
 /** What a Claude Code session sets for its children, kept from Claude Code run from here (kb nested-session-env). */
 export const NESTED = [

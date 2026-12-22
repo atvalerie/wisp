@@ -27,24 +27,20 @@ const screen = (v: JoinView, width = 90, height = 16) => {
   return grid.text();
 };
 
-test("the first-run screen says what wisp is and offers the ways in, joining first, and Windows has no local one", () => {
-  const here = joinView(true, true, "/home/ann/project");
+test("the first-run screen says what wisp is and offers the ways in, joining first", () => {
+  const here = joinView(true, "/home/ann/project");
   expect(screen(here)).toMatchSnapshot();
   joinInput(here, press("down"));
   expect(here.selected).toBe("local");
   expect(joinInput(here, press("enter"))).toEqual({ kind: "local" });
-  const windows = joinView(true, false, "C:\\Users\\ann\\project");
-  expect(screen(windows)).toMatchSnapshot();
-  joinInput(windows, press("down"));
-  expect(joinInput(windows, press("enter"))).toEqual({ kind: "quit" });
 });
 
 test("an invite is pasted or typed in place, trimmed, and refused here when it is not one", () => {
-  const v = joinView(true, false, "/p");
+  const v = joinView(true, "/p");
   joinInput(v, { type: "paste", text: `  ${TICKET.slice(0, 20)}\n${TICKET.slice(20)}  \n` });
   expect([v.step, v.editor.text]).toEqual(["ticket", TICKET]);
   expect(joinInput(v, press("enter"))).toEqual({ kind: "pair", ticket: TICKET });
-  const bad = joinView(true, false, "/p");
+  const bad = joinView(true, "/p");
   joinInput(bad, press("enter"));
   for (const c of "hello") joinInput(bad, press(c, { text: c } as never));
   expect(joinInput(bad, press("enter"))).toBeUndefined();
@@ -55,7 +51,7 @@ test("an invite is pasted or typed in place, trimmed, and refused here when it i
 });
 
 test("a failed pairing stays on the screen with the invite kept, and one that works is the whole setup", async () => {
-  const v = joinView(true, false, "/home/ann/project");
+  const v = joinView(true, "/home/ann/project");
   const answers: (JoinTarget | { problem: string })[] = [
     { problem: "could not pair: the ticket expired" },
     { core: { name: "bob" }, root: "/home/ann/project" } as JoinTarget,
@@ -63,7 +59,7 @@ test("a failed pairing stays on the screen with the invite kept, and one that wo
   let chosen: FirstRunChoice | undefined;
   const step = firstRunFlow(
     v,
-    { local: false, cwd: v.cwd, pair: async () => answers.shift()! },
+    { cwd: v.cwd, pair: async () => answers.shift()! },
     () => {},
     (c) => (chosen = c),
   );
@@ -78,13 +74,10 @@ test("a console that cannot draw gets the same choices as numbered lines", async
   const said: string[] = [];
   const lines = ["7", "1", "hello", TICKET];
   const io = { out: (t: string) => void said.push(t), line: async () => lines.shift() };
-  const chosen = await plainFirstRun(
-    { local: false, cwd: "C:\\p", pair: async () => ({ core: { name: "bob" } }) as JoinTarget },
-    io,
-  );
+  const chosen = await plainFirstRun({ cwd: "C:\\p", pair: async () => ({ core: { name: "bob" } }) as JoinTarget }, io);
   expect(chosen).toMatchObject({ kind: "joined" });
   expect(said.join("")).toContain("Joined bob.\n");
-  expect(said.join("")).toContain("  1  Join with an invite\n  2  Quit\n");
+  expect(said.join("")).toContain("  1  Join with an invite\n  2  Use Claude on this machine\n  3  Quit\n");
   expect(said.join("")).toContain("not an invite");
 });
 

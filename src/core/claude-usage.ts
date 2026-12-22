@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
 import { query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import { claudeProgram } from "../claude-program.ts";
 import type { LimitWindow } from "../protocol.ts";
 import { claudeConfigDir } from "./catalog.ts";
 import { claudeEnv, createInbox, runningQuery } from "./claude.ts";
@@ -31,7 +32,7 @@ export async function claudeUsage(profile: ProfileSpec, options: UsageOptions): 
     options: {
       cwd: homedir(),
       env: claudeEnv(options.keepApiKey, profile.dir),
-      pathToClaudeCodeExecutable: Bun.which("claude") ?? undefined,
+      pathToClaudeCodeExecutable: claudeProgram(),
     },
   });
   try {

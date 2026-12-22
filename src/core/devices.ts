@@ -66,7 +66,8 @@ export function coreKeyPair(data: string): KeyPair {
     createFile(path, `${text}\n`);
     return pair;
   }
-  if (statSync(path).mode & 0o077) throw new StoreProblem(`${path} can be read by others: run chmod 600 ${path}`);
+  if (process.platform !== "win32" && statSync(path).mode & 0o077)
+    throw new StoreProblem(`${path} can be read by others: run chmod 600 ${path}`);
   let stored: unknown;
   try {
     stored = JSON.parse(readFileSync(path, "utf8"));

@@ -8,6 +8,8 @@ const SOURCES = [
   "src/protocol.ts",
   "src/config-edit.ts",
   "src/durable.ts",
+  "src/local-socket.ts",
+  "src/claude-program.ts",
   "src/build.ts",
   "src/main.ts",
   "package.json",
