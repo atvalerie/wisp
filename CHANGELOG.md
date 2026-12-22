@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2026.12.3 (2026-12-22)
+
 - Every core now connects to the relay wss://wisp.wavedash.eu unless its config names another, so an invite works with nothing to set up. The relay cannot read what is sent. `[remote] relay = "off"`, or off in /settings, turns it off
 - /mcp on the computer that runs Claude lists Claude Code's own MCP servers and turns them on or off for the folder
 - An invite for a guest goes through the relay first and no longer names this computer's private addresses, such as 192.168.1.20
