@@ -41,7 +41,7 @@ export type PairingAround = {
   note(line: string): void;
   /** Notes a refusal of a stranger, within the per-address log limit. */
   refused(address: string, line: string): void;
-  addresses(): string[];
+  addresses(guest: boolean): string[];
   /** Live channel peers, approved or waiting. */
   live(): Iterable<ChannelPeer>;
   local(message: CoreMessage): void;

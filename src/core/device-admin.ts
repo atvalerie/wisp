@@ -78,7 +78,7 @@ export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result 
         id: ticket.id,
         secret: ticket.secret,
         coreKey: around.coreKey,
-        addresses: around.addresses(),
+        addresses: around.addresses(reach === "own"),
       });
       return { type: "ticket", ticket: encoded, expiresAt: ticket.expiresAt };
     }

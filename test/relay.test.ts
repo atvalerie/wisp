@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { join } from "node:path";
 import { relayLink } from "../src/core/relay-link.ts";
-import { remoteLayer } from "../src/core/remote.ts";
+import { isPrivate, remoteLayer } from "../src/core/remote.ts";
 import type { RequestBody } from "../src/protocol.ts";
 import { fromHex, toHex } from "../src/wire/bytes.ts";
 import { DialError, dial } from "../src/wire/dial.ts";
@@ -82,6 +82,43 @@ test("a device pairs by ticket through the relay and prompts, and the relay forw
   expect(all.includes(Buffer.from(marker))).toBe(false);
   expect(all.includes(Buffer.from("hello"))).toBe(false);
   expect(fake!.notes.some((n) => n.startsWith("device ") && n.includes("connected"))).toBe(true);
+});
+
+test("a guest's ticket has the relay first and no private address while the relay is up, the owner's own has both", async () => {
+  dir = tempDir();
+  r = relay();
+  fake = await startFake(join(dir.path, "core"), {
+    remote: { relay: r.url, listen: "127.0.0.1:0" },
+    remoteLayer: remoteLayer({ relayBackoff: { minMs: 30, maxMs: 200 } }),
+  });
+  const owner = await fake.client();
+  const remote = async () => (await ask(owner, { type: "core_info" })).remote;
+  while (!(await remote()).relay.connected) await Bun.sleep(10);
+  const info = await remote();
+  const relayed = relayDeviceUrl(r.url, fromHex(info.key)!);
+  const dials = async (more: object) =>
+    decodeTicket((await ask(owner, { type: "create_ticket", worker: true, ...more } as RequestBody)).ticket)!.addresses;
+  expect(await dials({})).toEqual([relayed]);
+  expect(await dials({ reach: "all" })).toEqual([...info.addresses, relayed]);
+  r.stop();
+  while ((await remote()).relay.connected) await Bun.sleep(10);
+  expect(await dials({})).toEqual([...info.addresses, relayed]);
+});
+
+test("private addresses are told from public ones", () => {
+  const inside = [
+    "192.168.3.123",
+    "10.0.0.2",
+    "172.16.0.1",
+    "172.31.9.9",
+    "100.64.0.1",
+    "127.0.0.1",
+    "[fd00::1]",
+    "[::1]",
+  ];
+  const outside = ["203.0.113.5", "172.32.0.1", "100.128.0.1", "192.169.0.1", "[2001:db8::1]", "wisp.example.org"];
+  expect(inside.filter((h) => !isPrivate(h))).toEqual([]);
+  expect(outside.filter(isPrivate)).toEqual([]);
 });
 
 test("a key no core ever proved gets the clear refusal, through dial", async () => {

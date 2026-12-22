@@ -115,12 +115,16 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
       return state;
     }
 
-    /** Where a ticket says to dial: the direct addresses, then the relay's. */
-    function addresses(): string[] {
-      const out = direct();
+    /**
+     * Where a ticket says to dial: the direct addresses, then the relay's. A guest is on another
+     * network, so with the relay up theirs has it first and no private address (kb/ticket-addresses.md).
+     */
+    function addresses(guest: boolean): string[] {
       const relay = core.remote().relay;
-      if (link && relay && state) out.push(relayDeviceUrl(relay, state.key.publicKey));
-      return out;
+      if (!link || !relay || !state) return direct();
+      const relayed = relayDeviceUrl(relay, state.key.publicKey);
+      if (guest && link.connected()) return [relayed, ...direct().filter((a) => !isPrivate(new URL(a).hostname))];
+      return [...direct(), relayed];
     }
 
     /** The listener's ws:// addresses as a device dials them: each interface's for a wildcard bind. */
@@ -316,6 +320,12 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
 }
 
 /** Each interface's address, IPv4 only unless `v6`. */
+/** Whether an IP address, as a URL writes it, means something only on its own network or machine. */
+export function isPrivate(host: string): boolean {
+  if (host.startsWith("[")) return /^\[(::1?\]|f[cd]|fe[89ab])/i.test(host);
+  return /^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\./.test(host);
+}
+
 function interfaceHosts(v6: boolean): string[] {
   // Link-local IPv6 needs a zone, which a URL cannot carry well: those are left out.
   const usable = (i: { internal: boolean; family: string; address: string }) =>

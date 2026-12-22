@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- An invite for a guest goes through the relay first and no longer names this computer's private addresses, such as 192.168.1.20
+
 ## 2026.12.2 (2026-12-22)
 
 - The agent can start a thread, a new session beside yours that works on its own, and tell you how it is going when you ask. It asks before starting one unless the session is in yolo
