@@ -7,6 +7,8 @@
 - The web's model list shows program models such as Mythos, and a new web page takes effect on the next reload. A finished turn is notified as soon as the phone is locked or the app is left.
 - Without Claude Code installed, wisp's own copy is now 2.1.354, which has Opus 5.6 and Sonnet 5.6
 - Claude can run on Windows: pick Use Claude on this machine on the first screen, or run `wisp ui --local` when the computer has joined others
+- A subagent open in the pane or on the web has a row of its own: its model, the context it fills, its tool calls and its time, live while it runs
+- A limited device's bar shows its own allowance and what it has spent of it, with the account's percent once the account nears the owner's reserve
 
 ## 2026.12.1 (2026-12-17)
 
@@ -16,8 +18,6 @@
 - A new session starts with the mode, model and effort you last chose on that computer, never yolo
 - /stats and `wisp stats` show who used how much of each account in tokens in, out and cache in, with each person's estimated percent of the plan, and guests shown to each other only as numbers
 - Guests and chosen devices of full access can be limited on /devices or from /stats: a reserve of each account they cannot touch, an allowance in percent of the plan per window, and which models and effort they may pick
-- A subagent open in the pane or on the web has a row of its own: its model, the context it fills, its tool calls and its time, live while it runs
-- A limited device's bar shows its own allowance and what it has spent of it, with the account's percent once the account nears the owner's reserve
 
 ## 2026.12.0 (2026-12-17)
 
