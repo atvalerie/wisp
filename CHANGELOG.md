@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2026.12.6 (2026-12-24)
+
 - A guest who is refused sees why, such as the session running in a mode that doesn't ask before tools
 - Guests prompt in Ask, Plan or Strict by default. /settings can let them prompt in Auto or any mode, and you're told when a guest's prompt was refused
 - In a session with other people you see what each of them is typing, just above the prompt, and they see yours
