@@ -20,10 +20,13 @@ import { GuestLimits, turnRefusal } from "./guest-limits.ts";
 import { guestPlan } from "./guest-plan.ts";
 import { coreInfoFor, type HandlerContext, handle, profilesFor } from "./handler.ts";
 import { coreLimits } from "./limits.ts";
+import { Links } from "./links.ts";
 import { lockFile } from "./lock.ts";
 import { ensureDir } from "./log.ts";
 import { Notes } from "./notes.ts";
 import { type Peer, type StreamPeer, stopFeeds, streamPeer } from "./peer.ts";
+import { poolsSeen, reshaped, type SightDeps } from "./pool-sight.ts";
+import { guestList, Pools } from "./pools.ts";
 import type { PushSession } from "./push.ts";
 import { forOwn, ownProfiles } from "./reach.ts";
 import type { RemoteLayer } from "./remote-layer.ts";
@@ -59,6 +62,10 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   const notes = new Notes(data);
   const guestAccounts = new GuestAccounts(data);
   const guestLimits = new GuestLimits(data);
+  const pools = new Pools(data);
+  const links = new Links(data);
+  /** A device a link let in, with no stored entry: the owner's limits hold it as a guest. */
+  const visitor = (device: string) => links.isVisitor(device) && visitorOnly(device);
   const skipped = new Set<string>();
   /** The note version each guest connection was given last. */
   const noteShown = new WeakMap<Peer, string>();
@@ -114,7 +121,15 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     readings: limits.readings,
     guestLimits,
     guestAccounts,
-    limitedDevices: () => remote?.limited() ?? [],
+    pools,
+    guestProfiles: (device) => hooks.guestProfiles?.(device),
+    limitedDevices: () => [
+      ...(remote?.limited() ?? []),
+      ...links
+        .visitorIds()
+        .filter(visitor)
+        .map((id) => ({ id, reach: "own" as const })),
+    ],
     defaultProfile: () => settings.defaultProfile(),
   });
   /**
@@ -183,7 +198,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     threads: (parent) => threadsFor(context, parent),
     // The reach of a device by id: the pairing looks only at the id.
     deviceReach: (device) => reachOf({ local: false, device: { id: device, name: "" } } as Peer),
-    deviceLimited: (device) => remote?.limited().some((d) => d.id === device) ?? false,
+    deviceLimited: (device) => (remote?.limited().some((d) => d.id === device) ?? false) || visitor(device),
     yolo: options.flags?.allowBypass ?? false,
     guests: {
       blocked: (device, profile) => plan.blocked(device, profile),
@@ -194,7 +209,11 @@ export async function startCore(options: CoreOptions): Promise<Core> {
         return turnRefusal(guestLimits.ruleFor(device), now, running);
       },
     },
-    guestProfiles: (device) => (hooks.deviceReach!(device) === "own" ? guestAccounts.forDevice(device) : undefined),
+    guestProfiles: (device) =>
+      hooks.deviceReach!(device) === "own"
+        ? guestList(guestAccounts.ownList(device), guestAccounts.general, pools.of(device))
+        : undefined,
+    poolProfiles: (pool) => pools.get(pool)?.profiles,
     skippedProfile(profile, why) {
       if (skipped.has(profile)) return;
       skipped.add(profile);
@@ -246,6 +265,25 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     guestAccounts,
     guestLimits,
     guestsChanged: standingPushed,
+    pools,
+    reshaped: (change) => reshaped(sight, change),
+    links,
+    linkText: (id, secret) => remote?.linkText(id, secret),
+    unlinked(session) {
+      for (const peer of peers) {
+        if (peer.link === session && peer.device && visitorOnly(peer.device.id)) peer.drop("the session's link is off");
+      }
+    },
+  };
+  /** A device with no stored entry: it came in only by a link. */
+  const visitorOnly = (device: string) => remote?.deviceName(device) === undefined;
+  const sight: SightDeps = {
+    sessions,
+    pools,
+    links,
+    peers: () => peers,
+    isOwn: (peer) => !peer.local && reachOf(peer) === "own",
+    deviceName: (id) => remote?.deviceName(id),
   };
 
   claimSocket(path);
@@ -309,6 +347,17 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     },
     remote: () => settings.remote,
     changed: () => settings.pushInfo(),
+    linked(presented, device) {
+      const session = links.check(presented);
+      if (!session || !sessions.has(session)) return undefined;
+      links.grant(device, session);
+      return session;
+    },
+    forgotten(id) {
+      if (!pools.of(id).length) return;
+      reshaped(sight, () => pools.forget(id));
+      standingPushed();
+    },
   });
   note(`core ${build} listening on ${path}, data in ${data}, ${sessions.size} sessions`);
 
@@ -391,9 +440,13 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       home: own ? "" : homedir(),
       cwd: own ? "" : process.cwd(),
       ...(own ? noteFor(peer) : {}),
+      ...(peer.link ? { session: peer.link } : {}),
     });
+    if (own && pools.of(peer.device!.id).length) {
+      peer.send({ type: "my_pools", pools: poolsSeen(sight, peer.device!.id) });
+    }
     for (const message of limits.messages()) {
-      const shown = own ? forOwn({ sessions, workers }, peer.device!.id, message) : message;
+      const shown = own ? forOwn({ sessions, workers, pools, links }, peer.device!.id, message) : message;
       if (shown) peer.send(shown);
     }
     if (peer.device && hooks.deviceLimited?.(peer.device.id)) {
@@ -442,11 +495,11 @@ export async function startCore(options: CoreOptions): Promise<Core> {
    * To every client, as each may see it. `owner`: for `session_deleted`, the device of the session's
    * worker, and for `file_progress`, the guest's device a transfer involves.
    */
-  function broadcast(message: CoreMessage, owner?: string) {
+  function broadcast(message: CoreMessage, owner?: string | string[]) {
     const showEmail = settings.remote.showEmail === true;
     for (const peer of peers) {
       if (!peer.local && peer.device && reachOf(peer) === "own") {
-        const shown = forOwn({ sessions, workers }, peer.device.id, message, owner);
+        const shown = forOwn({ sessions, workers, pools, links }, peer.device.id, message, owner);
         if (shown) peer.send(shown);
       } else if (!peer.local && message.type === "core_info") {
         peer.send(coreInfoFor(peer, message, showEmail, manages(peer)));

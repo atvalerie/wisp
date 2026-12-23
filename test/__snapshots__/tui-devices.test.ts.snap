@@ -8,14 +8,14 @@ exports[`the devices screen: paired devices with when and whether they approve, 
    + invite
    accounts for guests   not set
    default limits   not set
+   note for guests   not set
+
+ Pools
+   + new pool
    + join with an invite
 
  Waiting   approve only a matching code
    tablet            code 4829 1357   192.168.1.31   4:07
-
-
-
-
 
 
 

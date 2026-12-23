@@ -15,11 +15,13 @@ import { panelWindow } from "../panel.ts";
 import { queueRows } from "../queue.ts";
 import { isOwn, ownWorker } from "../reach.ts";
 import { dividers } from "../resize.ts";
-import { openView, type SessionView, type State } from "../state.ts";
+import { selectedCols } from "../selection.ts";
+import { openView, type Selection, type SessionView, type State } from "../state.ts";
 import { truncate } from "../text.ts";
 import { drawDevices } from "./devices.ts";
 import { type LaunchRow, launchRows } from "./launch.ts";
 import { drawMenu } from "./menu.ts";
+import { drawNotes, notesShown } from "./notes.ts";
 import { drawPanel } from "./panel.ts";
 import { home } from "./parts.ts";
 import { promptBox } from "./prompt.ts";
@@ -59,6 +61,8 @@ export type Geometry = {
   panel?: { x: number; y: number; width: number; height: number };
   /** The side pane beside the transcript, its divider at `rule`. `full`: over the transcript, too narrow for both. */
   side?: { x: number; y: number; width: number; height: number; rule: number; full: boolean };
+  /** The notes pane in the side pane's place, which it hides while it shows (kb/tui-notes.md). */
+  notes?: { x: number; y: number; width: number; height: number; rule: number; full: boolean };
 };
 
 /** The sidebar is never narrower than this, and leaves the main area `MAIN_KEEP` columns. */
@@ -104,16 +108,19 @@ export function geometry(state: State): Geometry {
   const sidebar = { x: layout.sidebar === "left" ? 0 : width - side, width: side, height: sideH, list };
   const paneH = Math.max(0, top - 1 - queueH);
   const share = state.sizes.side ?? layout.sidePanePercent / 100;
-  const split = sideOpen(state) ? sideSplit(mainW - 2, share) : 0;
+  const notes = notesShown(state);
+  const besideOpen = notes || sideOpen(state);
+  const split = besideOpen ? sideSplit(mainW - 2, share) : 0;
   const paneW = split ? mainW - 5 - split : Math.max(1, mainW - 2);
   let beside: Geometry["side"];
   if (split)
     beside = { x: mainX + mainW - 1 - split, y: 0, width: split, height: paneH, rule: mainX + paneW + 2, full: false };
-  else if (sideOpen(state)) beside = { x: mainX + 1, y: 0, width: paneW, height: paneH, rule: -1, full: true };
+  else if (besideOpen) beside = { x: mainX + 1, y: 0, width: paneW, height: paneH, rule: -1, full: true };
   return {
     sidebar: side ? sidebar : undefined,
     pane: { x: mainX + 1, y: 0, width: paneW, height: paneH },
-    side: beside,
+    side: notes ? undefined : beside,
+    notes: notes ? beside : undefined,
     queue: queueH ? { x: mainX + 1, y: top - 1 - queueH, width: mainW - 2, height: queueH } : undefined,
     prompt: { x: mainX + 1, y: promptY, width: mainW - 2, height: promptH },
     promptTop: top,
@@ -274,9 +281,10 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
   if (!openView(state) || shut(state)) {
     empty(state, grid, g, images);
   } else {
-    if (!g.side?.full) {
+    if (!g.side?.full && !g.notes?.full) {
       const { rows, top, newBelow } = transcriptWindow(state, g);
       paintRows(grid, rows, top, g.pane, images);
+      if (state.selection) lightSelection(state.selection, grid, top, g.pane);
       if (newBelow) newBelowMark(grid, g.pane, glyphs.newBelow);
     }
     if (g.side) drawSide(state, grid, g, images, rule);
@@ -295,9 +303,12 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
   box.lines.forEach((line, y) => {
     grid.line(g.prompt.x, g.prompt.y + y, line, g.prompt.x + g.prompt.width);
   });
-  if (box.cursor && !onScreen(state) && !state.renaming && !state.newFolder && !state.barFocus) {
+  const inNotes = !!g.notes && !!state.notesPane?.focus;
+  if (box.cursor && !onScreen(state) && !state.renaming && !state.newFolder && !state.barFocus && !inNotes) {
     grid.cursor = { x: g.prompt.x + box.cursor.x, y: g.prompt.y + box.cursor.y };
   }
+  if (inNotes) grid.cursor = null;
+  if (g.notes && openView(state) && !shut(state)) drawNotes(state, grid, g, rule);
   if (g.statusRule !== undefined) rule(0, g.statusRule, width, glyphs.rule);
   if (g.panel) {
     rule(g.panel.x - 1, g.panel.y, g.panel.width + 2, glyphs.rule);
@@ -320,6 +331,16 @@ function lightDivider(state: State, grid: Grid, g: Geometry) {
 }
 
 type Rect = { x: number; y: number; width: number; height: number };
+
+/** The picked transcript cells, on the `selection` role. */
+function lightSelection(sel: Selection, grid: Grid, top: number, pane: Rect) {
+  for (let y = 0; y < pane.height; y++) {
+    const cols = selectedCols(sel, top + y, pane.width);
+    if (!cols) continue;
+    const to = Math.min(cols.to, pane.width);
+    for (let x = cols.from; x < to; x++) grid.bg[(pane.y + y) * grid.width + pane.x + x] = "selection";
+  }
+}
 
 function newBelowMark(grid: Grid, box: Rect, glyph: string) {
   const text = `${glyph} new below`;
@@ -371,7 +392,10 @@ function empty(state: State, grid: Grid, g: Geometry, images: Map<number, Box>) 
     typedAt = folder.cursor;
   } else {
     lines.push([{ text: "No session open.", style: { fg: "text", bold: true } }]);
-    lines.push([{ text: `${keys.send[0] ?? "enter"} - start one in ${where}`, style: { fg: "textMute" } }]);
+    const pool =
+      state.newPool && [...(state.pools ?? []), ...(state.myPools ?? [])].find((p) => p.id === state.newPool);
+    const shared = pool ? `, shared with ${pool.name}` : "";
+    lines.push([{ text: `${keys.send[0] ?? "enter"} - start one in ${where}${shared}`, style: { fg: "textMute" } }]);
     if (state.placeFocus) {
       const hints = [`${keys.newFolder[0] ?? ""} - new folder`];
       if (lendsPicked(state)) hints.push(`${keys.addFolder[0] ?? ""} - add folder`);

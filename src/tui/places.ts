@@ -1,14 +1,18 @@
-import { type Place, samePlace } from "../client/places.ts";
+import type { Place } from "../client/places.ts";
 import { openOn, switchCore } from "./cores.ts";
 import type { Effect, State } from "./state.ts";
 import { geometry } from "./views/frame.ts";
-import { pinSidebar, revealSidebar, sidebarRows, sidebarWindow } from "./views/sidebar.ts";
+import { isPicked, pinSidebar, revealSidebar, sidebarRows, sidebarWindow } from "./views/sidebar.ts";
 
-/** A folder picked in the sidebar: the next prompt starts a session there, on that computer. */
-export function pickPlace(state: State, core: string, place: Place, computer = false) {
+/**
+ * A folder picked in the sidebar: the next prompt starts a session there, on that computer. `pool`:
+ * a pool's `new session` row, which starts it in the same folder shared with that pool.
+ */
+export function pickPlace(state: State, core: string, place: Place, computer = false, pool?: string) {
   switchCore(state, core);
   state.open = undefined;
   state.onComputer = computer || undefined;
+  state.newPool = pool;
   state.newWorker = place.worker;
   state.newCwd = place.cwd;
 }
@@ -41,15 +45,10 @@ export function keepSidebar(state: State, change: () => boolean): boolean {
 function step(state: State, dir: 1 | -1, effects: Effect[]): boolean {
   const stops = sidebarRows(state, 80).filter((r) => r.core !== undefined && (r.session || r.place));
   if (!stops.length) return true;
-  const chosen = { ...(state.newWorker ? { worker: state.newWorker } : {}), cwd: state.newCwd };
-  const here = (r: (typeof stops)[number]) => {
-    if (state.open === undefined) return samePlace(r.place, chosen) && !!r.computer === !!state.onComputer;
-    return r.session === state.open;
-  };
-  const at = stops.findIndex((r) => r.core === state.at && here(r));
+  const at = stops.findIndex((r) => r.core === state.at && isPicked(state, r));
   const next = stops[(at + dir + stops.length) % stops.length]!;
   if (next.place) {
-    pickPlace(state, next.core!, next.place, next.computer);
+    pickPlace(state, next.core!, next.place, next.computer, next.pool);
     state.placeFocus = true;
     return true;
   }

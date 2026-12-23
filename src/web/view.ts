@@ -10,10 +10,20 @@ import { filesRows } from "./files-view.ts";
 import { devicesScreen, offerEl } from "./introduce-view.ts";
 import { gesturesList, keysScreen } from "./keys.ts";
 import { noteEl } from "./note.ts";
+import { notesEls, notesKey, syncNoteBoxes } from "./notes.ts";
 import type { pictureStore } from "./pictures.ts";
 import { isLocal, type Page } from "./place.ts";
 import { canScan } from "./scan.ts";
-import { coresScreen, dotOf, emptyPane, header, pairScreen, sessionsKey, sessionsScreen } from "./screens.ts";
+import {
+  coresScreen,
+  dotOf,
+  emptyPane,
+  header,
+  joinScreen,
+  pairScreen,
+  sessionsKey,
+  sessionsScreen,
+} from "./screens.ts";
 import { drawTurns, queueEls, sheetEl } from "./session.ts";
 import { subagentSheet } from "./sheets.ts";
 import { running, type Sheet, type WebState } from "./state.ts";
@@ -130,6 +140,7 @@ export function render(state: WebState, d: ViewDeps) {
   // A picker just opened takes the keyboard: its current row, else its first. A live one redrawn keeps it.
   const opened = state.sheet?.title !== sheetTitle;
   sheetTitle = state.sheet?.title;
+  if (state.sheet?.kind === "notes") syncNoteBoxes(state);
   if (sheet && state.sheet && opened)
     (
       $("sheet").querySelector<HTMLElement>(".current") ?? $("sheet").querySelector<HTMLElement>("[data-pick]")
@@ -163,6 +174,7 @@ function ownSheet(state: WebState, kind: Sheet["kind"]): { key: string; build: (
       build: () => usageScreen(state),
     };
   if (kind === "keys") return { key: "keys", build: () => gesturesList() };
+  if (kind === "notes") return { key: notesKey(state), build: () => notesEls(state) };
   return undefined;
 }
 
@@ -176,6 +188,9 @@ function main(state: WebState, d: ViewDeps) {
     const ticket = document.getElementById("pair-ticket") as HTMLTextAreaElement | null;
     if (ticket && ticket.value !== (state.pairing.ticket ?? "") && document.activeElement !== ticket)
       ticket.value = state.pairing.ticket ?? "";
+  } else if (state.screen === "join" && state.joining) {
+    const { who: _w, ...shown } = state.joining;
+    region(m, `join|${JSON.stringify(shown)}`, () => joinScreen(state));
   } else if (state.screen === "devices" && state.devices)
     region(m, `devices|${JSON.stringify(state.devices)}`, () => devicesScreen(state));
   else if (state.screen === "usage")

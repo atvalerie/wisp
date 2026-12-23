@@ -14,7 +14,7 @@ import { keepServing } from "./serve.ts";
 import type { FileHandlers } from "./transfer.ts";
 
 export const JOIN_USAGE =
-  "usage: wisp join [TICKET] [--dir PATH] [--add-dir PATH]... [--name NAME] [--core CORE] [--headless] [--accept-files COMPUTER]...";
+  "usage: wisp join [INVITE | LINK] [--dir PATH] [--add-dir PATH]... [--name NAME] [--core CORE] [--headless] [--accept-files COMPUTER]...";
 
 export type JoinIO = {
   out(line: string): void;

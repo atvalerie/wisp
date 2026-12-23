@@ -51,6 +51,8 @@ export async function joinUi(argv: string[], io: JoinIO): Promise<number | "loca
  * without one. With no invite and nothing paired, the first-run screen asks for one.
  */
 export async function joinEntry(argv: string[]): Promise<number | "local"> {
+  const links = await import("./join-link.ts");
+  if (links.isLinkArg(argv)) return links.joinLink(argv, (l) => process.stderr.write(`${l}\n`));
   if (argv.includes("--headless") || !process.stdin.isTTY || !process.stdout.isTTY) {
     return (await import("../worker/join-main.ts")).joinMain(argv);
   }

@@ -163,6 +163,31 @@ export function pairScreen(state: WebState, opts: { local: boolean; host: string
   ];
 }
 
+/** A session link: who the visitor is, then join. */
+export function joinScreen(state: WebState): Child[] {
+  const j = state.joining;
+  if (!j) return [];
+  return [
+    h("h1", { text: "Join a session" }),
+    h(
+      "form",
+      { "data-join": "1" },
+      h("label", { for: "join-who", text: "Your name" }),
+      h("input", {
+        id: "join-who",
+        name: "who",
+        value: j.who,
+        autocomplete: "name",
+        autocapitalize: "words",
+        required: true,
+      }),
+      h("div", { class: "actions" }, h("button", { class: "primary", type: "submit", disabled: j.busy, text: "Join" })),
+    ),
+    j.busy && h("p", { class: "c-textMute", text: "joining" }),
+    j.error && h("p", { class: "c-error", role: "alert", text: j.error }),
+  ];
+}
+
 const ago = (ms: number, now: number) => {
   const s = Math.max(0, Math.round((now - ms) / 1000));
   return s < 60

@@ -5,6 +5,7 @@ import type {
   CoreInfo,
   Device,
   IntroducedCore,
+  LimitValues,
   PendingDevice,
   QuestionAnswer,
   RequestBody,
@@ -17,6 +18,25 @@ import type { Action } from "./defaults.ts";
 import type { Editor } from "./editor.ts";
 import type { McpForm } from "./mcp-form.ts";
 import type { Target } from "./targets.ts";
+
+/** What the notes pane asks of the core (kb/session-notes.md). */
+export type NoteRequest = Extract<
+  RequestBody,
+  { type: "create_session_note" | "edit_session_note" | "delete_session_note" | "set_session_note_agent" }
+>;
+
+/**
+ * The notes pane beside the transcript, for the open session. `focus`: keys go to it. `editing`:
+ * the note open in its editor, with the cursor. `confirm`: the note whose deletion waits for y.
+ */
+export type NotesPane = {
+  focus: boolean;
+  selected: number;
+  editing?: string;
+  cursor: number;
+  top: number;
+  confirm?: string;
+};
 
 export type DeviceRequest = Extract<
   RequestBody,
@@ -39,7 +59,8 @@ export type PanelKind =
   | "send"
   | "mcp"
   | "effort"
-  | "stats";
+  | "stats"
+  | "share";
 
 /** A row of the picker: `action` runs a wisp command, otherwise `id` is what is chosen. */
 export type PanelRow = {
@@ -152,7 +173,16 @@ export type Effect =
   | { kind: "note"; device?: string; text?: string }
   /** Sets a guest's accounts, or every guest's without `device`, then lists them all. */
   | { kind: "guestAccounts"; device?: string; profiles: string[] }
-  | { kind: "guestLimits"; request: Extract<RequestBody, { type: "set_guest_limits" }> };
+  | { kind: "guestLimits"; request: Extract<RequestBody, { type: "set_guest_limits" }> }
+  /** Changes a pool or a session's pool, then lists the pools again (kb/tui-pools.md). */
+  | {
+      kind: "pool";
+      request: Extract<
+        RequestBody,
+        { type: "set_pool" | "delete_pool" | "list_pools" | "share_session" | "share_link" }
+      >;
+    }
+  | { kind: "sessionNote"; request: NoteRequest };
 
 /** A core in the introduce list: `ready`, `checking`, or why it is not available. `outcome` once sent. */
 export type IntroduceRow = {
@@ -188,6 +218,19 @@ export type AccountsView = {
   selected: number;
 };
 
+/** A pool's page over the devices screen: a new one without `id`. `naming` while its name is typed. */
+export type PoolView = {
+  id?: string;
+  name: Editor;
+  naming: boolean;
+  members: { id: string; on: boolean }[];
+  accounts: { id: string; on: boolean }[];
+  share: LimitValues;
+  selected: number;
+  /** Deleting waits for y. */
+  confirm?: boolean;
+};
+
 /** The limits of every guest, or of `device`: the field selected, and its value while typed. */
 export type LimitsView = { device?: string; name?: string; selected: number; editor?: Editor };
 
@@ -210,6 +253,7 @@ export type DevicesView = {
   introduce?: IntroduceView;
   accounts?: AccountsView;
   limits?: LimitsView;
+  pool?: PoolView;
   /** This device's own pairings, as `wisp cores` lists them, read when the screen opens. */
   pairings?: { name: string; addresses: string[] }[];
   /** The pairing whose forgetting waits for y. */

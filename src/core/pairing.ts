@@ -47,6 +47,8 @@ export type PairingAround = {
   local(message: CoreMessage): void;
   welcome(peer: Peer): void;
   forgotten?(id: string): void;
+  /** The session a presented link opens, granted to `device` (kb/session-links.md). */
+  linked?(presented: Hello["link"], device: string): string | undefined;
 };
 
 /** Who may pair, by ticket, by code or by key. */
@@ -72,8 +74,11 @@ export class Pairing {
     return true;
   }
 
+  /** A device a link let in has no stored entry, and reaches only what `own` does. */
   reachOf(peer: Peer): "all" | "own" {
-    return peer.device ? (this.store.byId(peer.device.id)?.reach ?? "all") : "all";
+    if (!peer.device) return "all";
+    const stored = this.store.byId(peer.device.id);
+    return stored ? (stored.reach ?? "all") : "own";
   }
 
   mayApprove(peer: Peer): boolean {
@@ -88,6 +93,22 @@ export class Pairing {
     const ticket = hello.pair?.ticket;
     const known = this.store.byKey(peer.key);
     const redeemed = ticket ? this.redeem(peer, ticket, name) : undefined;
+    // A link opens its one session, to a paired device too. Nothing is stored for it.
+    const linked = hello.link ? this.around.linked?.(hello.link, deviceId(peer.key)) : undefined;
+    // A paired device keeps its own access when the link is off: only a visitor is turned away.
+    if (hello.link && !linked && !known) {
+      return this.refuse(peer, "this link doesn't work anymore: ask for a new one", "a session link that is off");
+    }
+    if (linked) peer.link = linked;
+    if (linked && !known) {
+      const visitor = { id: deviceId(peer.key), name: cleanName(hello.link?.name) ?? "a visitor" };
+      peer.device = visitor;
+      peer.by = { kind: "user", name: visitor.name, device: visitor };
+      peer.settle?.();
+      this.around.note(`a visitor "${printable(visitor.name)}" came in by the link of ${linked}`);
+      this.around.welcome(peer);
+      return;
+    }
     if (known) {
       this.admit(peer, this.store.update(known.id, { lastSeen: Date.now() })!);
       return this.push();

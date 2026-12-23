@@ -52,6 +52,7 @@ function placeLent(state: State): boolean {
   lent.placed = true;
   notice(state, `folder shared${state.core ? ` with ${state.core}` : ""}`, "textMute", 6000);
   state.open = undefined;
+  state.newPool = undefined;
   state.newWorker = own.name;
   state.newCwd = own.root;
   return true;

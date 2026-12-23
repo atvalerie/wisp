@@ -10,7 +10,10 @@ export function pill(text: string, role: string, glyphs: Glyphs, fg = "onAccent"
   return spans;
 }
 
-/** Ten cells, what is left coloured by how much is left. `role` is that colour, `mark` a share drawn as `meterMark`. */
+/**
+ * Ten cells, what is left coloured by how much is left. `role` is that colour. `mark` is a share
+ * drawn as `meterMark`, and the cells past it that are not used yet are `meterBeyond` in grey.
+ */
 export function meter(
   left: number,
   glyphs: Glyphs,
@@ -28,7 +31,11 @@ export function meter(
     ...Array.from({ length: kept }, () => ({ char: glyphs.meterLeft, role })),
   ];
   if (mark !== undefined && mark > 0 && mark < 1) {
-    cells[Math.min(size - 1, Math.floor(mark * size))] = { char: glyphs.meterMark, role: "text" };
+    const at = Math.min(size - 1, Math.floor(mark * size));
+    for (let i = Math.max(at + 1, size - kept); i < size; i++) {
+      cells[i] = { char: glyphs.meterBeyond, role: "meterSpent" };
+    }
+    cells[at] = { char: glyphs.meterMark, role: "text" };
   }
   if (!usedFirst) cells.reverse();
   const spans: Span[] = [];

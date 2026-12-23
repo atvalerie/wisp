@@ -9,7 +9,7 @@ export * from "./transcript-types.ts";
 export class Transcript {
   cwd = "";
   title = "";
-  worker?: { name: string; os: string };
+  worker?: { name: string; os: string; device?: string };
   turns: Turn[] = [];
   agents: Record<AgentId, AgentView> = {};
   /** The agent a prompt goes to when it names none. */
@@ -76,7 +76,7 @@ export class Transcript {
       case "session_created":
         this.cwd = e.cwd;
         this.title = e.title;
-        if (e.worker) this.worker = { name: e.worker.name, os: e.worker.os };
+        if (e.worker) this.worker = { name: e.worker.name, os: e.worker.os, device: e.worker.device };
         return;
       case "agent_added":
         this.agents[e.agent] = {
@@ -143,6 +143,10 @@ export class Transcript {
         return;
       case "session_archived":
         this.archived = e.archived;
+        return;
+      // The listing carries the pool and the link: SessionInfo.pool and .link.
+      case "session_pooled":
+      case "session_linked":
         return;
       case "prompt":
         if (e.queued) this.#queue(e.agent, (q) => q.filter((p) => p.queued !== e.queued));

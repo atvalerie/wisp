@@ -81,12 +81,17 @@ test("alt+u lists main's new commits and enter updates, alt+c and /changelog sho
   expect(launchedState.panel?.kind).toBe("changelog");
   const s = shot(launchedState).text;
   expect(s).toContain("Changelog");
-  // The newest release's first line shows under Unreleased, whatever either holds now.
-  const changelog = readFileSync(join(import.meta.dir, "..", "CHANGELOG.md"), "utf8");
-  const newest = /^## \d[^\n]*\n\n- ([^\n]{1,40})/m.exec(changelog)![1]!;
-  expect(s).toContain(newest);
   handle(launchedState, { type: "key", key: key("pagedown") });
   const paged = shot(launchedState).text;
+  // The newest release's first line follows Unreleased, however many pages that holds now.
+  const changelog = readFileSync(join(import.meta.dir, "..", "CHANGELOG.md"), "utf8");
+  const newest = /^## \d[^\n]*\n\n- ([^\n]{1,40})/m.exec(changelog)![1]!;
+  let seen = `${s}\n${paged}`;
+  for (let i = 0; i < 10 && !seen.includes(newest); i++) {
+    handle(launchedState, { type: "key", key: key("pagedown") });
+    seen += shot(launchedState).text;
+  }
+  expect(seen).toContain(newest);
   expect(paged).not.toContain("Unreleased");
   expect(paged).toContain("Changelog");
   handle(launchedState, { type: "key", key: key("escape") });

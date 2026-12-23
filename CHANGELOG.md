@@ -7,6 +7,13 @@
 - Model, effort and mode are remembered for each agent on its own
 - The first screen and other text say agents where they said Claude
 - A session can be shared by Claude and Codex. Start a prompt with `@codex` or `@claude`, or pick the other's account with /profile, and it reads what it missed. Prompts then go to the last one you named
+- The context meter greys out the part past where the agent compacts
+- Drag in the conversation to select its text, without the sidebar. It is copied when you let go
+- Pools group guests on /devices. A pool can have its own accounts and a share of their limits, split among its members
+- Each pool has a section at the top of the sidebar with its shared sessions and a new session row. /share moves the open session there. Members can prompt it while it runs in a mode that asks before tools
+- /note now opens /devices, where the note for guests has its own row
+- Sessions have notes that everyone in the session edits at once. /notes or alt+t opens them beside the conversation, and on the web page /notes opens them. A note marked for the agent goes to it before the next prompt
+- /share can copy a link to the open session. Anyone with it opens the session in a browser or with `wisp join <link>`, with no invite, until you turn the link off
 
 ## 2026.12.3 (2026-12-22)
 

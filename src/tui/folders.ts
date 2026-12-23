@@ -106,6 +106,7 @@ export function shareHere(state: State, path: string) {
   const move = state.lending?.move;
   if (!move) return notice(state, "this computer shares no folder here", "warn", 6000);
   state.open = undefined;
+  state.newPool = undefined;
   move(path);
 }
 

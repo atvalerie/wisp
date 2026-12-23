@@ -74,6 +74,7 @@ test("a finished turn: a tool call, a failed call, a nested call, and the end li
   handle(state, { type: "key", key: key("o", { ctrl: true }) });
   expect(shot(state).text).toContain("│ ▼ Grep TODO");
   handle(state, { type: "mouse", button: "left", release: false, x: 40, y: 2 });
+  handle(state, { type: "mouse", button: "left", release: true, x: 40, y: 2 });
   const open = shot(state).text;
   expect(open).toContain("▼ Read src/main.ts");
   expect(open).toContain(

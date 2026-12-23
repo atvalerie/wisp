@@ -21,6 +21,7 @@ export const WEB_COMMANDS = new Set([
   "/keys",
   "/devices",
   "/note",
+  "/notes",
   "/sidebar",
   "/changes",
   "/files",

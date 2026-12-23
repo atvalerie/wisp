@@ -9,6 +9,7 @@ import { chord, type Input, type Key } from "./keys.ts";
 import { copy } from "./menu.ts";
 import { startNoteEdit } from "./note.ts";
 import { pairingKey } from "./pairings.ts";
+import { poolKey, startPool } from "./pools.ts";
 import { isOwn } from "./reach.ts";
 import { editLine } from "./rename.ts";
 import { type Effect, notice, type State } from "./state.ts";
@@ -58,6 +59,7 @@ export function devicesArrived(state: State, devices: Device[], pending: Pending
   view.error = undefined;
   const ids = new Set(deviceRows(state).flatMap((r) => (r.id ? [r.id] : [])));
   if (view.selected && ids.has(view.selected)) return;
+  if (view.selected === "guestNote") return;
   if (pending[0]) view.selected = `pending.${pending[0].pending}`;
   else if (devices[0]) view.selected = `device.${devices[0].id}`;
   else view.selected = "ticket";
@@ -94,6 +96,7 @@ export function devicesKey(state: State, key: Key, effects: Effect[]): boolean {
   if (view.introduce) return introduceKey(state, key, actions, effects);
   if (view.accounts) return accountsKey(state, key, actions, effects);
   if (view.limits) return limitsKey(state, key, actions, effects);
+  if (view.pool) return poolKey(state, key, actions, effects);
   if (!view.input && !view.ticket && pairingKey(state, key, actions, effects)) return true;
   if (view.input) {
     const input = view.input;
@@ -177,6 +180,13 @@ export function devicesKey(state: State, key: Key, effects: Effect[]): boolean {
     startAccounts(state);
   } else if (selected === "guestLimits" && key.name === "enter") {
     startLimits(state);
+  } else if (selected === "guestNote" && key.name === "enter") {
+    startNoteEdit(state, effects);
+  } else if (selected === "newPool" && key.name === "enter") {
+    startPool(state);
+  } else if (selected.startsWith("pool.") && key.name === "enter") {
+    const pool = state.pools?.find((p) => `pool.${p.id}` === selected);
+    if (pool) startPool(state, pool);
   } else if (device && actions.includes("guestLimits") && state.local) {
     startLimits(state, device);
   } else if (device && actions.includes("guestAccounts") && state.local && device.reach === "own") {

@@ -71,7 +71,7 @@ test("older models sit under a dim heading the selection steps over, and the fil
   expect(shot(state).text).not.toMatch(/│ {3}older\n/);
 });
 
-test("the context meter marks where the backend compacts, below and past the mark", () => {
+test("the context meter marks where the backend compacts and greys what lies past it", () => {
   const state = testState(100, 12, { layout: { sidebarShown: false, status: ["context"] } });
   opened(state, session("s1", `${HOME}/x`, "x", 1));
   const { glyphs } = state.settings;
@@ -80,14 +80,14 @@ test("the context meter marks where the backend compacts, below and past the mar
   ]);
   let line = shot(state).line(11);
   expect(line).toContain(
-    `ctx ${glyphs.meterUsed.repeat(2)}${glyphs.meterLeft.repeat(6)}${glyphs.meterMark}${glyphs.meterLeft}`,
+    `ctx ${glyphs.meterUsed.repeat(2)}${glyphs.meterLeft.repeat(6)}${glyphs.meterMark}${glyphs.meterBeyond}`,
   );
   expect(shot(state).grid.roleOf(glyphs.meterMark)).toBe("text");
   feed(state, "s1", [
     { type: "agent_context", agent: "a1", usedTokens: 900_000, windowTokens: 1_000_000, compactAt: 800_000 },
   ]);
   line = shot(state).line(11);
-  expect(line).toContain(`ctx ${glyphs.meterUsed.repeat(8)}${glyphs.meterMark}${glyphs.meterLeft}`);
+  expect(line).toContain(`ctx ${glyphs.meterUsed.repeat(8)}${glyphs.meterMark}${glyphs.meterBeyond}`);
   feed(state, "s1", [{ type: "agent_context", agent: "a1", usedTokens: 900_000, windowTokens: 1_000_000 }]);
   expect(shot(state).line(11)).not.toContain(glyphs.meterMark);
 });

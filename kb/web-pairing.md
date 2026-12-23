@@ -1,5 +1,5 @@
 ---
-anchors: [src/web/place.ts#dialable, src/web/place.ts#ticketFromHash, src/web/place.ts#codeAddress, src/web/pairing.ts#startPairing, src/web/main.ts#takeTicket]
+anchors: [src/web/place.ts#dialable, src/web/place.ts#ticketFromHash, src/web/place.ts#codeAddress, src/web/pairing.ts#startPairing, src/web/main.ts#takeHash]
 date: 2026-12-12
 ---
 # A page pairs from a ticket in the fragment, the camera, or by code, and dials only its origin

@@ -19,6 +19,8 @@ export type DeviceRef = { id: string; name: string };
 export type Peer = {
   readonly local: boolean;
   device?: DeviceRef;
+  /** The session a link let this connection into (kb/session-links.md). */
+  link?: SessionId;
   by: Actor;
   greeted: boolean;
   dead: boolean;

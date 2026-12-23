@@ -1,5 +1,5 @@
 ---
-anchors: [src/client/channel.ts#pair, src/client/channel.ts#STRANGE, src/client/lines.ts#connectOver, src/client/cli.ts#pairCommand, src/web/pairing.ts#startPairing, src/web/main.ts#takeTicket]
+anchors: [src/client/channel.ts#pair, src/client/channel.ts#STRANGE, src/client/lines.ts#connectOver, src/client/cli.ts#pairCommand, src/web/pairing.ts#startPairing, src/web/main.ts#takeHash]
 date: 2026-12-12
 ---
 # Pairing always ends in a said result, and a message type a client does not know goes by

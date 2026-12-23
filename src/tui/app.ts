@@ -261,6 +261,8 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
 
   const onResize = () => {
     state.size = size();
+    // The rows wrap anew, so a selection's cells would land on other text.
+    state.selection = undefined;
     prev = null;
     changed();
   };

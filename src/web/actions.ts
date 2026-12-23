@@ -36,6 +36,7 @@ const OWN: Partial<Record<Sheet["kind"], string>> = {
   files: "Files",
   usage: "Usage",
   keys: "Gestures",
+  notes: "Notes",
 };
 
 export async function openSheet(d: Deps, kind: Sheet["kind"], model?: string) {

@@ -77,10 +77,12 @@ export function noteRows(state: State): { id: string; label: string }[] {
   }));
 }
 
-/** /note: a guest reads the note, and the computer that runs the agents writes the note for every guest. */
+/** /note: a guest reads the note, and the computer that runs the agents opens its row on /devices. */
 export function noteAction(state: State, effects: Effect[]): boolean {
-  if (state.local) startNoteEdit(state, effects);
-  else if (state.note) openNote(state);
+  if (state.local) {
+    openDevices(state, effects);
+    state.devicesView!.selected = "guestNote";
+  } else if (state.note) openNote(state);
   else notice(state, "no note", "textDim");
   return true;
 }
@@ -123,7 +125,8 @@ export function noteEditKey(state: State, key: Key, effects: Effect[]): boolean 
   }
   state.editor = edit.saved;
   state.noteEdit = undefined;
-  if (edit.device) openDevices(state, effects);
+  openDevices(state, effects);
+  if (!edit.device) state.devicesView!.selected = "guestNote";
   return true;
 }
 

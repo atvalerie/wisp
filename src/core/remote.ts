@@ -1,9 +1,10 @@
 import { networkInterfaces } from "node:os";
 import type { Server, ServerWebSocket } from "bun";
-import { type CoreInfo, MAX_LINE, type Request, type Result } from "../protocol.ts";
+import { type CoreInfo, type Hello, MAX_LINE, type Request, type Result } from "../protocol.ts";
 import { toHex } from "../wire/bytes.ts";
 import { Gate } from "../wire/gate.ts";
 import { type KeyPair, MAX_MESSAGE } from "../wire/noise.ts";
+import { encodeLink } from "../wire/pairing.ts";
 import { relayDeviceUrl, SILENCE_MS } from "../wire/relay.ts";
 import { printable, Refusals } from "../wire/text.ts";
 import { type Channel, channels, type FrameSocket } from "./channel.ts";
@@ -104,7 +105,11 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
             core.welcome(peer);
             intros.welcomed(peer);
           },
-          forgotten: (id: string) => intros.forget(id),
+          linked: (presented: Hello["link"], device: string) => core.linked?.(presented, device),
+          forgotten: (id: string) => {
+            intros.forget(id);
+            core.forgotten?.(id);
+          },
         };
         state = { key, pairing: new Pairing(store, around, l) };
       } catch (error) {
@@ -307,6 +312,12 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
           .list()
           .flatMap((d) => (d.reach === "own" || d.limited ? [{ id: d.id, reach: d.reach ?? ("all" as const) }] : [])) ??
         [],
+      deviceName: (id) => state?.pairing.store.byId(id)?.name,
+      linkText(id, secret) {
+        const s = load();
+        if (!s || !core.remote().listen) return undefined;
+        return encodeLink({ id, secret, coreKey: s.key.publicKey, addresses: addresses(true) });
+      },
       sessionEvent: push.event,
       limit: push.limit,
       async stop() {

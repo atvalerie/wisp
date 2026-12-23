@@ -17,6 +17,8 @@ export type DialOptions = {
   client: string;
   protocol?: number;
   name?: string;
+  /** A session link to present, for a device let into that one session (kb/session-links.md). */
+  link?: { id: string; secret: string; name: string };
   /** False to connect as a known device only: an unknown key is refused at once. */
   pair?: boolean;
   handshakeMs?: number;
@@ -131,6 +133,7 @@ export function dial(options: DialOptions): Promise<Dialled> {
                 ? { ticket: { id: toHex(ticket.id), secret: toHex(ticket.secret) } }
                 : { commit: toHex(pairingCommit(nonce)) }),
             };
+          if (options.link) hello.link = options.link;
           opened.send(JSON.stringify(hello));
           alive = setInterval(() => {
             if (Date.now() - heard <= (options.silenceMs ?? SILENCE_MS)) return opened!.send('{"type":"ping"}');

@@ -1089,6 +1089,30 @@ button.seg:focus-visible {
 .sheet .row-main.current .row-title::after {
   content: "  ✓";
 }
+/* A session's notes: each a box everyone attached types in at once. */
+.note-card {
+  padding: 4px 8px 0;
+}
+.note-card .note-text {
+  margin: 0;
+  resize: vertical;
+  field-sizing: content;
+  min-height: 4.5em;
+  max-height: 40dvh;
+}
+.note-tools {
+  display: flex;
+  justify-content: space-between;
+}
+.note-tools button[aria-pressed="true"] {
+  color: var(--accent2);
+}
+.notes-empty {
+  padding: 0 8px;
+}
+.notes-new {
+  margin: 4px 8px;
+}
 .sheet .row-main:focus-visible {
   outline: none;
   background: var(--surface);

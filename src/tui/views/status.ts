@@ -155,8 +155,12 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
     case "worker": {
       const where = workerOf(state);
       if (!where) return [];
-      // A device that only lends a folder runs every session on itself: its folder says enough.
-      if (isOwn(state)) return where.away ? [[{ text: "folder not shared now", style: { fg: "warn" } }]] : [];
+      // A device that only lends a folder runs its own sessions on itself: its folder says enough.
+      // A session another guest shares is on a computer it is never told of, so not said away.
+      if (isOwn(state)) {
+        const mine = openView(state)?.transcript.worker?.device === state.device?.id;
+        return where.away && mine ? [[{ text: "folder not shared now", style: { fg: "warn" } }]] : [];
+      }
       const group: Span[] = [{ text: `on ${where.text}`, style: { fg: "textDim" } }];
       if (where.away) group.push({ text: "  away", style: { fg: "warn" } });
       return [group];

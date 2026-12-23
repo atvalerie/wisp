@@ -1,6 +1,7 @@
 import type { KnownCore } from "../client/cores.ts";
 import { type Landmark, landmarkOf } from "../client/landmarks.ts";
 import type { Update } from "../client/lines.ts";
+import type { NoteBook } from "../client/note-sync.ts";
 import type { Stats } from "../client/stats.ts";
 import { Transcript } from "../client/transcript.ts";
 import type {
@@ -44,7 +45,8 @@ export type FileMark = {
   bytes: number;
 };
 
-export type SessionView = { transcript: Transcript; lastSeq: number; marks: (Landmark | FileMark)[] };
+/** `notes`: the session's shared notes as this page holds them, once attached. */
+export type SessionView = { transcript: Transcript; lastSeq: number; marks: (Landmark | FileMark)[]; notes?: NoteBook };
 
 /** A picture attached on the page: its bytes as base64, what it weighs, and a URL for its thumbnail. */
 export type WebPicture = { mime: string; data: string; bytes: number; width?: number; height?: number; url: string };
@@ -63,7 +65,8 @@ export type Sheet = {
     | "files"
     | "usage"
     | "keys"
-    | "cores";
+    | "cores"
+    | "notes";
   options: { id: string; label: string; detail?: string; current?: boolean; disabled?: boolean }[];
   model?: string;
 };
@@ -84,9 +87,12 @@ export type Pairing = {
   coreLabel?: string;
 };
 
+/** A session link being joined, and the name its visitor goes by. */
+export type Joining = { link: string; who: string; busy?: boolean; error?: string };
+
 export type AgentOptions = { models: ModelOption[]; modes: Option[]; profiles: Profile[]; commands?: Command[] };
 
-export type Screen = "cores" | "pair" | "sessions" | "session" | "devices" | "usage" | "keys";
+export type Screen = "cores" | "pair" | "join" | "sessions" | "session" | "devices" | "usage" | "keys";
 
 /** A profile's limit windows, and when the core read them. */
 export type Limits = Record<string, { windows: LimitWindow[]; at?: number }>;
@@ -154,6 +160,7 @@ export type WebState = {
   /** The place the new-session form starts with, from a tapped notice. */
   where?: { core: string; worker: string; cwd: string };
   pairing: Pairing;
+  joining?: Joining;
   devices?: DevicesView;
   offers: WebOffer[];
   push: PushView;
@@ -175,6 +182,8 @@ export type WebState = {
   renaming?: SessionId;
   /** The session a delete waits to be confirmed for. */
   deleting?: SessionId;
+  /** The session note whose delete button asks again. */
+  noteDeleting?: string;
   /** Archived sessions listed too. */
   archived: boolean;
   draft: string;

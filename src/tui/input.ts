@@ -17,17 +17,20 @@ import { copy, menuKey } from "./menu.ts";
 import { onMouse } from "./mouse.ts";
 import { edit, lastParent, lastTool, onLastLine, open, scroll, scrollHelp, toggle, vertical } from "./navigate.ts";
 import { noteAction, noteEditKey } from "./note.ts";
+import { notesFocusKey, notesKey, notesPaste, toggleNotes } from "./notes.ts";
 import { offerKey } from "./offer.ts";
 import { forgetHere } from "./pairings.ts";
 import { openPanel, panelKey, syncSlash } from "./panel.ts";
 import { stepPlace } from "./places.ts";
 import { queueOf, takeBack } from "./queue.ts";
-import { ownRefuses } from "./reach.ts";
+import { homePlace, isOwn, ownRefuses, ownWorker } from "./reach.ts";
 import { renameKey, startRename } from "./rename.ts";
 import { dragTo, resizeKey } from "./resize.ts";
+import { dragSelection } from "./selection.ts";
 import { sendPrompt } from "./send.ts";
 import { deleteKey } from "./sessions.ts";
 import { openSettings, settingsKey } from "./settings-screen.ts";
+import { openShare } from "./share.ts";
 import { sideKey, stepSide } from "./side.ts";
 import { type Effect, notice, openQuestion, openView, running, type State } from "./state.ts";
 import { current, type Target } from "./targets.ts";
@@ -39,7 +42,10 @@ export function handle(state: State, input: Input): Effect[] {
   if (state.joinView && !state.settingsView && !state.devicesView && (input.type === "key" || input.type === "paste")) {
     return joinEffects(state, input);
   }
-  if (input.type === "key") return onKey(state, input.key);
+  if (input.type === "key") {
+    state.selection = undefined;
+    return onKey(state, input.key);
+  }
   if (input.type === "paste") {
     const form = state.panel?.mcp?.form;
     if (form) {
@@ -54,6 +60,7 @@ export function handle(state: State, input: Input): Effect[] {
     }
     if (state.menu || onScreen(state)) return [];
     const effects: Effect[] = [];
+    if (!state.newFolder && !state.renaming && notesPaste(state, input.text, effects)) return effects;
     if (state.newFolder) {
       state.newFolder.editor = ed.insert(state.newFolder.editor, input.text.replace(/[\x00-\x1f\x7f]+/g, ""));
     } else if (state.renaming) {
@@ -67,6 +74,7 @@ export function handle(state: State, input: Input): Effect[] {
   }
   if (input.type === "mouse") return onMouse(state, input);
   if (input.type === "drag" && state.drag) dragTo(state, input.x);
+  else if (input.type === "drag") dragSelection(state, input.x, input.y);
   return [];
 }
 
@@ -100,6 +108,7 @@ function onKey(state: State, key: Key): Effect[] {
   if (state.panel && panelKey(state, key, onTarget, effects)) return effects;
   if (state.settingsView && !state.panel && settingsKey(state, key, effects)) return effects;
   if (state.devicesView && !state.panel && devicesKey(state, key, effects)) return effects;
+  if (!state.panel && !state.settingsView && !state.devicesView && notesKey(state, key, effects)) return effects;
   if (!state.panel && !state.settingsView && !state.devicesView && formKey(state, key, effects)) return effects;
   typed(state, key, effects);
   syncSlash(state, effects);
@@ -108,7 +117,7 @@ function onKey(state: State, key: Key): Effect[] {
 }
 
 function typed(state: State, key: Key, effects: Effect[]) {
-  if (sideKey(state, key)) return;
+  if (notesFocusKey(state, key) || sideKey(state, key)) return;
   const focus = state.placeFocus;
   state.placeFocus = undefined;
   for (const action of state.settings.bindings.get(chord(key)) ?? []) {
@@ -207,6 +216,14 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       if (typing && state.editor.text) return false;
       openSettings(state, effects);
       return true;
+    case "share":
+      if (typing && state.editor.text) return false;
+      openShare(state, effects);
+      return true;
+    case "notes":
+      if (typing) return false;
+      toggleNotes(state);
+      return true;
     case "devices":
       if (typing && state.editor.text) return false;
       if (!ownRefuses(state, "devices")) openDevices(state, effects);
@@ -247,6 +264,11 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
     case "newSession":
       state.newCwd = view?.transcript.cwd || state.cwd;
       state.newWorker = view?.transcript.worker?.name;
+      // A guest starts sessions only on its own computer, whoever's shared session is open.
+      if (isOwn(state) && state.newWorker !== ownWorker(state)?.name)
+        [state.newWorker, state.newCwd] = homePlace(state);
+      // Beside a shared session, the new one is shared with the same pool.
+      state.newPool = state.sessions.find((s) => s.id === state.open)?.pool;
       state.open = undefined;
       return true;
     case "clearSession":
@@ -260,6 +282,7 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       const keys = coreKeys(state);
       switchCore(state, keys[(keys.indexOf(state.at) + 1) % keys.length]!);
       state.open = undefined;
+      state.newPool = undefined;
       return true;
     }
     case "toggleSidebar":

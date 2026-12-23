@@ -2,6 +2,7 @@ import { KeyMismatch } from "../client/channel.ts";
 import type { KnownCore } from "../client/cores.ts";
 import { dialFailure, knownFailure, retryAfter } from "../client/failures.ts";
 import { type Connection, CoreError, connectOver, type Dial, Unpaired } from "../client/lines.ts";
+import { isNotePush, newBook, notePushed } from "../client/note-sync.ts";
 import { OWN_FORBIDDEN, replyText } from "../client/reach.ts";
 import { workersNow } from "../client/workers.ts";
 import type { CoreInfo, IntroducedCore, RequestBody, SessionId } from "../protocol.ts";
@@ -151,6 +152,14 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
         else if (p.type === "file_progress") progressArrived(state, p);
         else if (p.type === "file_offer") offerArrived(state, core.name, p);
         else if (p.type === "file_offer_ended") offerGone(state, p.transfer);
+        else if (isNotePush(p)) {
+          const view = viewOf(state, p.session);
+          view.notes ??= newBook();
+          // The core took this page's last edit: what was typed since goes now.
+          const { send } = notePushed(view.notes, p);
+          const tag = view.notes.tag;
+          if (send) void c.request({ type: "edit_session_note", session: p.session, ...send, tag }).catch(() => {});
+        }
         deps.changed();
       }
     })();
@@ -201,6 +210,11 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
         await pause(wait);
       } catch (error) {
         if (stopped) return;
+        // A session link turned off: only a new link gets in again.
+        if (error instanceof Unpaired && core.link) {
+          state.conn = { state: "refused", reason: `${core.name}: ${error.message}` };
+          return deps.changed();
+        }
         if (error instanceof Unpaired) {
           state.conn = {
             state: "removed",

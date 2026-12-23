@@ -6,7 +6,7 @@ export type Place = { worker?: string; cwd: string };
 
 export type Folder = { cwd: string; sessions: SessionInfo[] };
 
-/** `here`: the one this client runs on. `guest`: invited, it sees only itself. `away`: not connected now. */
+/** `here`: the one this client runs on. `guest`: invited, it sees itself and what pools share. `away`: not connected now. */
 export type Computer = {
   worker?: string;
   name: string;
@@ -70,7 +70,8 @@ export function computers(i: PlacesInput): Computer[] {
     if (s.worker !== undefined) {
       let worker = byWorker.get(s.worker);
       if (!worker) {
-        worker = { worker: s.worker, name: s.worker, here: false, guest: false, away: true, folders: [] };
+        // A guest is told only of its own worker, so another's that it sees through a pool is not away.
+        worker = { worker: s.worker, name: s.worker, here: false, guest: false, away: !i.guest, folders: [] };
         byWorker.set(s.worker, worker);
       }
       at = worker;
@@ -83,7 +84,10 @@ export function computers(i: PlacesInput): Computer[] {
     folder.sessions.push(s);
   }
   const others = [...byWorker.values()].sort((a, b) => Number(a.away) - Number(b.away) || a.name.localeCompare(b.name));
-  const all = i.guest ? others.filter((c) => c.here || c.folders.some((f) => f.sessions.length)) : [core, ...others];
+  // A guest sees the core's machine and other computers only for sessions shared with its pools.
+  const all = i.guest
+    ? [core, ...others].filter((c) => c.here || c.folders.some((f) => f.sessions.length))
+    : [core, ...others];
   return all.sort((a, b) => Number(b.here) - Number(a.here));
 }
 

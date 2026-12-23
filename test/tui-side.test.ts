@@ -9,8 +9,10 @@ import { feed, NOW, opened, session, shot, testState } from "./support/tui.ts";
 const a = "a1";
 const k = (state: State, name: string, mods: Record<string, boolean> = {}) =>
   handle(state, { type: "key", key: key(name, mods) });
-const click = (state: State, x: number, y: number) =>
+const click = (state: State, x: number, y: number) => {
   handle(state, { type: "mouse", button: "left", release: false, x, y });
+  handle(state, { type: "mouse", button: "left", release: true, x, y });
+};
 const wheel = (state: State, x: number, y: number, up = true) =>
   handle(state, { type: "mouse", button: up ? "wheelUp" : "wheelDown", release: false, x, y });
 const agentCall = (call: string, title: string, prompt: string): EventBody =>

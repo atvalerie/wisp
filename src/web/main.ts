@@ -1,5 +1,6 @@
 import { channel, STAGGER_MS, withCore } from "../client/channel.ts";
 import type { KnownCore } from "../client/cores.ts";
+import { linkText } from "../client/session-link.ts";
 import { ANSWER_CHOICE } from "../protocol.ts";
 import { closeSheet, type Deps, openSheet, picked, send } from "./actions.ts";
 import { questionOf } from "./ask-card.ts";
@@ -10,8 +11,10 @@ import { offerGone } from "./files.ts";
 import { indexedStore } from "./idb.ts";
 import { deviceKeyPair, readStored } from "./identity.ts";
 import { offered } from "./introduce.ts";
+import { joinLink, WHO_KEY } from "./join-link.ts";
 import { listenKeys } from "./keys.ts";
 import { startLink } from "./link.ts";
+import { noteAction, noteTyped } from "./notes.ts";
 import { phone, startPhone } from "./phone.ts";
 import { pictureStore } from "./pictures.ts";
 import { type Page, ticketFromHash } from "./place.ts";
@@ -32,11 +35,13 @@ import type { OpenMessage } from "./worker.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-function takeTicket(): string | undefined {
-  if (!location.hash) return undefined;
+/** A `#wisp1:` ticket or a `#wisp1s:` session link, taken out of the address bar. */
+function takeHash(): { ticket?: string; link?: string } {
+  if (!location.hash) return {};
   const ticket = ticketFromHash(location.hash);
+  const link = linkText(location.hash);
   history.replaceState(null, "", location.pathname + location.search);
-  return ticket;
+  return { ticket, link };
 }
 
 function takeTarget(): { core: string; session?: string } | undefined {
@@ -44,7 +49,7 @@ function takeTarget(): { core: string; session?: string } | undefined {
   return openTarget(q.get("core"), q.get("session"));
 }
 
-async function boot(fromLink: string | undefined, target: ReturnType<typeof takeTarget>) {
+async function boot(fromHash: ReturnType<typeof takeHash>, target: ReturnType<typeof takeTarget>) {
   const page: Page = {
     protocol: location.protocol,
     host: location.host,
@@ -131,9 +136,14 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
   const cmd = { ...d, open: (session: string) => link.open(session), sidebar: () => keys.sidebar() };
   if (!kept) notice(state, "This browser keeps nothing: pairing ends on reload.", "warn", 15_000);
 
-  if (fromLink) {
-    state.pairing.ticket = fromLink;
+  if (fromHash.ticket) {
+    state.pairing.ticket = fromHash.ticket;
     state.screen = "pair";
+  } else if (fromHash.link) {
+    const who = await store.get<unknown>(WHO_KEY);
+    state.joining = { link: fromHash.link, who: typeof who === "string" ? who : "" };
+    state.screen = "join";
+    if (state.joining.who) void joinLink(d);
   } else if (target && show(target.core, target.session)) {
     state.screen = target.session ? "session" : "sessions";
   } else if (state.cores.length) {
@@ -308,6 +318,9 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
       return picked(d, el.dataset.pick!);
     },
     close: () => closeSheet(d),
+    noteNew: (el) => noteClicked(el),
+    noteAgent: (el) => noteClicked(el),
+    noteDelete: (el) => noteClicked(el),
     ask: (el) =>
       link.request({ type: "answer", session: state.open!, ask: el.dataset.ask!, choice: el.dataset.choice! }),
     unqueue: (el) => link.request({ type: "unqueue", session: state.open!, queued: el.dataset.unqueue! }),
@@ -330,14 +343,20 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
         "[data-push],[data-push-kind],[data-devices],[data-introduce-device],[data-pick-core],[data-introduce]," +
         "[data-introduce-back],[data-offer],[data-place],[data-note-hide],[data-note-show],[data-new-folder]," +
         "[data-new-folder-cancel],[data-drawer],[data-copy],[data-complete],[data-refresh-limits],[data-delete]," +
-        "[data-retitle-start],[data-slash],[data-create-here],[data-show-call],[data-file-answer],[data-copy-path]",
+        "[data-retitle-start],[data-slash],[data-create-here],[data-show-call],[data-file-answer],[data-copy-path]," +
+        "[data-note-new],[data-note-agent],[data-note-delete]",
     );
     if (!el) return;
     const name = Object.keys(actions).find((k) => k in el.dataset);
     if (name) void actions[name]!(el);
   });
+  function noteClicked(el: HTMLElement) {
+    noteAction(state, el, link.ask);
+    changed();
+  }
   document.addEventListener("input", (e) => {
     const el = e.target as HTMLInputElement;
+    if (el.dataset.noteText !== undefined) return noteTyped(state, el as unknown as HTMLTextAreaElement, link.ask);
     const asked = el.closest<HTMLElement>("form[data-answer-ask]")?.dataset.answerAsk;
     const q = asked ? questionOf(state, asked) : undefined;
     if (q) formChanged(q, el);
@@ -386,6 +405,10 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
       changed();
       if (title) await link.request({ type: "set_title", session: retitle, title });
       return;
+    }
+    if ((e.target as HTMLElement).dataset.join !== undefined && state.joining) {
+      state.joining.who = form.get("who")?.toString() ?? "";
+      return joinLink(d);
     }
     const making = (e.target as HTMLElement).dataset.makeFolder;
     if (making) return makeFolder(making, form.get("name")?.toString().trim() ?? "");
@@ -481,8 +504,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
   render();
 }
 
-const fromLink = takeTicket();
-boot(fromLink, takeTarget()).catch((error: unknown) => {
+boot(takeHash(), takeTarget()).catch((error: unknown) => {
   const shown = document.createElement("p");
   shown.className = "c-error boot-failed";
   shown.setAttribute("role", "alert");

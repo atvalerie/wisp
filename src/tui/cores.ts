@@ -15,6 +15,7 @@ export const PER_CORE = [
   "newCwd",
   "newWorker",
   "onComputer",
+  "newPool",
   "workers",
   "reach",
   "ownPlaced",
@@ -37,6 +38,8 @@ export const PER_CORE = [
   "note",
   "notes",
   "guestAccounts",
+  "pools",
+  "myPools",
 ] as const;
 export type PerCore = (typeof PER_CORE)[number];
 export type CoreState = Pick<State, PerCore>;
@@ -147,6 +150,7 @@ export function switchCore(state: State, key: string) {
 export function openOn(state: State, key: string, session: SessionId, effects: Effect[]): boolean {
   switchCore(state, key);
   state.open = session;
+  state.newPool = undefined;
   state.sidebarTop = undefined;
   state.sidebarAnchor = undefined;
   effects.push({ kind: "open", session });

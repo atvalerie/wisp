@@ -96,6 +96,7 @@ export function fakeDriver(ctx: DriverContext): Driver & {
   configured: AgentChoice[];
   chosen: AgentChoice;
   images: Image[];
+  texts: string[];
   readonly spec: ProfileSpec | undefined;
 } {
   let started = false;
@@ -113,7 +114,9 @@ export function fakeDriver(ctx: DriverContext): Driver & {
     emit({ type: "agent_state", state: "ready" });
   };
 
-  async function play(text: string, n: number) {
+  async function play(given: string, n: number) {
+    // The script word follows the notes a session gives its agent.
+    const text = given.replace(/^<session-notes>[\s\S]*?<\/session-notes>\n\n/, "");
     await tick();
     if (!started) {
       started = true;
@@ -429,9 +432,12 @@ export function fakeDriver(ctx: DriverContext): Driver & {
     stopped: false,
     images: [] as Image[],
     configured: [] as AgentChoice[],
+    /** Each prompt's text as the driver got it. */
+    texts: [] as string[],
     /** What it starts on: the context's choice, then every change since. */
     chosen,
     prompt(text: string, images?: Image[]) {
+      driver.texts.push(text);
       if (images?.length) driver.images.push(...images);
       turn++;
       void play(text, turn);

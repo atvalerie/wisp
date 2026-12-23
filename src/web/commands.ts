@@ -27,6 +27,9 @@ export async function runCommand(d: CommandDeps, name: string): Promise<boolean>
     case "/profile":
       await openSheet(d, "account");
       return true;
+    case "/notes":
+      await openSheet(d, "notes");
+      return true;
     case "/changes":
       await openSheet(d, "changes");
       return true;

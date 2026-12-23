@@ -30,10 +30,17 @@ export type Status = Extract<
       | "worker_left"
       | "worker_replaced"
       | "note"
+      | "pools"
+      | "my_pools"
       | "file_offer"
       | "file_request"
       | "file_offer_ended"
-      | "file_progress";
+      | "file_progress"
+      | "session_notes"
+      | "session_note"
+      | "session_note_edit"
+      | "session_note_agent"
+      | "session_note_deleted";
   }
 >;
 export type AgentDefaults = Extract<CoreMessage, { type: "agent_defaults" }>;
@@ -71,7 +78,17 @@ type ResultFor<T extends RequestBody["type"]> = T extends "list_sessions"
                               ? Extract<Result, { type: "guest_limits" }>
                               : T extends "stats"
                                 ? Extract<Result, { type: "stats" }>
-                                : Extract<Result, { type: "done" }>;
+                                : T extends "list_pools"
+                                  ? Extract<Result, { type: "pools" }>
+                                  : T extends "set_pool"
+                                    ? Extract<Result, { type: "pool" }>
+                                    : T extends "create_session_note"
+                                      ? Extract<Result, { type: "session_note" }>
+                                      : T extends "edit_session_note"
+                                        ? Extract<Result, { type: "session_note_edited" | "session_note_behind" }>
+                                        : T extends "share_link"
+                                          ? Extract<Result, { type: "link" }>
+                                          : Extract<Result, { type: "done" }>;
 
 export class CoreError extends Error {
   constructor(

@@ -1,5 +1,6 @@
 import { type Connection, CoreError } from "../client/connection.ts";
 import { dialFailure, type Failure, knownFailure, retryAfter } from "../client/failures.ts";
+import { isNotePush } from "../client/note-sync.ts";
 import type { IntroducedCore, RequestBody, SessionId } from "../protocol.ts";
 import { attach as attachPicture } from "./attach.ts";
 import { imageInputs } from "./attach-run.ts";
@@ -15,8 +16,10 @@ import { limitsRequest } from "./guest-limits.ts";
 import { mcpRequest } from "./mcp-panel.ts";
 import { filesListed } from "./mentions.ts";
 import { noteArrived, noteRequest } from "./note.ts";
+import { notesArrived, sessionNoteRequest } from "./notes.ts";
 import { runPicker } from "./pickers.ts";
 import { pictureFetcher, picturesOf } from "./pictures.ts";
+import { poolRequest } from "./pools.ts";
 import { forbiddenText, homePlace } from "./reach.ts";
 import { elsewhere, napper, refusedNow } from "./refusal.ts";
 import { startChoice } from "./remember.ts";
@@ -150,6 +153,10 @@ export function startLink(state: State, opts: LinkOptions) {
         workerPushed(state, push);
       } else if (push.type === "note") {
         noteArrived(state, push.note);
+      } else if (push.type === "pools") {
+        state.pools = push.pools;
+      } else if (push.type === "my_pools") {
+        state.myPools = push.pools;
       } else if (push.type === "file_offer" || push.type === "file_request") {
         offerArrived(
           state,
@@ -165,6 +172,9 @@ export function startLink(state: State, opts: LinkOptions) {
         opts.introduced?.(push.by, push.cores);
       } else if (push.type === "agent_defaults") {
         state.agentDefaults = { [push.backend]: push };
+      } else if (isNotePush(push)) {
+        const send = notesArrived(state, push.session, push);
+        if (send) void sessionNoteRequest(state, c, send);
       } else if (push.type === "session_deleted") {
         removeSession(state, push.session);
         attached.delete(push.session);
@@ -234,6 +244,15 @@ export function startLink(state: State, opts: LinkOptions) {
       await c.request({ type: "configure_agent", session: created.id, [key]: value }).catch(() => {});
     }
     if (worker && !like) [state.newWorker, state.newCwd] = homePlace(state);
+    // A pool's `new session` row: shared before anyone prompts it (kb/tui-pools.md).
+    const pool = like ? undefined : state.newPool;
+    state.newPool = undefined;
+    if (pool) {
+      await c.request({ type: "share_session", session: created.id, pool }).then(
+        () => Object.assign(created, { pool }),
+        (error: Error) => notice(state, error.message, "warn", 8000),
+      );
+    }
     applySession(state, created);
     if (state.open === undefined) state.open = created.id;
     await attach(created.id);
@@ -310,11 +329,16 @@ export function startLink(state: State, opts: LinkOptions) {
         case "note":
           await noteRequest(state, c, effect);
           return opts.changed();
+        case "sessionNote":
+          return await sessionNoteRequest(state, c, effect.request);
         case "guestAccounts":
           await accountsRequest(state, c, effect);
           return opts.changed();
         case "guestLimits":
           await limitsRequest(state, c, effect);
+          return opts.changed();
+        case "pool":
+          await poolRequest(state, c, effect);
           return opts.changed();
         case "newFolder":
           return await newFolderRequest(state, c, effect);

@@ -17,6 +17,10 @@ export type CoreInside = {
   remote(): CoreConfig["remote"];
   /** What `info()` answers changed by itself, as the relay link coming up or going down. */
   changed(): void;
+  /** A device was revoked or unpaired itself. */
+  forgotten?(id: string): void;
+  /** The session a presented link opens, granted to `device` (kb/session-links.md). */
+  linked?(presented: Hello["link"], device: string): string | undefined;
 };
 
 export type RemoteLayer = {
@@ -33,6 +37,10 @@ export type RemoteLayer = {
   mayWork(peer: Peer): boolean;
   /** The paired devices the owner's limits apply to: every one of `own` reach, and those switched to it. */
   limited(): { id: string; reach: "all" | "own" }[];
+  /** A paired device's name, by id. */
+  deviceName(id: string): string | undefined;
+  /** A session link's text, or undefined while remote access is off (kb/session-links.md). */
+  linkText(id: Uint8Array, secret: Uint8Array): string | undefined;
   /** What `peer` may touch (reach.ts). `all` for a local peer. */
   reachOf(peer: Peer): "all" | "own";
   /** True the first time this device offers a worker since it was paired, false after. */

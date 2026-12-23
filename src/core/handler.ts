@@ -21,9 +21,11 @@ import { listFiles } from "./files.ts";
 import { makeFolder } from "./folders.ts";
 import type { GuestAccounts } from "./guest-accounts.ts";
 import { cappedChoice, capRefusal, effortWithin, type GuestLimits } from "./guest-limits.ts";
+import type { Links } from "./links.ts";
 import type { Notes } from "./notes.ts";
 import { type Peer, stopFeed } from "./peer.ts";
-import { checkOwn, ownCoreInfo, ownProfiles } from "./reach.ts";
+import type { Pools } from "./pools.ts";
+import { checkOwn, ownCoreInfo, ownProfiles, ownsSession, seesSession } from "./reach.ts";
 import { logPath, removeSessionFiles, Session, type SessionHooks, titleFrom, WispError } from "./session.ts";
 import type { Settings } from "./settings.ts";
 import type { Transfers } from "./transfers.ts";
@@ -36,8 +38,8 @@ export type HandlerContext = {
   peers(): Iterable<Peer>;
   settings: Settings;
   hooks: SessionHooks;
-  /** `owner`: for `session_deleted`, the device whose worker the session ran on. */
-  broadcast(message: CoreMessage, owner?: string): void;
+  /** `owner`: for `session_deleted`, the guests that saw the session. */
+  broadcast(message: CoreMessage, owner?: string | string[]): void;
   config?: string;
   allowBypass: boolean;
   /** Requests the device layer answers, for a local peer. Undefined when the request is not one of them. */
@@ -60,6 +62,14 @@ export type HandlerContext = {
   guestsChanged?(): void;
   /** What a peer may touch (reach.ts). `all` when left out. */
   reachOf?(peer: Peer): "all" | "own";
+  pools?: Pools;
+  links?: Links;
+  /** A session link's text, or undefined while remote access is off. */
+  linkText?(id: Uint8Array, secret: Uint8Array): string | undefined;
+  /** Closes the connections only the session's link let in, once it is off. */
+  unlinked?(session: SessionId): void;
+  /** Runs a change to pools or a session's pool, then tells each guest what it now sees (pool-sight.ts). */
+  reshaped?(change: () => void): void;
 };
 
 /**
@@ -108,7 +118,13 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
   };
   // A device lending a folder: deny by default, before anything else answers (reach.ts).
   const own = !peer.local && peer.device && ctx.reachOf?.(peer) === "own" ? peer.device.id : undefined;
-  if (own) checkOwn({ sessions, ...(ctx.workers ? { workers: ctx.workers } : {}) }, own, r);
+  const around = {
+    sessions,
+    ...(ctx.workers ? { workers: ctx.workers } : {}),
+    ...(ctx.pools ? { pools: ctx.pools } : {}),
+    ...(ctx.links ? { links: ctx.links } : {}),
+  };
+  if (own) checkOwn(around, own, r);
   // The owner's caps hold for any limited device, of either reach (kb/guest-limits.md).
   const limited = !peer.local && peer.device && ctx.hooks.deviceLimited?.(peer.device.id) ? peer.device.id : undefined;
   const device = ctx.devices?.(peer, r);
@@ -120,7 +136,7 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
   switch (r.type) {
     case "list_sessions": {
       const all = [...sessions.values()]
-        .filter((s) => !own || s.workerDevice === own)
+        .filter((s) => !own || seesSession(around, s.id, own))
         .map((s) => s.info())
         .filter((s) => r.archived === true || !s.archived);
       return { type: "sessions", sessions: all.sort((a, b) => b.updatedAt - a.updatedAt) };
@@ -155,6 +171,8 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       const { subscriber, replayed } = feed(peer, session, r.from);
       session.subscribe(subscriber);
       peer.attached.set(r.session, subscriber);
+      // Before any change to them, which the subscriber now carries.
+      peer.send({ type: "session_notes", session: r.session, notes: session.notes.list() });
       return replayed.then(() => done);
     }
     case "detach": {
@@ -173,6 +191,9 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       need(typeof r.text === "string" && optionalString(r.agent), "prompt needs text");
       const session = find(ctx, r.session);
       unshared(ctx, session);
+      // A pool member prompts only where a person of the session approves each tool (kb/pools.md).
+      const refused = own && !ownsSession(sessions, r.session, own) ? session.memberRefusal() : undefined;
+      if (refused) throw new WispError("forbidden", refused);
       const images = savePromptImages(r.images, blobsOf(ctx, r.session), peer.local);
       need(r.text.trim() !== "" || (images?.length ?? 0) > 0, "prompt needs text or an image");
       return session.send(by, r.agent, r.text, images);
@@ -209,7 +230,13 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
     case "delete_session": {
       const session = find(ctx, r.session);
       if (session.busy) throw new WispError("turn_running", "a turn is running in this session");
-      const owner = session.workerDevice;
+      const owner = [...ctx.peers()].flatMap((p) =>
+        p.device && seesSession(around, r.session, p.device.id) ? [p.device.id] : [],
+      );
+      if (ctx.links?.has(r.session)) {
+        ctx.links.remove(r.session);
+        ctx.unlinked?.(r.session);
+      }
       sessions.delete(r.session);
       for (const p of ctx.peers()) {
         p.attached.delete(r.session);
@@ -348,6 +375,28 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
     case "shutdown":
       localOnly("the core stops");
       return done;
+    case "create_session_note":
+      if (r.forAgent === true) memberMay(ctx, own, r.session);
+      return { type: "session_note", note: find(ctx, r.session).notes.create(by, r.text, r.forAgent) };
+    case "edit_session_note": {
+      const notes = find(ctx, r.session).notes;
+      if (notes.list().some((n) => n.id === r.note && n.forAgent)) memberMay(ctx, own, r.session);
+      const edited = notes.edit(by, r.note, r.version, r.edit, r.tag);
+      // Also in order with the pushes, which the client applies one by one (kb/note-transform.md).
+      if (edited.type === "session_note_behind")
+        peer.send({ type: "session_note", session: r.session, note: edited.note });
+      return edited;
+    }
+    case "delete_session_note": {
+      const notes = find(ctx, r.session).notes;
+      if (notes.list().some((n) => n.id === r.note && n.forAgent)) memberMay(ctx, own, r.session);
+      notes.remove(by, r.note);
+      return done;
+    }
+    case "set_session_note_agent":
+      memberMay(ctx, own, r.session);
+      find(ctx, r.session).notes.setForAgent(by, r.note, r.forAgent);
+      return done;
     case "list_notes":
       localOnly("notes are read");
       return { type: "notes", ...ctx.notes.list() };
@@ -367,6 +416,61 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
         (ctx.hooks.profiles?.list() ?? []).map((p) => p.id),
       );
       return done;
+    case "list_pools":
+      localOnly("pools are read");
+      return { type: "pools", pools: ctx.pools?.list() ?? [] };
+    case "set_pool": {
+      localOnly("pools are set");
+      const pools = needPools(ctx);
+      const known = (ctx.hooks.profiles?.list() ?? []).map((p) => p.id);
+      let pool: ReturnType<Pools["set"]> | undefined;
+      ctx.reshaped!(() => {
+        pool = pools.set(r, known);
+      });
+      ctx.guestsChanged?.();
+      return { type: "pool", pool: pool! };
+    }
+    case "delete_pool": {
+      localOnly("pools are deleted");
+      const pools = needPools(ctx);
+      ctx.reshaped!(() => {
+        const gone = pools.remove(r.pool);
+        for (const s of sessions.values()) if (s.pool === gone.id) s.share(by, undefined);
+      });
+      ctx.guestsChanged?.();
+      return done;
+    }
+    case "share_session": {
+      const pools = needPools(ctx);
+      const session = find(ctx, r.session);
+      need(r.pool === null || typeof r.pool === "string", "pool is a pool's id or null");
+      if (r.pool !== null && !pools.get(r.pool)) throw new WispError("bad_request", "no such pool");
+      if (own && r.pool !== null && !pools.isMember(r.pool, own)) {
+        throw new WispError("forbidden", "share it only with a pool you're in");
+      }
+      ctx.reshaped!(() => session.share(by, r.pool ?? undefined));
+      return done;
+    }
+    case "share_link": {
+      need(typeof r.on === "boolean", "share_link needs on");
+      const session = find(ctx, r.session);
+      const links = ctx.links;
+      if (!links || !ctx.reshaped) throw new WispError("unsupported", "this core makes no links");
+      if (!r.on) {
+        ctx.reshaped(() => links.remove(r.session));
+        ctx.unlinked?.(r.session);
+        session.setLinked(by, false);
+        return { type: "link" };
+      }
+      const made = links.linkOf(r.session);
+      const link = ctx.linkText?.(made.id, made.secret);
+      if (!link) {
+        links.remove(r.session);
+        throw new WispError("unsupported", "turn on remote access in /settings to share a link");
+      }
+      session.setLinked(by, true);
+      return { type: "link", link };
+    }
     case "list_guest_limits":
       localOnly("guests' limits are read");
       return { type: "guest_limits", ...(ctx.guestLimits?.list() ?? { devices: {} }) };
@@ -394,6 +498,21 @@ function actorName(by: Peer["by"]): string {
 
 function blobsOf(ctx: HandlerContext, session: SessionId): string {
   return join(ctx.data, "blobs", session);
+}
+
+/**
+ * A note for the agent reaches it with the next prompt, whatever the mode, so only the session's
+ * own people write one. A pool member keeps to the rest (kb/pools.md).
+ */
+function memberMay(ctx: HandlerContext, own: string | undefined, session: unknown) {
+  if (own && !ownsSession(ctx.sessions, session, own)) {
+    throw new WispError("forbidden", "only the session's own people change a note for the agent");
+  }
+}
+
+function needPools(ctx: HandlerContext): Pools {
+  if (!ctx.pools || !ctx.reshaped) throw new WispError("unsupported", "this core keeps no pools");
+  return ctx.pools;
 }
 
 function find(ctx: HandlerContext, id: unknown): Session {

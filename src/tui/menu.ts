@@ -116,6 +116,11 @@ function choose(state: State, index: number, run: Run, effects: Effect[]) {
 export function copy(state: State, action: Action, target: Target | undefined, effects: Effect[]) {
   const text = copyText(state, action, target ?? current(state, action));
   if (text === undefined) return notice(state, "nothing to copy here");
+  copyOut(state, text, effects);
+}
+
+/** Text to the clipboard with a notice of its lines, or a notice when it is over `copyMaxBytes`. */
+export function copyOut(state: State, text: string, effects: Effect[]) {
   const bytes = Buffer.byteLength(text);
   const max = state.settings.layout.copyMaxBytes;
   if (bytes > max) return notice(state, `too large to copy: ${size(bytes)}, the limit is ${size(max)}`, "warn", 6000);

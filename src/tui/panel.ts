@@ -15,6 +15,7 @@ import { noteRows } from "./note.ts";
 import { openOverview, overviewKey, overviewRows, showSubagent } from "./overview.ts";
 import { profileRows } from "./pickers.ts";
 import { offered } from "./reach.ts";
+import { chooseShare, shareRows } from "./share.ts";
 import { WISP_COMMANDS } from "./slash.ts";
 import { type Effect, notice, openView, type PanelKind, type PanelRow, pickerAgent, type State } from "./state.ts";
 import { statsLimits } from "./stats.ts";
@@ -41,6 +42,7 @@ const TITLES: Record<PanelKind, string> = {
   mcp: "MCP servers",
   effort: "Effort",
   stats: "Stats",
+  share: "Share with",
 };
 
 /** Opens a picker under the prompt box. The prompt is kept and becomes the filter until it closes. */
@@ -59,6 +61,7 @@ export function openPanel(state: State, kind: PanelKind, effects: Effect[], defa
   else if (kind === "arrivals") rows = arrivalRows(state);
   else if (kind === "update") rows = updateRows(state.launch);
   else if (kind === "changelog") rows = changelogRows();
+  else if (kind === "share") rows = shareRows(state);
   state.panel = {
     kind,
     title:
@@ -107,6 +110,7 @@ export function shownRows(state: State): PanelRow[] {
   const whole = ["files", "arrivals", "update", "changelog", "stats"];
   if (whole.includes(panel.kind)) return panel.rows;
   if (panel.kind === "note") return noteRows(state);
+  if (panel.kind === "share") return shareRows(state);
   const text = state.editor.text.toLowerCase();
   const filter = panel.kind === "slash" ? text.slice(1) : text.trim();
   if (!filter) {
@@ -226,6 +230,7 @@ export function choose(
   if (panel.kind === "subagents" || panel.kind === "note") return;
   if (panel.kind === "invite") return makeInvite(state, row.id === "all" ? "all" : "own", effects);
   if (panel.kind === "effort") return chooseEffort(state, row, effects);
+  if (panel.kind === "share") return chooseShare(state, row, effects);
   const change: Change = {};
   const said: string[] = [];
   if (!row.current) {

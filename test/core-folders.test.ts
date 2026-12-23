@@ -140,7 +140,7 @@ test("make_folder over the wire: a guest only on its own computer, a device of f
   const mine = await ann.request({ type: "make_folder", parent: join(root, "ann"), name: "site", worker: "ann" });
   expect(mine).toEqual({ type: "folder", cwd: join(root, "ann", "site") });
   expect(await why(ann.request({ type: "make_folder", parent: root, name: "x" }))).toStartWith(
-    "forbidden: this device lends a folder to this core: it may only use sessions on its own worker: a new folder",
+    "forbidden: this device lends a folder to this core: it may only use sessions on its own worker or shared with its pools: a new folder",
   );
   expect(await why(ann.request({ type: "make_folder", parent: join(root, "ann"), name: "../x", worker: "ann" }))).toBe(
     "bad_request: a name cannot go up with ..",

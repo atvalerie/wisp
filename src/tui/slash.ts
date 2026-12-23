@@ -15,6 +15,8 @@ export const WISP_COMMANDS: { name: string; description: string; action: Action 
   { name: "/settings", description: "settings", action: "settings" },
   { name: "/devices", description: "computers and devices", action: "devices" },
   { name: "/note", description: "the note for guests", action: "note" },
+  { name: "/share", description: "share the session with a pool", action: "share" },
+  { name: "/notes", description: "the session's notes", action: "notes" },
   { name: "/folder", description: "share another folder", action: "shareFolder" },
   { name: "/add-dir", description: "another folder for the session", action: "addDir" },
   { name: "/update", description: "what is new on main, and update", action: "update" },

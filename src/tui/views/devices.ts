@@ -9,6 +9,7 @@ import { limitsRows, limitsSummary } from "../guest-limits.ts";
 import { introduceRows } from "../introduce.ts";
 import { inviteRows, ticketPanel } from "../invite.ts";
 import { pairingRows } from "../pairings.ts";
+import { poolPageRows, poolRows, poolSelected } from "../pools.ts";
 import type { State } from "../state.ts";
 import { width } from "../text.ts";
 import { qrLines } from "./qr.ts";
@@ -39,6 +40,7 @@ export function deviceRows(state: State): SettingRow[] {
   if (view.introduce) return introduceRows(state, view.introduce);
   if (view.accounts) return accountsRows(state, view.accounts);
   if (view.limits) return limitsRows(state, view.limits);
+  if (view.pool) return poolPageRows(state, view.pool);
   const mine = pairingRows(state);
   if (view.unmanaged || (!view.devices && !view.error && !state.local && mine.length)) {
     if (mine.length) return mine;
@@ -89,6 +91,20 @@ function reachRows(state: State, withJoin: boolean): SettingRow[] {
       line: [{ text: "  default limits   ", style: { fg: "text" } }, ...limitsSummary(state.guestLimits)],
       hint: "enter - set",
     });
+    const general = state.notes?.general;
+    rows.push({
+      id: "guestNote",
+      act: { kind: "keys" },
+      line: [
+        { text: "  note for guests   ", style: { fg: "text" } },
+        {
+          text: general ? general.split("\n")[0]!.slice(0, 40) : "not set",
+          style: { fg: general ? "textDim" : "textMute" },
+        },
+      ],
+      hint: "enter - write",
+    });
+    rows.push(...poolRows(state));
   }
   if (withJoin) {
     rows.push({
@@ -212,6 +228,7 @@ function selectedRow(state: State): string | undefined {
   if (view.introduce) return `intro.${view.introduce.rows[view.introduce.selected]?.key}`;
   if (view.accounts) return `account.${view.accounts.selected}`;
   if (view.limits) return `limit.${view.limits.selected}`;
+  if (view.pool) return poolSelected(view.pool);
   return view.ticket ? undefined : view.selected;
 }
 

@@ -114,26 +114,35 @@ test("over an open session the note is one notice, with /note - read when it has
   expect(state.editor.text).toBe("n");
 });
 
-test("at the computer that runs the agents /note writes the note for every guest in the prompt box", async () => {
+test("at the computer that runs the agents /note opens its row on /devices, and enter writes it in the prompt box", async () => {
   const state = testState(90, 16);
   state.notes = { type: "notes", general: "Old", devices: {} };
   state.editor = { text: "a draft", cursor: 7 };
   const { backend } = fakeBackend(state);
   state.editor = { text: "/note", cursor: 5 };
-  expect(await send(state, backend, press("enter"))).toEqual([]);
+  expect(await send(state, backend, press("enter"))).toEqual([{ kind: "device", request: { type: "list_devices" } }]);
+  devicesArrived(state, [], []);
+  expect(state.devicesView?.selected).toBe("guestNote");
+  await send(state, backend, press("enter"));
   expect(state.editor.text).toBe("Old");
   await typeText(state, backend, " news");
   await send(state, backend, press("enter"));
   await typeText(state, backend, "/x @y");
   expect(state.panel).toBeUndefined();
   expect(shot(state).text).toMatchSnapshot();
-  expect(await send(state, backend, press("s", { ctrl: true }))).toEqual([{ kind: "note", text: "Old news\n/x @y" }]);
+  expect(await send(state, backend, press("s", { ctrl: true }))).toEqual([
+    { kind: "note", text: "Old news\n/x @y" },
+    { kind: "device", request: { type: "list_devices" } },
+  ]);
   expect(state.noteEdit).toBeUndefined();
-  state.editor = { text: "/note", cursor: 5 };
+  expect(state.devicesView?.selected).toBe("guestNote");
+  devicesArrived(state, [], []);
   await send(state, backend, press("enter"));
+  expect(state.noteEdit).toBeDefined();
   await send(state, backend, press("backspace"));
-  expect(await send(state, backend, press("escape"))).toEqual([]);
+  await send(state, backend, press("escape"));
   expect(state.noteEdit).toBeUndefined();
+  expect(state.devicesView).toBeDefined();
   expect(state.editor.text).toBe("");
 });
 
@@ -215,6 +224,8 @@ test("the owner's note editor wraps a long line in the prompt box", async () => 
   state.notes = { type: "notes", devices: {} };
   const { backend } = fakeBackend(state);
   state.editor = { text: "/note", cursor: 5 };
+  await send(state, backend, press("enter"));
+  devicesArrived(state, [], []);
   await send(state, backend, press("enter"));
   const long = "words that keep going ".repeat(8).trim();
   state.editor = { text: long, cursor: long.length };

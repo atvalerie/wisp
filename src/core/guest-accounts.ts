@@ -46,6 +46,16 @@ export class GuestAccounts {
     return structuredClone(this.kept);
   }
 
+  /** A guest device's own list, without the general one. */
+  ownList(id: string): string[] | undefined {
+    const list = this.kept.devices[id];
+    return list && [...list];
+  }
+
+  get general(): string[] | undefined {
+    return this.kept.general && [...this.kept.general];
+  }
+
   /** A guest device's list: its own, else the general one. */
   forDevice(id: string): string[] | undefined {
     const list = this.kept.devices[id] ?? this.kept.general;

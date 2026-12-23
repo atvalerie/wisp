@@ -24,7 +24,17 @@ export type SidebarRow = {
   core?: string;
   heading?: boolean;
   cursor?: number;
+  /** A pool's `new session` row: its `place` is where the session starts. */
+  pool?: string;
 };
+
+/** The row of the open session, or of where the next one starts. */
+export function isPicked(state: State, r: SidebarRow): boolean {
+  if (state.open !== undefined) return r.session === state.open;
+  if (r.pool !== undefined || state.newPool !== undefined) return !!r.place && r.pool === state.newPool;
+  const chosen = { ...(state.newWorker ? { worker: state.newWorker } : {}), cwd: state.newCwd };
+  return samePlace(r.place, chosen) && !!r.computer === !!state.onComputer;
+}
 
 /** The computers, their folders and the sessions in them, under a heading per core when there are several. */
 export function sidebarRows(state: State, width: number): SidebarRow[] {
@@ -89,7 +99,10 @@ export function placesOf(state: State, here = isCurrent(state)): Computer[] {
   const list = computers({
     core: state.machine || nameOf(state, state.at),
     coreHome: state.home,
-    sessions: ordered(state).flatMap((g) => g.sessions),
+    // A shared session is listed under its pool (poolRows), not on the computer that runs it.
+    sessions: ordered(state)
+      .flatMap((g) => g.sessions)
+      .filter((s) => !s.pool),
     workers: state.workers ?? [],
     ...(state.gone ? { gone: state.gone } : {}),
     ...(state.device ? { device: state.device.id } : {}),
@@ -113,7 +126,9 @@ function coreRows(state: State, width: number, here: boolean): SidebarRow[] {
   const { glyphs } = state.settings;
   const rows: SidebarRow[] = [];
   const list = placesOf(state, here);
-  const many = list.length > 1 || !isOwn(state);
+  const shared = poolRows(state, width, here);
+  rows.push(...shared);
+  const many = list.length > 1 || !isOwn(state) || shared.length > 0;
   let chosen: Place | undefined;
   if (here && state.open === undefined)
     chosen = { ...(state.newWorker ? { worker: state.newWorker } : {}), cwd: state.newCwd };
@@ -125,7 +140,7 @@ function coreRows(state: State, width: number, here: boolean): SidebarRow[] {
     const base = baseOf(c, root);
     if (many) {
       if (rows.length) rows.push({ line: [] });
-      const picked = !!state.onComputer && samePlace(base, chosen);
+      const picked = !!state.onComputer && !state.newPool && samePlace(base, chosen);
       const tags = [c.here && "here", c.guest && "guest", c.away && "away"].filter(Boolean).join(", ");
       const name = truncate(c.name, Math.max(4, width - (tags ? tags.length + 4 : 0)), glyphs.ellipsis);
       const line: Line = [{ text: name, style: { fg: picked ? "accent" : c.away ? "textMute" : "text", bold: true } }];
@@ -137,7 +152,7 @@ function coreRows(state: State, width: number, here: boolean): SidebarRow[] {
       rows.push(typingRow(typing.editor, width, state.settings.glyphs.ellipsis));
     for (const f of c.folders) {
       const place: Place = { ...(c.worker ? { worker: c.worker } : {}), cwd: f.cwd };
-      const picked = !state.onComputer && samePlace(place, chosen);
+      const picked = !state.onComputer && !state.newPool && samePlace(place, chosen);
       const unshared = lends !== undefined && !lent.some((r) => withinRoot(r, f.cwd, c.os));
       const tag = unshared ? "  not shared" : "";
       const path = shortPath(f.cwd, c.home, Math.max(5, width - 2 - tag.length));
@@ -152,6 +167,43 @@ function coreRows(state: State, width: number, here: boolean): SidebarRow[] {
       }
       for (const info of f.sessions) rows.push(sessionRow(state, info, width - 4, here, "    "));
     }
+  }
+  return rows;
+}
+
+/**
+ * A section per pool this person is in or sees a session of: its shared sessions, newest first,
+ * then a row that starts a new one there. Above the computers.
+ */
+function poolRows(state: State, width: number, here: boolean): SidebarRow[] {
+  const { glyphs } = state.settings;
+  const names = new Map([...(state.pools ?? []), ...(state.myPools ?? [])].map((p) => [p.id, p.name]));
+  const byPool = new Map<string, SessionInfo[]>([...names.keys()].map((id) => [id, []]));
+  for (const s of ordered(state).flatMap((g) => g.sessions)) {
+    if (s.pool) byPool.set(s.pool, [...(byPool.get(s.pool) ?? []), s]);
+  }
+  const chosen = { ...(state.newWorker ? { worker: state.newWorker } : {}), cwd: state.newCwd };
+  const rows: SidebarRow[] = [];
+  for (const [pool, sessions] of byPool) {
+    if (rows.length) rows.push({ line: [] });
+    const name = truncate(names.get(pool) ?? state.settings.strings.sharedPool, width - 2, glyphs.ellipsis);
+    rows.push({
+      line: [
+        { text: `${glyphs.shared} `, style: { fg: "accent2" } },
+        { text: name, style: { fg: "text", bold: true } },
+      ],
+    });
+    for (const info of sessions) rows.push(sessionRow(state, info, width - 2, here, "  "));
+    if (!names.has(pool)) continue;
+    const picked = here && state.open === undefined && state.newPool === pool;
+    rows.push({
+      line: [
+        { text: `  ${picked ? glyphs.active : " "}`, style: { fg: "accent" } },
+        { text: ` ${glyphs.plus} new session`, style: { fg: picked ? "accent" : "textMute", bold: picked } },
+      ],
+      place: chosen,
+      pool,
+    });
   }
   return rows;
 }
@@ -234,6 +286,7 @@ export function sidebarTop(rows: SidebarRow[], state: State, height: number): nu
 function rowKey(r: SidebarRow | undefined): string | undefined {
   if (!r) return undefined;
   if (r.session) return `s|${r.core}|${r.session}`;
+  if (r.pool) return `n|${r.core}|${r.pool}`;
   if (r.place) return `p|${r.core}|${r.place.worker ?? ""}|${r.place.cwd}|${r.computer ? 1 : 0}`;
   if (r.heading) return `h|${r.core}`;
   return undefined;
@@ -261,12 +314,7 @@ export function pinSidebar(state: State, rows: SidebarRow[], top: number) {
 
 /** Scrolls the list the least so that the open session, or the picked folder, is in view. */
 export function revealSidebar(state: State, rows: SidebarRow[], height: number, top: number) {
-  const chosen = { ...(state.newWorker ? { worker: state.newWorker } : {}), cwd: state.newCwd };
-  const here = (r: SidebarRow) =>
-    state.open === undefined
-      ? samePlace(r.place, chosen) && !!r.computer === !!state.onComputer
-      : r.session === state.open;
-  const at = rows.findIndex((r) => r.core === state.at && here(r));
+  const at = rows.findIndex((r) => r.core === state.at && isPicked(state, r));
   let next = top;
   if (at !== -1 && at < top) next = at;
   else if (at !== -1 && at >= top + height) next = at - height + 1;

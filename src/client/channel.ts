@@ -100,7 +100,7 @@ export function channel(
   return async (on) => {
     if (core.addresses.length === 0) throw new Error(`${core.name} has no address`);
     const open = (url: string) =>
-      dial({ url, keyPair, coreKey, client, protocol: PROTOCOL, pair: false }).catch((error) => {
+      dial({ url, keyPair, coreKey, client, protocol: PROTOCOL, pair: false, link: core.link }).catch((error) => {
         const pinned = mismatch(error);
         throw pinned ? new KeyMismatch(mismatchText(core, url, pinned[1]!, forget)) : error;
       });

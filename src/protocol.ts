@@ -69,6 +69,10 @@ export type EventBody =
   | { type: "prompt_unqueued"; agent: AgentId; queued: QueuedId }
   /** The session left the default listing (`archived`) or came back to it. */
   | { type: "session_archived"; archived: boolean }
+  /** Shared with a pool's members (kb/pools.md), or with no pool, back to its own people only. */
+  | { type: "session_pooled"; pool?: string }
+  /** A link lets anyone who holds it in, or no longer does (kb/session-links.md). Never the link itself. */
+  | { type: "session_linked"; on: boolean }
   /**
    * `parent`: the Agent tool call whose subagent wrote it. `subagent`: that subagent, when the
    * backend said which. A client that ignores both shows it flat.
@@ -239,6 +243,8 @@ export type Hello = {
   protocol: number;
   client: string;
   pair?: { name: string; ticket?: { id: string; secret: string }; commit?: string };
+  /** A session link, given at every connect: lets this device into that one session (kb/session-links.md). */
+  link?: { id: string; secret: string; name: string };
 };
 
 /** Code pairing, after `pair_nonce`. The only line the core reads between the hello and `pending`. */
@@ -335,6 +341,31 @@ export type RequestBody =
    * without one of its own without `device`. An empty one removes it.
    */
   | { type: "set_guest_limits"; reserve?: LimitValues; device?: string; rule?: GuestRule }
+  // Pools of guests (kb/pools.md): the core's own machine only, but `share_session`.
+  /** Replies `pools`. */
+  | { type: "list_pools" }
+  /** Creates a pool without `pool`, else changes what is given of that one. Replies `pool`. */
+  | {
+      type: "set_pool";
+      pool?: string;
+      name?: string;
+      members?: string[];
+      profiles?: string[];
+      share?: LimitValues;
+    }
+  /** Its sessions go back to their own people. */
+  | { type: "delete_pool"; pool: string }
+  /**
+   * Shares a session with a pool's members, or with none for `null`. From the core's machine or a
+   * device of full access, or from a guest for its own session and a pool it is in.
+   */
+  | { type: "share_session"; session: SessionId; pool: string | null }
+  /**
+   * A link to this one session for anyone who holds it, made or given again with `on`, or turned
+   * off, which closes the connections it let in. The core's machine and devices of full access
+   * only. Replies `link` (kb/session-links.md).
+   */
+  | { type: "share_link"; session: SessionId; on: boolean }
   // Devices: local connections and approver devices only.
   /** Replies `devices`. */
   | { type: "list_devices" }
@@ -437,7 +468,38 @@ export type RequestBody =
    * Who spent how much of the accounts, from the core's ledger (kb/usage-ledger.md). A guest sees
    * itself as `you` and the rest as `owner` or `guest N`. Replies `stats`.
    */
-  | { type: "stats" };
+  | { type: "stats" }
+  // A session's shared notes (kb/session-notes.md). Each change goes to everyone attached.
+  /** `text` at most `SESSION_NOTE_MAX` characters. Replies `session_note`. */
+  | { type: "create_session_note"; session: SessionId; text?: string; forAgent?: boolean }
+  /**
+   * One replace against `version`, the last version this client applied (kb/note-transform.md).
+   * `tag` comes back on the push, so the client knows its own edit. Replies `session_note_edited`,
+   * or `session_note_behind` with the whole note when `version` is older than the core keeps.
+   */
+  | { type: "edit_session_note"; session: SessionId; note: NoteId; version: number; edit: NoteEdit; tag: string }
+  | { type: "delete_session_note"; session: SessionId; note: NoteId }
+  /** Whether the session's agents get the note at their next prompt (kb/notes-to-agent.md). */
+  | { type: "set_session_note_agent"; session: SessionId; note: NoteId; forAgent: boolean };
+
+/** The longest a session's note may be, in UTF-16 code units. */
+export const SESSION_NOTE_MAX = 20_000;
+
+/** A note's id, unique within its session. */
+export type NoteId = string;
+
+/** Replaces `remove` characters at `at` with `insert`. Offsets count UTF-16 code units. */
+export type NoteEdit = { at: number; remove: number; insert: string };
+
+/** A session's note as it is now. `version` counts its edits. `by` changed it last, at `updatedAt`. */
+export type SessionNote = {
+  id: NoteId;
+  text: string;
+  version: number;
+  forAgent: boolean;
+  updatedAt: number;
+  by: Actor;
+};
 
 /** Most folders a computer lends beside the one it was started in (kb/add-dir.md). */
 export const FOLDERS_MAX = 20;
@@ -562,10 +624,16 @@ export type CoreMessage =
       cwd: string;
       /** To a guest: its own note, else the one for every guest. */
       note?: GuestNote;
+      /** To a device a session link let in: that session. */
+      session?: SessionId;
     }
   | { type: "reply"; id: number; result: Result }
   /** To a guest when the note it reads changes. No `note`: there is none now. */
   | { type: "note"; note?: GuestNote }
+  /** To local connections when a pool changes: all of them. */
+  | { type: "pools"; pools: Pool[] }
+  /** To a device in a pool, at welcome and when one of its pools changes: those it is in. */
+  | { type: "my_pools"; pools: PoolSeen[] }
   | { type: "error"; id?: number; code: ErrorCode; message: string }
   | { type: "event"; session: SessionId; event: Event }
   /** A session was created or its listing changed. Sent to every client, attached or not. */
@@ -678,7 +746,24 @@ export type CoreMessage =
    * A limited device's own place in each window of an account (kb/guest-limits.md). To that device
    * alone: its allowance, its estimate and the owner's reserve are its own.
    */
-  | { type: "standing"; profile: string; windows: StandingWindow[]; at?: number };
+  | { type: "standing"; profile: string; windows: StandingWindow[]; at?: number }
+  /** A session's notes, sent on `attach` before any change to them. */
+  | { type: "session_notes"; session: SessionId; notes: SessionNote[] }
+  /** A note made, to everyone attached. To one client whose edit came too late, the note as it is now. */
+  | { type: "session_note"; session: SessionId; note: SessionNote }
+  /** An edit as the core applied it, taking the note to `version`. `tag`: the sender's. */
+  | {
+      type: "session_note_edit";
+      session: SessionId;
+      note: NoteId;
+      version: number;
+      edit: NoteEdit;
+      by: Actor;
+      at: number;
+      tag: string;
+    }
+  | { type: "session_note_agent"; session: SessionId; note: NoteId; forAgent: boolean; by: Actor; at: number }
+  | { type: "session_note_deleted"; session: SessionId; note: NoteId; by: Actor };
 
 /** `name` is the backend's own, such as `five_hour`. `resetsAt` is in ms. */
 export type LimitWindow = { name: string; usedPercent: number; resetsAt?: number };
@@ -725,11 +810,18 @@ export type Result =
   | { type: "notes"; general?: string; devices: Record<string, string> }
   | { type: "guest_accounts"; general?: string[]; devices: Record<string, string[]> }
   | ({ type: "guest_limits" } & GuestLimitsList)
+  | { type: "pools"; pools: Pool[] }
+  | { type: "pool"; pool: Pool }
+  /** `link`: the `wisp1s:` text, absent once turned off. */
+  | { type: "link"; link?: string }
   | { type: "folder"; cwd: string }
   /** `send_file` began: its `file_progress` carries `transfer`. */
   | { type: "sending"; transfer: string; name: string }
   | { type: "mcp_servers"; servers: McpServerInfo[] }
   | { type: "stats"; people: StatsPerson[]; accounts: StatsAccount[] }
+  | { type: "session_note"; note: SessionNote }
+  | { type: "session_note_edited"; version: number }
+  | { type: "session_note_behind"; note: SessionNote }
   | ({ type: "core_info" } & CoreInfo);
 
 /** Tokens as stats show them. `input` holds cache writes and the subagents' tokens too. `cacheRead`: cache in. */
@@ -798,6 +890,16 @@ export type GuestRule = {
 
 /** `reserve`: the used percent of an account window above which no guest starts a turn. */
 export type GuestLimitsList = { reserve?: LimitValues; general?: GuestRule; devices: Record<string, GuestRule> };
+
+/**
+ * Guest devices that share sessions and accounts. `profiles`: what its sessions run on, and what
+ * its members may run their own on. `share`: percent points of each account window for the pool
+ * together, split evenly among its members.
+ */
+export type Pool = { id: string; name: string; members: string[]; profiles?: string[]; share?: LimitValues };
+
+/** A pool as one of its members sees it: the other members by name. */
+export type PoolSeen = { id: string; name: string; people: string[] };
 
 /** The owner's note a guest reads, never given to the agent. `version` changes with the text. */
 export type GuestNote = { text: string; version: string };
@@ -901,6 +1003,10 @@ export type SessionInfo = {
   }[];
   archived?: true;
   worker?: string;
+  /** The pool it is shared with. */
+  pool?: string;
+  /** A link lets anyone who holds it in. */
+  link?: true;
   changed?: { files: number; added: number; removed: number };
 };
 

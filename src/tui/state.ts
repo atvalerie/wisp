@@ -1,11 +1,14 @@
 import type { AgentDefaults, Update } from "../client/connection.ts";
 import { landmarkOf, type Landmark as Shared } from "../client/landmarks.ts";
+import type { NoteBook } from "../client/note-sync.ts";
 import type { Place } from "../client/places.ts";
 import { type AgentView, type Item, runningSubagents, Transcript } from "../client/transcript.ts";
 import type {
   GuestNote,
   LimitWindow,
   Option,
+  Pool,
+  PoolSeen,
   Profile,
   Result,
   SessionId,
@@ -26,7 +29,7 @@ import type { JoinView } from "./join-view.ts";
 import type { ImageFile } from "./kitty.ts";
 import { noteChoice, type Remembered, startChoice } from "./remember.ts";
 import type { Settings } from "./settings.ts";
-import type { DevicesView, Menu, Offer, Panel, SettingsView } from "./types.ts";
+import type { DevicesView, Menu, NotesPane, Offer, Panel, SettingsView } from "./types.ts";
 import type { Launch } from "./update.ts";
 
 /** The client's landmarks, and a file that arrived on the session's computer. */
@@ -36,6 +39,11 @@ export type { DevicesView, Effect, Menu, Panel, PanelKind, PanelRow, SettingsVie
 
 /** The sidebar's edge, and the rule between the transcript and the subagent side pane. */
 export type Divider = "sidebar" | "side";
+
+/** A cell of the transcript: its row among all the rows, and its column in the pane. */
+export type Cell = { row: number; col: number };
+/** Text picked by a left drag in the transcript. `held` until the release. */
+export type Selection = { from: Cell; to: Cell; held: boolean; moved: boolean };
 
 /** `sidebar`: its width in columns. `side`: the side pane's share of the main area, 0 to 1. */
 export type Sizes = { sidebar?: number; side?: number };
@@ -63,6 +71,8 @@ export type SessionView = {
    * `kept`: the transcript's scroll before it opened and the one it was given then, to go back to on close.
    */
   side?: { sub: string; scroll: Scroll; focus: boolean; kept?: { was: Scroll; set: Scroll } };
+  /** The session's shared notes as this client holds them, once attached (kb/session-notes.md). */
+  notes?: NoteBook;
 };
 
 export type Graphics = {
@@ -136,6 +146,8 @@ export type State = {
   };
   /** The sidebar's computer row is picked rather than a folder: a new folder goes in its base folder. */
   onComputer?: boolean;
+  /** The next new session is shared with this pool as it starts (kb/tui-pools.md). */
+  newPool?: string;
   /** The last thing done was picking in the sidebar, so `n` makes a folder there. */
   placeFocus?: boolean;
   /**
@@ -169,6 +181,8 @@ export type State = {
   sizes: Sizes;
   /** The divider being dragged, from the press until the release. */
   drag?: Divider;
+  /** The transcript text picked by dragging, shown until the next click, key or scroll. */
+  selection?: Selection;
   /** The last press on a divider, for a double click. */
   dividerPress?: { divider: Divider; at: number };
   helpTop: number;
@@ -209,6 +223,12 @@ export type State = {
   notes?: Extract<Result, { type: "notes" }>;
   guestAccounts?: Extract<Result, { type: "guest_accounts" }>;
   guestLimits?: Extract<Result, { type: "guest_limits" }>;
+  /** At the computer that runs the agents: every pool (kb/pools.md). */
+  pools?: Pool[];
+  /** On a guest: the pools it is in, as `my_pools` told it. */
+  myPools?: PoolSeen[];
+  /** The open session's notes beside the transcript, while shown. */
+  notesPane?: NotesPane;
   /** The owner writes a note in the prompt box: `device` for one guest's, `saved` the prompt to give back. */
   noteEdit?: { device?: string; name?: string; saved: Editor };
 };

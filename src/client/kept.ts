@@ -6,7 +6,16 @@ import { relayDeviceUrl } from "../wire/relay.ts";
 import { printable } from "../wire/text.ts";
 
 /** A core this device paired with: the key it pinned then, and where to reach it. */
-export type KnownCore = { name: string; key: string; addresses: string[]; added: number };
+export type KnownCore = {
+  name: string;
+  key: string;
+  addresses: string[];
+  added: number;
+  /** A session link this device came in by instead of pairing (kb/session-links.md). */
+  link?: SessionLink;
+};
+
+export type SessionLink = { id: string; secret: string; name: string };
 
 /** How many hex digits of a key links and notification scopes use to tell cores apart. */
 export const SHORT_KEY = 8;
@@ -22,7 +31,23 @@ export function readCore(entry: unknown): KnownCore | { problem: string } {
     return { problem: `${said}: its key is not 64 hex characters` };
   if (!Array.isArray(e.addresses) || e.addresses.length > 8 || !e.addresses.every(address))
     return { problem: `${said}: its addresses are not ws:// or wss:// addresses` };
-  return { name, key: e.key, addresses: e.addresses as string[], added: typeof e.added === "number" ? e.added : 0 };
+  const link = e.link === undefined ? undefined : readLink(e.link);
+  if (link === null) return { problem: `${said}: its link is not a session link` };
+  return {
+    name,
+    key: e.key,
+    addresses: e.addresses as string[],
+    added: typeof e.added === "number" ? e.added : 0,
+    ...(link ? { link } : {}),
+  };
+}
+
+function readLink(entry: unknown): SessionLink | null {
+  const l = (typeof entry === "object" && entry !== null ? entry : {}) as Partial<Record<keyof SessionLink, unknown>>;
+  if (typeof l.id !== "string" || !/^[0-9a-f]{16}$/.test(l.id)) return null;
+  if (typeof l.secret !== "string" || !/^[0-9a-f]{32}$/.test(l.secret)) return null;
+  if (typeof l.name !== "string" || [...l.name].length > 64 || printable(l.name, 64) !== l.name) return null;
+  return { id: l.id, secret: l.secret, name: l.name };
 }
 
 function address(a: unknown): boolean {

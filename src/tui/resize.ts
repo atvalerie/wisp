@@ -27,7 +27,9 @@ export function dividers(
       height: g.sidebar.height,
     });
   }
-  if (g.side && !g.side.full) out.push({ divider: "side", x: g.side.rule, y: g.side.y, height: g.side.height });
+  // The notes pane takes the side pane's place, and its share.
+  const beside = g.side ?? g.notes;
+  if (beside && !beside.full) out.push({ divider: "side", x: beside.rule, y: beside.y, height: beside.height });
   return out;
 }
 
@@ -56,7 +58,7 @@ export function dragTo(state: State, x: number) {
     const left = state.settings.layout.sidebar === "left";
     const cols = left ? x + 1 : state.size.width - x;
     state.sizes.sidebar = clampSidebar(state, cols);
-  } else if (state.drag === "side" && g.side && !g.side.full) {
+  } else if (state.drag === "side" && (g.side ?? g.notes) && !(g.side ?? g.notes)!.full) {
     const { mainX, mainW } = main(state, g);
     state.sizes.side = clampShare((mainX + mainW - 3 - x) / (mainW - 2));
   }
@@ -78,9 +80,10 @@ export function resizeKey(state: State, action: Action, effects: Effect[]): bool
     state.sizes.sidebar = clampSidebar(state, sidebarWidth(state) + by);
   } else if (action === "paneWider" || action === "paneNarrower") {
     const g = geometry(state);
-    if (!g.side || g.side.full) return true;
+    const beside = g.side ?? g.notes;
+    if (!beside || beside.full) return true;
     const { mainW } = main(state, g);
-    const now = g.side.width / (mainW - 2);
+    const now = beside.width / (mainW - 2);
     state.sizes.side = clampShare(now + (action === "paneWider" ? 0.05 : -0.05));
   } else {
     return false;

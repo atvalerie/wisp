@@ -4,6 +4,7 @@ import { OVERRUN_MARGIN, planEstimates, standing } from "./allowance.ts";
 import type { GuestAccounts } from "./guest-accounts.ts";
 import { type GuestLimits, guestBlock, overrunWhy } from "./guest-limits.ts";
 import type { Reading } from "./limit-history.ts";
+import { type Pools, poolAllowance } from "./pools.ts";
 import type { TokenUse } from "./session.ts";
 import { units } from "./token-weights.ts";
 import type { UsageLedger } from "./usage-ledger.ts";
@@ -14,6 +15,9 @@ export type GuestPlanDeps = {
   readings(profile: string, window: string): Reading[];
   guestLimits: GuestLimits;
   guestAccounts: GuestAccounts;
+  pools?: Pools;
+  /** The accounts a guest's own sessions run on (Pools' guestList). */
+  guestProfiles?(device: string): string[] | undefined;
   /** The paired devices the owner's limits apply to now. */
   limitedDevices(): { id: string; reach: "all" | "own" }[];
   /** Where a session without a list of accounts runs. */
@@ -38,7 +42,8 @@ export function guestPlan(d: GuestPlanDeps) {
   const sharing = (profile: string, device: string) => {
     const can = new Set([device]);
     for (const g of d.limitedDevices()) {
-      const list = g.reach === "all" ? [profile] : (d.guestAccounts.forDevice(g.id) ?? [d.defaultProfile()]);
+      const own = d.guestProfiles?.(g.id) ?? d.guestAccounts.forDevice(g.id);
+      const list = g.reach === "all" ? [profile] : (own ?? [d.defaultProfile()]);
       if (list.includes(profile)) can.add(g.id);
     }
     return can.size;
@@ -48,6 +53,8 @@ export function guestPlan(d: GuestPlanDeps) {
     const w = window as keyof LimitValues;
     const own = rule.allowance?.[w];
     if (own !== undefined) return own;
+    const pooled = d.pools && poolAllowance(d.pools.of(device), profile, window);
+    if (pooled !== undefined) return pooled;
     const pool = rule.pool?.[w];
     return pool === undefined ? undefined : pool / sharing(profile, device);
   };

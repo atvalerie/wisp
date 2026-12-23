@@ -7,10 +7,12 @@ import { act } from "./input.ts";
 import type { Input } from "./keys.ts";
 import { menuMouse, openMenu } from "./menu.ts";
 import { scroll, scrollHelp, toggle } from "./navigate.ts";
+import { notesClick } from "./notes.ts";
 import { openPanel, panelMouse } from "./panel.ts";
 import { keepSidebar, pickPlace } from "./places.ts";
 import { queueRows, runQueue, takeBack } from "./queue.ts";
 import { dividerAt, pressDivider, releaseDivider } from "./resize.ts";
+import { dragSelection, pressTranscript, releaseSelection } from "./selection.ts";
 import { openSettings, settingsMouse } from "./settings-screen.ts";
 import { sideScroll, toggleSide } from "./side.ts";
 import { type Effect, openView, type State } from "./state.ts";
@@ -33,6 +35,14 @@ export function onMouse(state: State, m: Mouse): Effect[] {
     releaseDivider(state, m.x, effects);
     return effects;
   }
+  if (state.selection?.held && m.release) {
+    const effects: Effect[] = [];
+    dragSelection(state, m.x, m.y);
+    const click = releaseSelection(state, effects);
+    if (click) clickRow(state, transcriptWindow(state, geometry(state)).rows[click.row]?.target);
+    return effects;
+  }
+  if (!m.release) state.selection = undefined;
   if (state.menu) return menuMouse(state, m, act);
   const divider = m.button === "left" && !m.release && !onScreen(state) ? dividerAt(state, m.x, m.y) : undefined;
   if (divider) {
@@ -68,6 +78,12 @@ export function onMouse(state: State, m: Mouse): Effect[] {
     inSidebar && !inList
       ? sidebarFoot(state, g.sidebar!.width - 3, g.sidebar!.height)[m.y - g.sidebar!.list]
       : undefined;
+  const notes = g.notes;
+  const inNotes = !!notes && !inSidebar && m.y >= notes.y && m.y < notes.y + notes.height && m.x >= notes.x - 1;
+  if (inNotes) {
+    if (m.button === "left" && !m.release) notesClick(state, m.y);
+    return [];
+  }
   const side = g.side;
   const inSide = !!side && !inSidebar && m.y >= side.y && m.y < side.y + side.height && m.x >= side.x - 1;
   const paneRow = () => {
@@ -143,23 +159,33 @@ export function onMouse(state: State, m: Mouse): Effect[] {
     const row = sidebarRow();
     keepSidebar(state, () => {
       if (row?.core !== undefined && row.place) {
-        pickPlace(state, row.core, row.place, row.computer);
+        pickPlace(state, row.core, row.place, row.computer, row.pool);
         state.placeFocus = true;
         pickedOwnFolder(state, row.place);
       } else if (row?.core !== undefined && row.heading) {
         switchCore(state, row.core);
         state.open = undefined;
+        state.newPool = undefined;
       } else if (row?.session) openOn(state, row.core ?? state.at, row.session, effects);
       return true;
     });
     return effects;
   }
   const view = openView(state);
-  const target = paneRow()?.target;
   if (view?.side && m.y < g.pane.y + g.pane.height) view.side.focus = inSide;
-  if (target?.startsWith("sub:")) toggleSide(state, target.slice(4));
-  else if (view && target?.startsWith("fold:")) toggle(view.folded, target.slice(5));
-  else if (view && target?.startsWith("full:")) view.full.add(target.slice(5));
-  else if (view && target) toggle(view.expanded, target);
+  if (state.notesPane && m.y < g.pane.y + g.pane.height) state.notesPane.focus = false;
+  // A press in the transcript waits for the release: a drag selects, a click on one cell acts.
+  if (!inSide && pressTranscript(state, m.x, m.y)) return effects;
+  clickRow(state, paneRow()?.target);
   return effects;
+}
+
+/** A click on a transcript row: opens a subagent, folds steps, shows all of an output or expands an item. */
+function clickRow(state: State, target: string | undefined) {
+  if (target?.startsWith("sub:")) return toggleSide(state, target.slice(4));
+  const view = openView(state);
+  if (!view || !target) return;
+  if (target.startsWith("fold:")) toggle(view.folded, target.slice(5));
+  else if (target.startsWith("full:")) view.full.add(target.slice(5));
+  else toggle(view.expanded, target);
 }

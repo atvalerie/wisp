@@ -39,6 +39,7 @@ import { type Log, openLog } from "./log.ts";
 import { type Backend, backendOf, DEFAULT_PROFILE, type ProfileSpec } from "./profiles.ts";
 import { checkAnswers } from "./questions.ts";
 import { type Agent, isRunning, newAgent, trackAgent } from "./session-agent.ts";
+import { notesBlock, notesPath, SessionNotes } from "./session-notes.ts";
 import { addressed, isCommand, missed, NAMES } from "./shared-session.ts";
 import type { SendFrom } from "./transfers.ts";
 
@@ -87,6 +88,8 @@ export type SessionHooks = {
   deviceLimited?(device: string): boolean;
   /** The owner's ordered profiles for a guest device, undefined for none or a device of full access. */
   guestProfiles?(device: string): string[] | undefined;
+  /** The accounts a pool's sessions run on, in order, or undefined for none of its own. */
+  poolProfiles?(pool: string): string[] | undefined;
   /** Limits on a guest's turns (kb/guest-limits.md). Absent: none. */
   guests?: {
     /** Why `device` may not start a turn on `profile` now: the owner's reserve or its allowance. */
@@ -134,11 +137,15 @@ export class Session {
   private titledBy: "none" | "person" | "core" | "agent" = "none";
   private closed = false;
   private archived = false;
+  private pooled: string | undefined;
+  private linked = false;
   private readonly changedFiles = new Set<string>();
   private added = 0;
   private removed = 0;
   private shape = "";
   private dirty = false;
+  /** The notes everyone in the session edits, kept beside the log and never in it (kb/session-notes.md). */
+  readonly notes: SessionNotes;
 
   private constructor(
     readonly id: SessionId,
@@ -146,6 +153,9 @@ export class Session {
     private readonly hooks: SessionHooks,
   ) {
     for (const event of log.events) this.track(event);
+    this.notes = new SessionNotes(notesPath(hooks.data, id), id, (message) => {
+      for (const subscriber of this.subscribers) subscriber(message);
+    });
   }
 
   /**
@@ -318,6 +328,8 @@ export class Session {
         ...(a.queue.length ? { queued: a.queue.length } : {}),
       })),
       ...(this.archived ? { archived: true as const } : {}),
+      ...(this.pooled ? { pool: this.pooled } : {}),
+      ...(this.linked ? { link: true as const } : {}),
       ...(this.changedFiles.size
         ? { changed: { files: this.changedFiles.size, added: this.added, removed: this.removed } }
         : {}),
@@ -404,6 +416,34 @@ export class Session {
     if (archived !== this.archived) this.record(by, { type: "session_archived", archived });
   }
 
+  /** The pool it is shared with (kb/pools.md). */
+  get pool(): string | undefined {
+    return this.pooled;
+  }
+
+  share(by: Actor, pool: string | undefined): void {
+    if (pool !== this.pooled) this.record(by, { type: "session_pooled", ...(pool ? { pool } : {}) });
+  }
+
+  /** Records that a link lets people in, or no longer does (kb/session-links.md). */
+  setLinked(by: Actor, on: boolean): void {
+    if (on !== this.linked) this.record(by, { type: "session_linked", on });
+  }
+
+  /**
+   * Why a pool member's prompt may not run now, or undefined: every agent must ask a person before
+   * a tool runs, so the session's people approve what a member's turn does (kb/pools.md).
+   */
+  memberRefusal(): string | undefined {
+    for (const agent of this.agents.values()) {
+      const mode = agent.mode ?? agent.chosen.mode;
+      if (mode !== "default" && mode !== "plan") {
+        return "this shared session takes your prompts only in a mode that asks before tools run";
+      }
+    }
+    return undefined;
+  }
+
   /** What a push may say of this session: never a title taken from prompt text. */
   get pushable(): { title?: string; cwd: string } {
     const titled = this.titledBy === "person" || this.titledBy === "agent";
@@ -456,14 +496,22 @@ export class Session {
       agent.behind && agent.driver ? { mode: agent.chosen.mode, folders: agent.chosen.folders ?? [] } : undefined;
     agent.driver ??= this.startDriver(agent);
     agent.behind = undefined;
-    if (moving) void this.moveThenPrompt(agent, wanted!, told, images, reason);
-    else if (behind) void this.catchUpThenPrompt(agent, behind, told, images);
-    else agent.driver.prompt(told, images);
+    // The log keeps the prompt as typed: the notes go to the agent only (kb/notes-to-agent.md).
+    const notes = this.notes.takeForAgent(agent.id);
+    const given = notes.length ? notesBlock(notes) + told : told;
+    if (moving) void this.moveThenPrompt(agent, wanted!, given, images, reason);
+    else if (behind) void this.catchUpThenPrompt(agent, behind, given, images);
+    else agent.driver.prompt(given, images);
     return event.seq;
   }
 
-  /** The owner's list for this session's guest, or undefined: then the core's own switch applies. */
+  /**
+   * The pool's accounts for a shared session, else the owner's list for this session's guest, or
+   * undefined: then the core's own switch applies.
+   */
   private guestList(): string[] | undefined {
+    const pooled = this.pooled ? this.hooks.poolProfiles?.(this.pooled) : undefined;
+    if (pooled) return pooled;
     return this.worker ? this.hooks.guestProfiles?.(this.worker.device) : undefined;
   }
 
@@ -857,6 +905,7 @@ export class Session {
     this.settle("the core shut down during this turn");
     this.closed = true;
     this.subscribers.clear();
+    this.notes.close();
     this.log.close();
   }
 
@@ -1130,7 +1179,7 @@ export class Session {
   /** Tells the hooks, once per tick, that title, agents, a state or a waiting flag changed. */
   private noticeChange(): void {
     const info = this.info();
-    const shape = JSON.stringify([info.title, info.agents, info.archived, info.changed]);
+    const shape = JSON.stringify([info.title, info.agents, info.archived, info.pool, info.link, info.changed]);
     if (shape === this.shape) return;
     this.shape = shape;
     if (this.dirty || !this.hooks.changed) return;
@@ -1179,6 +1228,12 @@ export class Session {
       case "session_archived":
         this.archived = event.archived;
         break;
+      case "session_pooled":
+        this.pooled = event.pool;
+        break;
+      case "session_linked":
+        this.linked = event.on;
+        break;
       case "tool_result":
         if (event.change) {
           this.changedFiles.add(event.change.path);
@@ -1208,10 +1263,11 @@ export function logPath(data: string, id: SessionId): string {
   return join(data, "sessions", `${id}.jsonl`);
 }
 
-/** Removes what the core stores for a session: its log, the sidecar and stored images. Nothing of the backend's own. */
+/** Removes what the core stores for a session: its log, notes, sidecar and stored images. Nothing of the backend's own. */
 export function removeSessionFiles(data: string, id: SessionId): void {
   const paths = [
     logPath(data, id),
+    notesPath(data, id),
     sidecarPath(data, id),
     join(data, "blobs", id),
     join(data, "scratch", id),

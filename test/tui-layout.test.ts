@@ -119,6 +119,7 @@ test("a subagent's steps fold away and back, by key and by click", () => {
   expect(folded.text).toContain("│ ▶ 2 steps");
   const y = folded.grid.rows().findIndex((r) => r.includes("2 steps"));
   handle(state, { type: "mouse", button: "left", release: false, x: 40, y });
+  handle(state, { type: "mouse", button: "left", release: true, x: 40, y });
   expect(shot(state).text).toContain("Grep x");
 });
 

@@ -8,7 +8,7 @@ Limited: every device of `own` reach, and one of `all` reach whose `limited` fla
 machine set (`set_device`, refused from any device, the top row of its limits on /devices).
 `guest-limits.json`, set only at the core's machine: a reserve (a fresh kept percent at or over it
 stops limited devices on that account), an allowance in percent points per account per window (its
-own, else the `pool` split among the limited devices that can use the account, a full-access one
+own, else its pools' splits (kb/pool-accounts.md), else the `pool` split among the limited devices that can use the account, a full-access one
 counting for every account), caps on models, highest effort and turns at once. Over the reserve or
 an allowance the prompt moves to the next account of a guest's list, else `over_limit`, unrecorded.
 A running turn is stopped past its allowance by `OVERRUN_MARGIN`. `agent_options` lists only what

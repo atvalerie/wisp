@@ -45,12 +45,14 @@ function concat(...parts: Uint8Array[]): Uint8Array {
 export type Ticket = { id: Uint8Array; secret: Uint8Array; coreKey: Uint8Array; addresses: string[] };
 
 const PREFIX = "wisp1:";
+/** A session link: the same fields, for one session, used again by anyone who holds it (kb/session-links.md). */
+export const LINK = "wisp1s:";
 const ID = 8;
 const SECRET = 16;
 const KEY = 32;
 
 /** `wisp1:` then base64url of id, secret, key, then each address after its length byte. */
-export function encodeTicket(ticket: Ticket): string {
+export function encodeTicket(ticket: Ticket, prefix = PREFIX): string {
   const addresses = ticket.addresses.map((a) => new TextEncoder().encode(a));
   if (addresses.some((a) => a.length > 255)) throw new Error("an address in a ticket is at most 255 bytes");
   const parts = [ticket.id, ticket.secret, ticket.coreKey, ...addresses.flatMap((a) => [Uint8Array.of(a.length), a])];
@@ -60,13 +62,17 @@ export function encodeTicket(ticket: Ticket): string {
     bytes.set(p, at);
     at += p.length;
   }
-  return PREFIX + toBase64Url(bytes);
+  return prefix + toBase64Url(bytes);
 }
 
+export const encodeLink = (link: Ticket) => encodeTicket(link, LINK);
+export const decodeLink = (text: string) => decodeTicket(text, LINK);
+export const isLink = (text: string) => text.trim().startsWith(LINK);
+
 /** The ticket in `text`, or undefined when it is not one this version reads. */
-export function decodeTicket(text: string): Ticket | undefined {
-  if (!text.startsWith(PREFIX)) return undefined;
-  const bytes = fromBase64Url(text.slice(PREFIX.length).trim());
+export function decodeTicket(text: string, prefix = PREFIX): Ticket | undefined {
+  if (!text.startsWith(prefix)) return undefined;
+  const bytes = fromBase64Url(text.slice(prefix.length).trim());
   if (!bytes || bytes.length < ID + SECRET + KEY) return undefined;
   const addresses: string[] = [];
   let at = ID + SECRET + KEY;

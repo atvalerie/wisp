@@ -57,7 +57,7 @@ exports[`/note reads the whole note, wrapped to the width now, a long word broke
  settings           ctrl+, │   bbbbbb"
 `;
 
-exports[`at the computer that runs the agents /note writes the note for every guest in the prompt box 1`] = `
+exports[`at the computer that runs the agents /note opens its row on /devices, and enter writes it in the prompt box 1`] = `
 " this machine  (here)      │
  ▌ ~/Projects/wisp         │
                            │                           ⣠⠀⠀⠀⠀⠀⢀⡆
