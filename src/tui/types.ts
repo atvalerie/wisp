@@ -159,7 +159,7 @@ export type Effect =
   | { kind: "suspend" }
   | { kind: "update" }
   | { kind: "pairInvite"; ticket: string }
-  | { kind: "addCore"; name: string }
+  | { kind: "addCore"; name: string; session?: SessionId }
   | { kind: "forgetCore"; name: string }
   | { kind: "device"; request: DeviceRequest }
   /** Asks each other core whether this client may approve there, for the introduce list. */
@@ -182,6 +182,8 @@ export type Effect =
         { type: "set_pool" | "delete_pool" | "list_pools" | "share_session" | "share_link" }
       >;
     }
+  /** /share's people: runs `request` when there is one, then reads the devices and who has what. */
+  | { kind: "shares"; request?: Extract<RequestBody, { type: "share_with" }> }
   | { kind: "sessionNote"; request: NoteRequest };
 
 /** A core in the introduce list: `ready`, `checking`, or why it is not available. `outcome` once sent. */

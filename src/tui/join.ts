@@ -1,6 +1,7 @@
 import { knownCores } from "../client/cores.ts";
 import { clientFolder } from "../client/identity.ts";
 import { deadline } from "../client/kept.ts";
+import { linkText } from "../client/session-link.ts";
 import { type JoinIO, type JoinTarget, joinTarget } from "../worker/join.ts";
 import { firstRunScreen } from "./first-run-screen.ts";
 import { lendHere } from "./lend.ts";
@@ -9,12 +10,24 @@ import { remoteUi } from "./main.ts";
 /** As long as pairing may take before the screen says so: the welcome's own deadline. */
 export const PAIR_MS = 15_000;
 
-/** Pairs with the invite and keeps the core, or says why not in one line for the screen. */
+/** A session link kept: the computer's name and the session it opens. */
+export type Linked = { linked: string; session?: string };
+
+/**
+ * Pairs with the invite and keeps the core, or keeps the core with a session link, or says why
+ * not in one line for the screen.
+ */
 export async function pairInvite(
   ticket: string,
   cwd: string,
   folder?: string,
-): Promise<JoinTarget | { problem: string }> {
+): Promise<JoinTarget | Linked | { problem: string }> {
+  const text = linkText(ticket);
+  if (text) {
+    const { keepLink, visitorName } = await import("./join-link.ts");
+    const kept = await keepLink(text, visitorName(), folder ?? clientFolder());
+    return "problem" in kept ? kept : { linked: kept.name, ...(kept.session ? { session: kept.session } : {}) };
+  }
   const said: string[] = [];
   const io: JoinIO = {
     out: () => {},
@@ -67,5 +80,6 @@ export async function firstRun(): Promise<"local" | "done"> {
   const chosen = await firstRunScreen({ cwd: process.cwd(), pair: (ticket, cwd) => pairInvite(ticket, cwd) });
   if (chosen.kind === "local") return "local";
   if (chosen.kind === "joined" && (await runJoined(chosen.target)) === "local") return "local";
+  if (chosen.kind === "linked" && (await remoteUi(chosen.name, chosen.session)) === "local") return "local";
   return "done";
 }

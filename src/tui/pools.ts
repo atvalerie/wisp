@@ -232,6 +232,27 @@ export function poolSelected(view: PoolView): string {
   return view.naming ? "pool.name" : `pool.item.${view.selected}`;
 }
 
+/** /share's people: a share changed when asked, then the devices and the shares read again. */
+export async function sharesRequest(state: State, c: Connection, effect: Extract<Effect, { kind: "shares" }>) {
+  try {
+    if (effect.request) {
+      state.shares = (await c.request(effect.request)).shares;
+      const who = state.people?.find((d) => d.id === effect.request!.device)?.name ?? "them";
+      const what = effect.request.folder ? "folder" : "session";
+      notice(
+        state,
+        effect.request.on ? `${what} shared with ${who}` : `${what} not shared with ${who}`,
+        "textDim",
+        3000,
+      );
+    }
+    state.people = (await c.request({ type: "list_devices" })).devices;
+    state.shares = (await c.request({ type: "list_shares" })).shares;
+  } catch (error) {
+    notice(state, (error as Error).message, "warn", 8000);
+  }
+}
+
 /** Makes the session's link and copies it, or turns it off. */
 async function linkRequest(state: State, c: Connection, request: Extract<RequestBody, { type: "share_link" }>) {
   const { link } = await c.request(request);

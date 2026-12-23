@@ -4,7 +4,7 @@ import { truncate } from "../text.ts";
 import type { Ctx, Row } from "./transcript.ts";
 
 /** A prompt's pictures under its text: small thumbnails where the terminal draws graphics, else one line each. */
-export function promptPictures(turn: Turn, ctx: Ctx, width: number): Row[] {
+export function promptPictures(turn: Pick<Turn, "images">, ctx: Ctx, width: number): Row[] {
   const { glyphs, layout } = ctx.settings;
   const rows: Row[] = [];
   for (const image of turn.images ?? []) {

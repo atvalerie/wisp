@@ -54,7 +54,7 @@ export function feed(
     }
     const seq = (state.views.get(id)?.lastSeq ?? -1) + 1;
     const by =
-      (body as EventBody).type === "prompt"
+      (body as EventBody).type === "prompt" || (body as EventBody).type === "prompt_taken"
         ? { kind: "user" as const, name: "ada" }
         : { kind: "agent" as const, agent: "a1" };
     applyUpdate(state, id, { type: "event", session: id, event: { seq, at: NOW, by, ...(body as EventBody) } });

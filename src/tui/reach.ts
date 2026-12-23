@@ -1,3 +1,4 @@
+import { withinRoot } from "../client/places.ts";
 // A guest (a device of `own` reach) works only on its own computer, and the client offers it
 // nothing else. A device of any reach that shares a folder starts its new sessions there by default.
 
@@ -17,6 +18,11 @@ export const ownWorker = (state: State): WorkerInfo | undefined =>
 export function homePlace(state: State): [string | undefined, string] {
   const own = ownWorker(state);
   return own ? [own.name, own.root] : [undefined, state.cwd];
+}
+
+/** Whether a place is in a folder of the core's machine shared with this guest (kb/shares.md). */
+export function inMyFolder(state: State, worker: string | undefined, cwd: string): boolean {
+  return worker === undefined && (state.myFolders ?? []).some((f) => withinRoot(f, cwd));
 }
 
 /** The first time a core lists this device's own worker, new sessions start there. An `own` device has nowhere else. */

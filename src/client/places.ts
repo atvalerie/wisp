@@ -34,6 +34,8 @@ export type PlacesInput = {
   guest: boolean;
   guests?: ReadonlySet<string>;
   myHome?: string;
+  /** To a guest: folders of the computer that runs the agents shared with it. */
+  shared?: string[];
 };
 
 export function computers(i: PlacesInput): Computer[] {
@@ -65,6 +67,7 @@ export function computers(i: PlacesInput): Computer[] {
     });
   }
   if (i.local && i.openCwd !== undefined) core.folders.push({ cwd: i.openCwd, sessions: [] });
+  for (const cwd of i.shared ?? []) core.folders.push({ cwd, sessions: [] });
   for (const s of i.sessions) {
     let at = core;
     if (s.worker !== undefined) {
@@ -84,9 +87,11 @@ export function computers(i: PlacesInput): Computer[] {
     folder.sessions.push(s);
   }
   const others = [...byWorker.values()].sort((a, b) => Number(a.away) - Number(b.away) || a.name.localeCompare(b.name));
-  // A guest sees the core's machine and other computers only for sessions shared with its pools.
+  // A guest sees the core's machine and other computers only for what is shared with it.
   const all = i.guest
-    ? [core, ...others].filter((c) => c.here || c.folders.some((f) => f.sessions.length))
+    ? [core, ...others].filter(
+        (c) => c.here || c.folders.some((f) => f.sessions.length) || (c === core && !!i.shared?.length),
+      )
     : [core, ...others];
   return all.sort((a, b) => Number(b.here) - Number(a.here));
 }

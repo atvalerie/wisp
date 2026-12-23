@@ -1,6 +1,7 @@
 import { agentName } from "../../client/accounts.ts";
 import type { Item, Subagent, Transcript, Turn } from "../../client/transcript.ts";
 import { sizeText } from "../../files/names.ts";
+import type { Actor } from "../../protocol.ts";
 import type { Line, Span } from "../grid.ts";
 import { wrap } from "../inline.ts";
 import type { Box } from "../kitty.ts";
@@ -79,7 +80,9 @@ function turnRows(turn: Turn, ctx: Ctx, width: number, rows: Row[]) {
   const { glyphs } = ctx.settings;
   const to = ctx.speaker?.(turn);
   rows.push(
-    ...memo(turn, `${width} ${to ?? ""}`, ctx.settings, () => promptRows(turn, width, glyphs, to)),
+    ...memo(turn, `${width} ${to ?? ""}`, ctx.settings, () =>
+      promptRows({ seq: turn.seq, by: turn.by, text: turn.prompt }, width, glyphs, to),
+    ),
     ...promptPictures(turn, ctx, width),
   );
   const questions = new Map<string, Question>();
@@ -114,21 +117,27 @@ function turnRows(turn: Turn, ctx: Ctx, width: number, rows: Row[]) {
 }
 
 /** A person's prompt under their name and device, and the agent it went to when two have had turns. One the agent started itself shows why, quietly. */
-function promptRows(turn: Turn, width: number, glyphs: Settings["glyphs"], to: string | undefined): Row[] {
-  const menu = { kind: "prompt" as const, seq: turn.seq };
-  if (turn.by.kind === "agent") {
+function promptRows(
+  prompt: { seq: number; by: Actor; text: string },
+  width: number,
+  glyphs: Settings["glyphs"],
+  to: string | undefined,
+): Row[] {
+  const { by } = prompt;
+  const menu = { kind: "prompt" as const, seq: prompt.seq };
+  if (by.kind === "agent") {
     // One row: what woke the agent is often a whole shell command. The menu copies it in full.
-    const text = truncate(clean(turn.prompt).replace(/\s+/g, " ").trim(), width, "…");
+    const text = truncate(clean(prompt.text).replace(/\s+/g, " ").trim(), width, "…");
     return [{ line: [{ text, style: { fg: "textMute" } }], menu }];
   }
-  const device = turn.by.kind === "user" ? turn.by.device : undefined;
+  const device = by.kind === "user" ? by.device : undefined;
   const head = [
-    ...pill(turn.by.kind === "user" ? turn.by.name : "wisp", "accent2", glyphs),
+    ...pill(by.kind === "user" ? by.name : "wisp", "accent2", glyphs),
     ...(device ? [{ text: ` from ${device.name}`, style: { fg: "textMute" } }] : []),
     ...(to ? [{ text: ` to ${to}`, style: { fg: "textMute" } }] : []),
   ];
   const indent = textWidth(head.map((s) => s.text).join("")) + 1;
-  const lines = paragraphs(turn.prompt, width, [...head, { text: " " }], [{ text: " ".repeat(indent) }]);
+  const lines = paragraphs(prompt.text, width, [...head, { text: " " }], [{ text: " ".repeat(indent) }]);
   return lines.map((line) => ({ line, menu }));
 }
 
@@ -273,6 +282,8 @@ function keyOf(item: Item, ctx: Ctx, width: number, prefix: Span[]): string {
       return `${base}|${item.answer}|${item.subagent !== undefined && ctx.subagentNames?.get(item.subagent)}`;
     case "subagent":
       return `${base}|${ctx.now}`;
+    case "prompt":
+      return `${base}|${ctx.graphics.supported}`;
     case "tool": {
       const r = item.result;
       const q = ctx.questions?.get(item.call);
@@ -320,6 +331,12 @@ function itemRows(item: Item, ctx: Ctx, width: number, prefix: Span[], rows: Row
     }
     case "tool":
       return toolRows(item, ctx, width, prefix, rows);
+    // A prompt the agent took between tool calls, where it took it.
+    case "prompt": {
+      for (const row of promptRows(item, inner, glyphs, undefined)) push(row.line, { menu: row.menu });
+      for (const row of promptPictures(item, ctx, inner)) push(row.line, row);
+      return;
+    }
     case "question": {
       if (item.answer === undefined) return questionBlock(item, ctx, inner, push);
       let label = "withdrawn";

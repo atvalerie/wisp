@@ -18,7 +18,7 @@ export function folderNameProblem(name: unknown, windows: boolean): string | und
   return undefined;
 }
 
-const inside = (root: string, path: string) => {
+export const inside = (root: string, path: string) => {
   const rel = relative(root, path);
   return (
     rel === "" ||

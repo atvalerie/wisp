@@ -44,7 +44,7 @@ test("an invite is pasted or typed in place, trimmed, and refused here when it i
   joinInput(bad, press("enter"));
   for (const c of "hello") joinInput(bad, press(c, { text: c } as never));
   expect(joinInput(bad, press("enter"))).toBeUndefined();
-  expect(screen(bad)).toContain("not an invite: it starts with wisp1:");
+  expect(screen(bad)).toContain("not an invite or a link: an invite starts with wisp1:");
   expect(screen(bad)).toContain("enter - join   escape - back");
   joinInput(bad, press("escape"));
   expect(bad.step).toBe("choose");
@@ -77,7 +77,7 @@ test("a console that cannot draw gets the same choices as numbered lines", async
   const chosen = await plainFirstRun({ cwd: "C:\\p", pair: async () => ({ core: { name: "bob" } }) as JoinTarget }, io);
   expect(chosen).toMatchObject({ kind: "joined" });
   expect(said.join("")).toContain("Joined bob.\n");
-  expect(said.join("")).toContain("  1  Join with an invite\n  2  Run agents on this machine\n  3  Quit\n");
+  expect(said.join("")).toContain("  1  Join with an invite or link\n  2  Run agents on this machine\n  3  Quit\n");
   expect(said.join("")).toContain("not an invite");
 });
 
@@ -113,4 +113,33 @@ test("/join in the client pairs with a real invite and adds that computer beside
   expect(added).toHaveLength(1);
   expect(state.joinView).toBeUndefined();
   expect(state.notice?.text).toBe(`joined ${added[0]}`);
+}, 30_000);
+
+test("/join takes a session link too, and opens its session on that computer", async () => {
+  dir = tempDir();
+  fake = await startFake(join(dir.path, "core"), { remote: { listen: "127.0.0.1:0" }, remoteLayer: remoteLayer() });
+  const owner = await fake.client();
+  mkdirSync(join(dir.path, "here"));
+  const made = (await owner.request({ type: "create_session", cwd: join(dir.path, "here") })) as unknown as {
+    session: { id: string };
+  };
+  const { link } = (await owner.request({ type: "share_link", session: made.session.id, on: true })) as unknown as {
+    link: string;
+  };
+  const state = testState(110, 24);
+  state.editor = { text: "/join", cursor: 5 };
+  handle(state, press("enter"));
+  handle(state, press("enter"));
+  handle(state, { type: "paste", text: `https://relay.example.org/#${link}` });
+  const effects = handle(state, press("enter"));
+  expect(effects).toEqual([{ kind: "pairInvite", ticket: `https://relay.example.org/#${link}` }]);
+  const added: [string, string | undefined][] = [];
+  await runJoinEffect(
+    state,
+    effects[0] as never,
+    () => {},
+    (name, session) => added.push([name, session]),
+  );
+  expect(added).toEqual([[expect.any(String), made.session.id]]);
+  expect(state.joinView).toBeUndefined();
 }, 30_000);

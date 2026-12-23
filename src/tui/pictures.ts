@@ -7,7 +7,8 @@ import type { State } from "./state.ts";
 export function picturesOf(update: Update): Image[] {
   if (update.type !== "event") return [];
   const e = update.event;
-  if (e.type === "tool_result" || e.type === "prompt" || e.type === "prompt_queued") return e.images ?? [];
+  if (e.type === "tool_result" || e.type === "prompt" || e.type === "prompt_queued" || e.type === "prompt_taken")
+    return e.images ?? [];
   return [];
 }
 

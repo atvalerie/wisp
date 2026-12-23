@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- /share lists the people you invited. Share the open session with one of them, or its whole folder, where they see every session and start their own
+- A session link can be pasted into /join or the first screen, like an invite
+- A prompt you send while the agent runs a tool goes to it when that tool is done, inside the same turn, and shows in the conversation where it was taken. Sent while the agent only writes, it still waits for the turn to end
+
 ## 2026.12.4 (2026-12-23)
 
 - Codex runs in wisp beside Claude Code. `[profiles.NAME] agent = "codex"` makes an account Codex's, or add one in /settings, and `[agent] profile = "NAME"` starts new sessions on it. It needs `codex` installed and signed in

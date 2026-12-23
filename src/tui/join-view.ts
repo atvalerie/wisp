@@ -1,3 +1,4 @@
+import { linkText } from "../client/session-link.ts";
 import { decodeTicket } from "../wire/pairing.ts";
 import * as ed from "./editor.ts";
 import { fieldView } from "./field.ts";
@@ -36,7 +37,8 @@ function choices(v: JoinView): JoinChoice[] {
 
 export function ticketProblem(text: string): string | undefined {
   if (!text) return "an invite starts with wisp1:";
-  return decodeTicket(text) ? undefined : "not an invite: it starts with wisp1:";
+  if (linkText(text)) return undefined;
+  return decodeTicket(text) ? undefined : "not an invite or a link: an invite starts with wisp1:";
 }
 
 /** A key or a paste on the view. What it asks of the caller, when it asks something. */
@@ -103,7 +105,7 @@ export function joinFailed(v: JoinView, why: string) {
 }
 
 const LABELS: Record<JoinChoice, string> = {
-  join: "Join with an invite",
+  join: "Join with an invite or link",
   local: "Run agents on this machine",
   quit: "Quit",
 };
@@ -133,7 +135,7 @@ export function joinLines(
       lines.push({
         line: [
           { text: "    › ", style: { fg: "accent" } },
-          ...(v.editor.text ? field.spans : [{ text: "paste the invite here", style: { fg: "textMute" } }]),
+          ...(v.editor.text ? field.spans : [{ text: "paste the invite or link here", style: { fg: "textMute" } }]),
         ],
         cursor: 6 + field.cursor,
       });

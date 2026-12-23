@@ -86,3 +86,22 @@ test("a short terminal drops the padding first, then the rule, so the transcript
   expect(rows(9)).toEqual({ pane: 6, pad: 0, rule: false });
   expect(rows(8)).toEqual({ pane: 5, pad: 0, rule: false });
 });
+
+test("a prompt the agent took during its turn shows between the call before it and the answer after it", () => {
+  const state = roomy();
+  feed(state, "s1", [
+    { type: "prompt", agent: "a1", text: "build it" },
+    { type: "prompt_queued", agent: "a1", queued: "q1", text: "and test it" },
+    { type: "tool_call", agent: "a1", call: "c1", name: "Bash", title: "Bash: make", input: { command: "make" } },
+    { type: "tool_result", agent: "a1", call: "c1", ok: true, text: "made" },
+    { type: "prompt_taken", agent: "a1", queued: "q1", text: "and test it" },
+    { type: "message", agent: "a1", id: "m2", text: "Built and tested." },
+  ]);
+  const rows = shot(state).grid.rows();
+  const at = (text: string) => rows.findIndex((r) => r.includes(text));
+  expect(at("Bash: make")).toBeGreaterThan(0);
+  expect(at("Bash: make")).toBeLessThan(at("and test it"));
+  expect(at("and test it")).toBeLessThan(at("Built and tested."));
+  expect(rows[at("and test it")]).toContain("ada");
+  expect(state.views.get("s1")!.transcript.agents.a1!.queue).toEqual([]);
+});

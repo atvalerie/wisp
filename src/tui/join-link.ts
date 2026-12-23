@@ -17,7 +17,7 @@ export const isLinkArg = (argv: string[]) => argv.some((a) => linkText(a) !== un
  */
 export async function joinLink(argv: string[], err: (line: string) => void): Promise<number> {
   const at = argv.indexOf("--name");
-  const who = cleanName(at >= 0 ? argv[at + 1] : undefined) ?? cleanName(userInfo().username) ?? "a visitor";
+  const who = cleanName(at >= 0 ? argv[at + 1] : undefined) ?? visitorName();
   const kept = await keepLink(argv.map(linkText).find((t) => t !== undefined)!, who, clientFolder());
   if ("problem" in kept) {
     err(`wisp join: ${kept.problem}`);
@@ -26,6 +26,9 @@ export async function joinLink(argv: string[], err: (line: string) => void): Pro
   await remoteUi(kept.name, kept.session);
   return 0;
 }
+
+/** The name this person goes by in a session a link opens: their login name. */
+export const visitorName = () => cleanName(userInfo().username) ?? "a visitor";
 
 /** Connects once with the link to learn the core's name and session, then keeps the core under that name. */
 export async function keepLink(

@@ -111,6 +111,7 @@ export function placesOf(state: State, here = isCurrent(state)): Computer[] {
     guest: isOwn(state),
     ...(state.guests ? { guests: state.guests } : {}),
     myHome: homedir(),
+    ...(state.myFolders?.length ? { shared: state.myFolders } : {}),
   });
   // The next new session's folder is listed even before it is anyone's.
   const next: Place = { ...(state.newWorker ? { worker: state.newWorker } : {}), cwd: state.newCwd };

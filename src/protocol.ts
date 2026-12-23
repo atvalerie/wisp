@@ -67,6 +67,8 @@ export type EventBody =
   /** A prompt sent during a turn waits in the agent's queue. */
   | { type: "prompt_queued"; agent: AgentId; queued: QueuedId; text: string; images?: Image[] }
   | { type: "prompt_unqueued"; agent: AgentId; queued: QueuedId }
+  /** The agent took a queued prompt into its running turn, between tool calls (kb/prompt-steer.md). */
+  | { type: "prompt_taken"; agent: AgentId; queued: QueuedId; text: string; images?: Image[] }
   /** The session left the default listing (`archived`) or came back to it. */
   | { type: "session_archived"; archived: boolean }
   /** Shared with a pool's members (kb/pools.md), or with no pool, back to its own people only. */
@@ -366,6 +368,14 @@ export type RequestBody =
    * only. Replies `link` (kb/session-links.md).
    */
   | { type: "share_link"; session: SessionId; on: boolean }
+  /**
+   * Shares a session, or a folder of the core's machine, with one guest, or stops. In a folder it
+   * sees every session and starts its own. The core's machine and devices of full access only.
+   * Replies `shares` (kb/shares.md).
+   */
+  | { type: "share_with"; device: string; session?: SessionId; folder?: string; on: boolean }
+  /** Replies `shares`. The core's machine and devices of full access only. */
+  | { type: "list_shares" }
   // Devices: local connections and approver devices only.
   /** Replies `devices`. */
   | { type: "list_devices" }
@@ -634,6 +644,8 @@ export type CoreMessage =
   | { type: "pools"; pools: Pool[] }
   /** To a device in a pool, at welcome and when one of its pools changes: those it is in. */
   | { type: "my_pools"; pools: PoolSeen[] }
+  /** To a guest, at welcome and when they change: the folders of the core's machine shared with it. */
+  | { type: "my_folders"; folders: string[] }
   | { type: "error"; id?: number; code: ErrorCode; message: string }
   | { type: "event"; session: SessionId; event: Event }
   /** A session was created or its listing changed. Sent to every client, attached or not. */
@@ -814,6 +826,7 @@ export type Result =
   | { type: "pool"; pool: Pool }
   /** `link`: the `wisp1s:` text, absent once turned off. */
   | { type: "link"; link?: string }
+  | { type: "shares"; shares: Share[] }
   | { type: "folder"; cwd: string }
   /** `send_file` began: its `file_progress` carries `transfer`. */
   | { type: "sending"; transfer: string; name: string }
@@ -897,6 +910,9 @@ export type GuestLimitsList = { reserve?: LimitValues; general?: GuestRule; devi
  * together, split evenly among its members.
  */
 export type Pool = { id: string; name: string; members: string[]; profiles?: string[]; share?: LimitValues };
+
+/** A session or a folder of the core's machine shared with one guest's device. */
+export type Share = { device: string; session?: SessionId; folder?: string };
 
 /** A pool as one of its members sees it: the other members by name. */
 export type PoolSeen = { id: string; name: string; people: string[] };

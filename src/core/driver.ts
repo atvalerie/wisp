@@ -11,6 +11,7 @@ import type {
   ModelOption,
   Option,
   QuestionAnswer,
+  QueuedId,
   SessionId,
   SubagentId,
   SubagentUsage,
@@ -62,6 +63,10 @@ export type DriverOutput =
   | { type: "fresh"; reason: string }
   /** The backend started a turn on its own, for example because a background task finished. */
   | { type: "woke"; text: string }
+  /** The agent took a prompt given by `steer` (kb/prompt-steer.md). With no turn open, it starts one. */
+  | { type: "steered"; queued: QueuedId }
+  /** A prompt given by `steer` that the agent will not take: it waits for the turn's end again. */
+  | { type: "unsteered"; queued: QueuedId }
   /** A title the backend made up for the conversation. The session decides whether to use it. */
   | { type: "title"; title: string }
   /** The account's usage limits as the backend reports them: every window it knows, not stored. */
@@ -180,6 +185,13 @@ export type Driver = {
   /** `answers`: checked against the ask's questions, with the choice `answer`. */
   answer(ask: AskId, choice: string, answers?: QuestionAnswer[]): void;
   cancel(): void;
+  /**
+   * Gives a queued prompt to the running turn, for the agent to take after its current tool call.
+   * False when it cannot now. Absent for a backend that has no way (kb/prompt-steer.md).
+   */
+  steer?(queued: QueuedId, text: string, images?: Image[]): boolean;
+  /** Takes back a prompt given by `steer` before the agent takes it. False when it is too late. */
+  withdraw?(queued: QueuedId): Promise<boolean>;
   /** What the agent can be set to. May start something to ask, but never a model turn. */
   options(): Promise<{ models: ModelOption[]; modes: Option[]; commands: Command[] }>;
   /** The MCP servers the backend itself runs with here. Never a model turn. Absent when it has none to tell. */

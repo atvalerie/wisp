@@ -179,11 +179,13 @@ export function startLinks(state: State, first: LinkOptions, others: OtherCore[]
     changed();
   }
 
-  function addDialled(name: string) {
+  /** A computer just kept. `session`: one a link opens, dialled again with the link when already shown. */
+  function addDialled(name: string, session?: string) {
     const other = extra.dial?.(name);
-    if (!other || state.cores.has(name)) return changed();
-    addCore(state, name);
-    add(name, { connect: other.connect, changed, core: name }, other.card);
+    if (!other || (state.cores.has(name) && !session)) return changed();
+    if (state.cores.has(name)) links.get(name)?.stop();
+    else addCore(state, name);
+    add(name, { connect: other.connect, changed, core: name, ...(session ? { session } : {}) }, other.card);
     changed();
   }
 
@@ -211,7 +213,7 @@ export function startLinks(state: State, first: LinkOptions, others: OtherCore[]
       if (effect.kind === "probeCores") return probe(state.at);
       if (effect.kind === "introduce") return introduce(state.at);
       if (effect.kind === "acceptOffer") return accept();
-      if (effect.kind === "addCore") return addDialled(effect.name);
+      if (effect.kind === "addCore") return addDialled(effect.name, effect.session);
       return links.get(state.at)!.run(effect);
     },
     stop: () => {

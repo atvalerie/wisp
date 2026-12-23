@@ -141,6 +141,13 @@ export class Transcript {
       case "prompt_unqueued":
         this.#queue(e.agent, (q) => q.filter((p) => p.queued !== e.queued));
         return;
+      case "prompt_taken": {
+        this.#queue(e.agent, (q) => q.filter((p) => p.queued !== e.queued));
+        const turn = this.#open(e.agent);
+        const images = e.images?.length ? { images: e.images } : {};
+        turn?.items.push({ kind: "prompt", seq: e.seq, by: e.by, text: e.text, ...images });
+        return;
+      }
       case "session_archived":
         this.archived = e.archived;
         return;

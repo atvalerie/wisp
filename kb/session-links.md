@@ -1,5 +1,5 @@
 ---
-anchors: [src/core/links.ts#Links, src/core/pairing.ts#Pairing.hello, src/core/handler.ts#handle, src/client/kept.ts#SessionLink, src/tui/join-link.ts#keepLink, src/web/join-link.ts#joinLink]
+anchors: [src/core/links.ts#Links, src/core/pairing.ts#Pairing.hello, src/core/handler.ts#handle, src/client/kept.ts#SessionLink, src/tui/join-link.ts#keepLink, src/web/join-link.ts#joinLink, src/tui/join.ts#pairInvite]
 date: 2026-12-23
 ---
 # A session link lets anyone who holds it into that one session, with nothing stored for them

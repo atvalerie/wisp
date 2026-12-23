@@ -85,7 +85,8 @@ test("alt+u lists main's new commits and enter updates, alt+c and /changelog sho
   const paged = shot(launchedState).text;
   // The newest release's first line follows Unreleased, however many pages that holds now.
   const changelog = readFileSync(join(import.meta.dir, "..", "CHANGELOG.md"), "utf8");
-  const newest = /^## \d[^\n]*\n\n- ([^\n]{1,40})/m.exec(changelog)![1]!;
+  // The list shows code without its backticks.
+  const newest = /^## \d[^\n]*\n\n- ([^\n]{1,40})/m.exec(changelog)![1]!.replaceAll("`", "").slice(0, 30);
   let seen = `${s}\n${paged}`;
   for (let i = 0; i < 10 && !seen.includes(newest); i++) {
     handle(launchedState, { type: "key", key: key("pagedown") });

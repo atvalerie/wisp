@@ -27,6 +27,7 @@ import {
   type LimitWindow,
   type ModelOption,
   type QuestionAnswer,
+  type QueuedId,
   type SubagentId,
   type Usage,
 } from "../protocol.ts";
@@ -78,6 +79,9 @@ function loginMessage(profile: ProfileSpec): string {
   }
   return `Claude Code is not signed in for the profile ${profile.id}. Run \`${signInCommand(profile.dir)}\` in a terminal, sign in with /login, then send the prompt again.`;
 }
+
+/** How long a turn that goes on for given prompts waits for Claude Code to start them. */
+const GO_ON_WAIT = 5_000;
 
 /** Running Claude Code processes by config folder, so an account can be asked of one already up. */
 const running = new Map<string, Set<Query>>();
@@ -305,6 +309,17 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   /** Background tasks that finished since the last turn, as Claude Code tells them. */
   const finished: string[] = [];
   const subagents = new ClaudeSubagents((out) => ctx.emit(out));
+  /**
+   * Prompts given to the running turn, by the uuid Claude Code knows them by, until a result says it
+   * had them (kb/claude-steer.md). `roundDone`: a tool round ended since. `shown`: said taken.
+   * `results`: results passed since.
+   */
+  const given = new Map<string, { queued: QueuedId; roundDone: boolean; shown: boolean; results: number }>();
+  /** The turn went on past a result, for prompts it was given. */
+  let goingOn = false;
+  let goOnTimer: ReturnType<typeof setTimeout> | undefined;
+  /** What the turn spent before it went on. */
+  let spentBefore: Usage | undefined;
   const chosen: AgentChoice = { ...ctx.chosen };
   // On another computer yolo is wisp's own: that computer's tools run unasked (workerDecision), while
   // Claude Code here keeps its default mode. Who may set it there is the handler's (kb/yolo.md).
@@ -537,6 +552,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     if (stopping || run) return;
     const message = oom ? "stopped: out of memory" : tail ? `${why}: ${tail}` : why;
     subagents.processEnded("the agent's process ended");
+    dropSteers();
     if (turn) end("failed", message);
     ctx.emit({
       type: "agent_state",
@@ -547,10 +563,64 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
 
   function end(reason: EndReason, message?: string, usage?: Usage) {
     turn = false;
-    ctx.emit({ type: "turn_ended", reason, message, usage });
+    const all = spentBefore && usage ? addUsage(spentBefore, usage) : (usage ?? spentBefore);
+    spentBefore = undefined;
+    ctx.emit({ type: "turn_ended", reason, message, usage: all });
+  }
+
+  /** Says the agent took a given prompt now. */
+  function takeSteer(uuid: string) {
+    const steer = given.get(uuid);
+    if (!steer || steer.shown) return;
+    steer.shown = true;
+    ctx.emit({ type: "steered", queued: steer.queued });
+  }
+
+  /** Prompts given that the process can no longer take go back to the queue. */
+  function dropSteers() {
+    for (const { queued, shown } of given.values()) if (!shown) ctx.emit({ type: "unsteered", queued });
+    given.clear();
+    goingOn = false;
+  }
+
+  /**
+   * At a result: Claude Code runs the given prompts the turn did not take next, as a turn of its
+   * own. After a completed turn this one goes on through it, and true says so. After any other end
+   * that turn starts as one of wisp's (`wake`), or a cancel takes them back (`cancel`).
+   */
+  function goesOn(consumed: string[] | undefined, completed: boolean): boolean {
+    goingOn = false;
+    for (const [uuid, steer] of given) {
+      // A Claude Code without the list: a prompt said taken was taken.
+      const had = consumed ? consumed.includes(uuid) : steer.shown;
+      // One a result passed already is not waited for again.
+      if (had || steer.results > 0) {
+        if (had) takeSteer(uuid);
+        if (!had && !steer.shown) ctx.emit({ type: "unsteered", queued: steer.queued });
+        given.delete(uuid);
+        continue;
+      }
+      steer.results++;
+    }
+    if (!completed || !given.size) return false;
+    for (const uuid of given.keys()) takeSteer(uuid);
+    goingOn = true;
+    // Claude Code starts that turn at once. If none comes, this one is over.
+    const waited = run;
+    goOnTimer = setTimeout(() => {
+      goOnTimer = undefined;
+      if (!goingOn || run !== waited || !turn) return;
+      given.clear();
+      goingOn = false;
+      end("completed");
+      if (waited) void measure(waited.q, context?.used, window);
+    }, GO_ON_WAIT);
+    return true;
   }
 
   function handle(m: SDKMessage) {
+    clearTimeout(goOnTimer);
+    goOnTimer = undefined;
     const parent = "parent_tool_use_id" in m ? (m.parent_tool_use_id ?? undefined) : undefined;
     const subagent = "parent_tool_use_id" in m ? subagents.of(m) : undefined;
     const from = { ...(parent ? { parent } : {}), ...(subagent ? { subagent } : {}) };
@@ -609,6 +679,10 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         const e = m.event;
         if (e.type === "message_start") {
           streaming.set(parent ?? "", e.message.id);
+          // Claude Code takes queued prompts between a tool round and the next request (kb/claude-steer.md).
+          if (!parent) {
+            for (const [uuid, steer] of given) if (steer.roundDone) takeSteer(uuid);
+          }
           const u = e.message.usage;
           if (!parent) {
             context = { model: e.message.model, used: requestSize(u) };
@@ -622,6 +696,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
             }
           }
         }
+        if (!parent) for (const uuid of m.user_message_uuids ?? []) takeSteer(uuid);
         if (e.type !== "content_block_delta") return;
         const id = `${streaming.get(parent ?? "")}:${e.index}`;
         if (e.delta.type === "text_delta") {
@@ -638,6 +713,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           signedIn.delete(configDir());
         }
         if (m.error === "rate_limit") ctx.emit({ type: "limit_status", rejected: true });
+        if (!parent) for (const uuid of m.user_message_uuids ?? []) takeSteer(uuid);
         if (!parent && m.message.usage && context?.model === m.message.model) {
           const used = requestSize(m.message.usage);
           if (used !== context.used) {
@@ -699,6 +775,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         return;
       }
       case "user": {
+        if (!parent) for (const steer of given.values()) steer.roundDone = true;
         if (typeof m.message.content === "string") return;
         for (const block of m.message.content) {
           if (block.type === "tool_result") {
@@ -758,6 +835,11 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         let failure: string | undefined;
         if (m.subtype !== "success") failure = m.errors.join("; ") || m.subtype;
         else if (m.is_error) failure = m.result;
+        const clean = !cancelled && !refused && m.stop_reason !== "refusal" && m.stop_reason !== "max_tokens";
+        if (goesOn(m.user_message_uuids, clean && failure === undefined)) {
+          spentBefore = spentBefore ? addUsage(spentBefore, usage) : usage;
+          return;
+        }
         if (cancelled) {
           end("cancelled", undefined, usage);
         } else if (refused || m.stop_reason === "refusal") {
@@ -806,13 +888,23 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     if (!turn && run?.q === q) ctx.emit({ type: "agent_state", state: "ready" });
   }
 
-  /** Claude Code started a turn with no prompt: a background task finished and it reports back. */
+  /**
+   * Claude Code started a turn with no prompt: a background task finished and it reports back, or it
+   * runs prompts it was given that a cancel left in its queue.
+   */
   function wake() {
     turn = true;
     cancelled = false;
     refused = false;
     loggedOut = false;
-    ctx.emit({ type: "woke", text: finished.splice(0).join("\n") || "The agent started a turn on its own" });
+    const unseen = [...given.entries()].filter(([, steer]) => !steer.shown);
+    goingOn = given.size > 0;
+    if (unseen.length) {
+      for (const [uuid] of unseen) takeSteer(uuid);
+    } else {
+      const text = goingOn ? "The agent went on with a prompt it was given" : finished.splice(0).join("\n");
+      ctx.emit({ type: "woke", text: text || "The agent started a turn on its own" });
+    }
     ctx.emit({ type: "agent_state", state: "working" });
   }
 
@@ -930,6 +1022,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
 
   function close() {
     if (!run) return;
+    dropSteers();
     const { q, inbox } = run;
     running.get(run.dir)?.delete(q);
     run = undefined;
@@ -957,6 +1050,27 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         parent_tool_use_id: null,
       });
     },
+    steer(queued, text, images) {
+      if (!turn || !run || starting || cancelled) return false;
+      const uuid = crypto.randomUUID();
+      given.set(uuid, { queued, roundDone: false, shown: false, results: 0 });
+      // `next`: taken between tool rounds of the running turn, not after it (kb/claude-steer.md).
+      run.inbox.push({
+        type: "user",
+        message: { role: "user", content: promptContent(text, images) },
+        parent_tool_use_id: null,
+        priority: "next",
+        uuid,
+      });
+      return true;
+    },
+    async withdraw(queued) {
+      const uuid = [...given].find(([, steer]) => steer.queued === queued && !steer.shown)?.[0];
+      if (!uuid || !run) return false;
+      const back = await (run.q as Steerable).cancelAsyncMessage(uuid).catch(() => false);
+      if (back) given.delete(uuid);
+      return back && !given.has(uuid);
+    },
     answer(ask, choice, answers) {
       asks.get(ask)?.(choice, answers);
     },
@@ -966,7 +1080,21 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
       for (const settle of asks.values()) settle(null);
       sendStop.abort();
       sendStop = new AbortController();
-      run.q.interrupt().catch(() => {});
+      if (!given.size) {
+        run.q.interrupt().catch(() => {});
+        return;
+      }
+      // Prompts given and not taken would run after the stop: they go back to the queue instead.
+      (run.q as Steerable)
+        .interrupt({ cancelQueued: true })
+        .then((receipt) => {
+          for (const uuid of receipt?.cancelled ?? []) {
+            const steer = given.get(uuid);
+            given.delete(uuid);
+            if (steer && !steer.shown) ctx.emit({ type: "unsteered", queued: steer.queued });
+          }
+        })
+        .catch(() => {});
     },
     async options() {
       const { models, commands } = await lists();
@@ -987,6 +1115,28 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
       // For good: what the agent started and left running goes too, never at a turn's end.
       if (!ctx.child) placer.stopSession(ctx.session);
     },
+  };
+}
+
+/**
+ * What Claude Code's process takes beyond the SDK's types: the interrupt that also drops the
+ * prompts queued in it, and taking one back (sdk.mjs, `interrupt_cancel_queued_v1`).
+ */
+type Steerable = Query & {
+  interrupt(options?: {
+    cancelQueued?: boolean;
+  }): Promise<{ still_queued: string[]; cancelled?: string[] } | undefined>;
+  cancelAsyncMessage(uuid: string): Promise<boolean>;
+};
+
+function addUsage(a: Usage, b: Usage): Usage {
+  return {
+    input: a.input + b.input,
+    output: a.output + b.output,
+    cacheRead: a.cacheRead + b.cacheRead,
+    cacheWrite: a.cacheWrite + b.cacheWrite,
+    ...(a.costUsd !== undefined || b.costUsd !== undefined ? { costUsd: (a.costUsd ?? 0) + (b.costUsd ?? 0) } : {}),
+    durationMs: a.durationMs + b.durationMs,
   };
 }
 

@@ -7,7 +7,7 @@ export type Kind = "prompt" | "step" | "text" | "block" | "start";
 export function kindOf(item: Item, expanded: Set<string>): Kind {
   if (item.kind === "tool" && (expanded.has(item.call) || item.result?.images?.length)) return "block";
   if (item.kind === "message") return "text";
-  if (item.kind === "question" || item.kind === "subagent") return "block";
+  if (item.kind === "question" || item.kind === "subagent" || item.kind === "prompt") return "block";
   return "step";
 }
 

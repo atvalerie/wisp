@@ -40,6 +40,9 @@ export const PER_CORE = [
   "guestAccounts",
   "pools",
   "myPools",
+  "myFolders",
+  "shares",
+  "people",
 ] as const;
 export type PerCore = (typeof PER_CORE)[number];
 export type CoreState = Pick<State, PerCore>;

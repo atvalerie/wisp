@@ -3,6 +3,7 @@ import type { Links } from "./links.ts";
 import type { Pools } from "./pools.ts";
 import type { Session } from "./session.ts";
 import { WispError } from "./session.ts";
+import { realFolder, type Shares } from "./shares.ts";
 import type { Workers } from "./workers.ts";
 
 type OwnRule = "open" | "session" | "shared" | "closed" | "create" | "configure";
@@ -10,8 +11,8 @@ type OwnRule = "open" | "session" | "shared" | "closed" | "create" | "configure"
 /**
  * What a device of `own` reach may send, by request type. The Record makes a new request type a type
  * error here until someone decides it. `open`: answered for this device alone. `session`: only on a
- * session bound to this device's worker. `shared`: that, or a session of a pool it is in (kb/pools.md).
- * `create`: only on this device's own worker. `closed`: forbidden.
+ * session bound to this device's worker. `shared`: that, or one shared with it, its pools or by a link
+ * (kb/pools.md, kb/shares.md). `create`: on its own worker or in a folder shared with it. `closed`: forbidden.
  */
 export const OWN_RULES: Record<RequestBody["type"], OwnRule> = {
   core_info: "open",
@@ -49,6 +50,8 @@ export const OWN_RULES: Record<RequestBody["type"], OwnRule> = {
   share_session: "session",
   // A link lets strangers in on the owner's accounts: the owner's machine and own devices only.
   share_link: "closed",
+  share_with: "closed",
+  list_shares: "closed",
   list_devices: "closed",
   approve_device: "closed",
   reject_device: "closed",
@@ -83,22 +86,36 @@ export const OWN_RULES: Record<RequestBody["type"], OwnRule> = {
   set_session_note_agent: "shared",
 };
 
-type Around = { sessions: Map<SessionId, Session>; workers?: Workers; pools?: Pools; links?: Links };
+type Around = {
+  sessions: Map<SessionId, Session>;
+  workers?: Workers;
+  pools?: Pools;
+  links?: Links;
+  shares?: Shares;
+};
 
-const NOT_YOURS =
-  "this device lends a folder to this core: it may only use sessions on its own worker or shared with its pools";
+const NOT_YOURS = "this device is a guest here: it may only use sessions on its own worker or shared with it";
 
 /** A session of an away worker stays its own. */
 export function ownsSession(sessions: Map<SessionId, Session>, id: unknown, device: string): boolean {
   return typeof id === "string" && sessions.get(id)?.workerDevice === device;
 }
 
-/** Its own, shared with a pool it is in, or one a link let it into. */
+/** Its own, shared with it or a pool it is in, in a folder shared with it, or one a link let it into. */
 export function seesSession(around: Around, id: unknown, device: string): boolean {
   if (ownsSession(around.sessions, id, device)) return true;
   if (typeof id === "string" && around.links?.sees(device, id)) return true;
+  const session = typeof id === "string" ? around.sessions.get(id) : undefined;
+  if (around.shares?.hasSession(device, id)) return true;
+  if (session && !session.origin().worker && around.shares?.covers(device, session.origin().cwd)) return true;
   const pool = typeof id === "string" ? around.sessions.get(id)?.pool : undefined;
   return !!around.pools?.isMember(pool, device);
+}
+
+/** Whether `path` is really in a folder of the core's machine shared with `device`, links followed. */
+export function inSharedFolder(around: Around, device: string, path: unknown): boolean {
+  const real = realFolder(path);
+  return !!real && !!around.shares?.covers(device, real);
 }
 
 /** Refuses what an `own` device may not ask, deny by default. Returns when the request may go on. */
@@ -110,6 +127,15 @@ export function checkOwn(around: Around, device: string, r: RequestBody): void {
     throw new WispError("forbidden", `${NOT_YOURS}, so ${String(r.type).slice(0, 40)} is not open to it`);
   }
   if (rule === "create") {
+    if (
+      body.worker === undefined &&
+      inSharedFolder(around, device, r.type === "make_folder" ? body.parent : body.cwd)
+    ) {
+      if (body.like !== undefined && !seesSession(around, body.like, device)) {
+        throw new WispError("forbidden", `${NOT_YOURS}: like may name only one it sees`);
+      }
+      return;
+    }
     const w = typeof body.worker === "string" ? around.workers?.byName(body.worker) : undefined;
     if (!w || w.device !== device) {
       const what = r.type === "make_folder" ? "a new folder" : "a new session";

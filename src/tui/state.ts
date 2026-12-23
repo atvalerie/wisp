@@ -4,6 +4,7 @@ import type { NoteBook } from "../client/note-sync.ts";
 import type { Place } from "../client/places.ts";
 import { type AgentView, type Item, runningSubagents, Transcript } from "../client/transcript.ts";
 import type {
+  Device,
   GuestNote,
   LimitWindow,
   Option,
@@ -13,6 +14,7 @@ import type {
   Result,
   SessionId,
   SessionInfo,
+  Share,
   StandingWindow,
   WorkerInfo,
 } from "../protocol.ts";
@@ -227,6 +229,11 @@ export type State = {
   pools?: Pool[];
   /** On a guest: the pools it is in, as `my_pools` told it. */
   myPools?: PoolSeen[];
+  /** On a guest: folders of the core's machine shared with it, as `my_folders` told it. */
+  myFolders?: string[];
+  /** For /share: what is shared with one person each, and the devices it may go to. */
+  shares?: Share[];
+  people?: Device[];
   /** The open session's notes beside the transcript, while shown. */
   notesPane?: NotesPane;
   /** The owner writes a note in the prompt box: `device` for one guest's, `saved` the prompt to give back. */

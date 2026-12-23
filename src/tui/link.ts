@@ -19,7 +19,7 @@ import { noteArrived, noteRequest } from "./note.ts";
 import { notesArrived, sessionNoteRequest } from "./notes.ts";
 import { runPicker } from "./pickers.ts";
 import { pictureFetcher, picturesOf } from "./pictures.ts";
-import { poolRequest } from "./pools.ts";
+import { poolRequest, sharesRequest } from "./pools.ts";
 import { forbiddenText, homePlace } from "./reach.ts";
 import { elsewhere, napper, refusedNow } from "./refusal.ts";
 import { startChoice } from "./remember.ts";
@@ -157,6 +157,8 @@ export function startLink(state: State, opts: LinkOptions) {
         state.pools = push.pools;
       } else if (push.type === "my_pools") {
         state.myPools = push.pools;
+      } else if (push.type === "my_folders") {
+        state.myFolders = push.folders;
       } else if (push.type === "file_offer" || push.type === "file_request") {
         offerArrived(
           state,
@@ -339,6 +341,9 @@ export function startLink(state: State, opts: LinkOptions) {
           return opts.changed();
         case "pool":
           await poolRequest(state, c, effect);
+          return opts.changed();
+        case "shares":
+          await sharesRequest(state, c, effect);
           return opts.changed();
         case "newFolder":
           return await newFolderRequest(state, c, effect);

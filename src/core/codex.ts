@@ -1,5 +1,5 @@
 import { codexSignIn } from "../codex-program.ts";
-import type { EndReason, Image } from "../protocol.ts";
+import type { EndReason, Image, QueuedId } from "../protocol.ts";
 import { type Units, units } from "../units.ts";
 import { toolTitle } from "./claude-results.ts";
 import { lentText, makeScratch } from "./claude-worker.ts";
@@ -82,6 +82,8 @@ export function codexDriver(ctx: DriverContext, options: CodexOptions): Driver {
   let planSent = false;
   let effortSent = false;
   let toldLent = "";
+  /** Prompts given to the running turn by `turn/steer`, by the id Codex tells them back by (kb/codex-steer.md). */
+  const steers = new Map<string, QueuedId>();
   const chosen: AgentChoice = { ...ctx.chosen };
   const placer = options.units ?? units;
   const limits = new Map<string, ReturnType<typeof codexWindows>[number]>();
@@ -217,6 +219,7 @@ export function codexDriver(ctx: DriverContext, options: CodexOptions): Driver {
 
   function close() {
     if (!run) return;
+    dropSteers();
     const { link, home } = run;
     run = undefined;
     turnId = undefined;
@@ -328,10 +331,17 @@ export function codexDriver(ctx: DriverContext, options: CodexOptions): Driver {
   }
 
   function end(reason: EndReason, message?: string) {
+    dropSteers();
     turn = false;
     turnId = undefined;
     stopWhy = undefined;
     ctx.emit({ type: "turn_ended", reason, message, usage: events.usage });
+  }
+
+  /** Given prompts no userMessage item showed taken go back to the queue. */
+  function dropSteers() {
+    for (const queued of steers.values()) ctx.emit({ type: "unsteered", queued });
+    steers.clear();
   }
 
   function finish(reason: EndReason, message?: string) {
@@ -404,6 +414,12 @@ export function codexDriver(ctx: DriverContext, options: CodexOptions): Driver {
       // Never seen: the thread has no machine to act on. If a later Codex gives it one, it stops here.
       stopWhy = "stopped: Codex tried to act on the wrong computer";
       interrupt();
+    }
+    // Steered input becomes a userMessage item of the running turn, with the id it was sent with.
+    if (method === "item/started" && main && p.item.type === "userMessage" && steers.has(p.item.clientId)) {
+      const queued = steers.get(p.item.clientId)!;
+      steers.delete(p.item.clientId);
+      ctx.emit({ type: "steered", queued });
     }
     events.notified(method, p, turnId);
     if (method === "turn/completed" && main) turnDone(p.turn);
@@ -502,6 +518,22 @@ export function codexDriver(ctx: DriverContext, options: CodexOptions): Driver {
         return;
       }
       void deliver(async (run) => startTurn(run, [...(await inputOf(text, images)), ...lentChange()]));
+    },
+    steer(queued, text, images) {
+      const now = run;
+      const thread = now?.thread?.thread.id;
+      if (!turn || cancelled || !now || !thread || !turnId) return false;
+      const expectedTurnId = turnId;
+      const id = crypto.randomUUID();
+      steers.set(id, queued);
+      void (async () => {
+        const input = [...(await inputOf(text, images)), ...lentChange()];
+        await now.link.request("turn/steer", { threadId: thread, input, expectedTurnId, clientUserMessageId: id });
+      })().catch(() => {
+        // The turn ended first, or it takes no input now (a compaction): the prompt waits for the end.
+        if (steers.delete(id)) ctx.emit({ type: "unsteered", queued });
+      });
+      return true;
     },
     answer(ask, choice, answers) {
       asks.answer(ask, choice, answers);

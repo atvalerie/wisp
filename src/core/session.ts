@@ -387,20 +387,70 @@ export class Session {
       text,
       ...(images?.length ? { images } : {}),
     });
+    this.handOver(agent);
     return { type: "queued", queued, seq: event.seq };
   }
 
-  unqueue(by: Actor, queued: QueuedId): void {
+  /** A prompt the agent was given mid-turn comes back only if its backend can still withdraw it. */
+  async unqueue(by: Actor, queued: QueuedId): Promise<void> {
     const agent = [...this.agents.values()].find((a) => a.queue.some((p) => p.queued === queued));
     if (!agent) throw new WispError("bad_request", `no queued prompt ${queued}`);
+    if (agent.handed.has(queued)) {
+      const back = (await agent.driver?.withdraw?.(queued)) ?? false;
+      if (!back || !agent.handed.has(queued)) {
+        throw new WispError("bad_request", "the agent has this prompt already");
+      }
+      agent.handed.delete(queued);
+    }
+    if (!agent.queue.some((p) => p.queued === queued)) throw new WispError("bad_request", `no queued prompt ${queued}`);
     this.record(by, { type: "prompt_unqueued", agent: agent.id, queued });
   }
 
-  /** The oldest prompt waiting, of any agent or of one. */
+  /**
+   * Gives the working agent its queued prompts while one of its own tool calls runs, so it takes
+   * them when that call is done (kb/prompt-steer.md). Not while it asks a person: the prompt can
+   * still be taken back then. A guest's prompt waits for a turn of its own, where its limits apply,
+   * and so does a command, which only starts a turn.
+   */
+  private handOver(agent: Agent): void {
+    const driver = agent.driver;
+    if (!agent.turn || !driver?.steer || !agent.calls.size || agent.asks.size) return;
+    for (const prompt of agent.queue) {
+      if (agent.handed.has(prompt.queued)) continue;
+      // The queue keeps its order: what waits for the end holds back what came after it.
+      if (this.limitedBy(prompt.by) || isCommand(prompt.text)) return;
+      if (!driver.steer(prompt.queued, this.told(agent, prompt.text), prompt.images)) return;
+      agent.handed.add(prompt.queued);
+    }
+  }
+
+  /** The agent took a prompt it was given: in its running turn, or as a turn of its own. */
+  private taken(agent: Agent, queued: QueuedId): void {
+    agent.handed.delete(queued);
+    const prompt = agent.queue.find((p) => p.queued === queued);
+    if (!prompt) return;
+    const { by, text, images } = prompt;
+    const shown = images?.length ? { images } : {};
+    if (agent.turn) {
+      this.record(by, { type: "prompt_taken", agent: agent.id, queued, text, ...shown });
+      return;
+    }
+    agent.last = { by, text, queued, images };
+    agent.turnBy = by;
+    agent.turnTokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+    this.record(by, { type: "prompt", agent: agent.id, text, queued, ...shown });
+  }
+
+  /** The oldest prompt waiting, of any agent or of one. One the agent was given is its backend's to run. */
   private nextQueued(agentId?: AgentId) {
     return [...this.agents.values()]
       .filter((agent) => agentId === undefined || agent.id === agentId)
-      .flatMap((agent) => agent.queue.slice(0, 1).map((prompt) => ({ agent, prompt })))
+      .flatMap((agent) =>
+        agent.queue
+          .filter((p) => !agent.handed.has(p.queued))
+          .slice(0, 1)
+          .map((prompt) => ({ agent, prompt })),
+      )
       .sort((a, b) => a.prompt.seq - b.prompt.seq)[0];
   }
 
@@ -664,6 +714,7 @@ export class Session {
       this.record(by, { type: "answered", agent: agent.id, ask, choice, answers: checked });
       agent.driver?.answer(ask, choice, checked);
       agent.others?.answer(ask, choice, checked);
+      this.handOver(agent);
       return;
     }
     if (!open.choices.some((c) => c.id === choice)) {
@@ -672,6 +723,7 @@ export class Session {
     this.record(by, { type: "answered", agent: agent.id, ask, choice });
     agent.driver?.answer(ask, choice);
     agent.others?.answer(ask, choice);
+    this.handOver(agent);
   }
 
   cancel(by: Actor, agentId: AgentId | undefined): void {
@@ -1109,6 +1161,14 @@ export class Session {
     // One start and one end each, whatever the backend repeats.
     if (out.type === "subagent_started" && agent.subagents.has(out.subagent)) return;
     if (out.type === "subagent_ended" && !agent.subagents.has(out.subagent)) return;
+    if (out.type === "steered") {
+      this.taken(agent, out.queued);
+      return;
+    }
+    if (out.type === "unsteered") {
+      agent.handed.delete(out.queued);
+      return;
+    }
     if (out.type === "woke") {
       if (!agent.turn) {
         const by: Actor = { kind: "agent", agent: agent.id };
@@ -1138,6 +1198,7 @@ export class Session {
       agent.context = shape;
     }
     this.record({ kind: "agent", agent: agent.id }, { ...out, agent: agent.id } as EventBody);
+    if (out.type === "tool_call") this.handOver(agent);
   }
 
   /** Records what streamed without a finished block, withdraws open questions, then ends the turn. */
@@ -1234,13 +1295,16 @@ export class Session {
       case "session_linked":
         this.linked = event.on;
         break;
-      case "tool_result":
+      case "tool_result": {
         if (event.change) {
           this.changedFiles.add(event.change.path);
           this.added += event.change.added;
           this.removed += event.change.removed;
         }
+        const agent = this.agents.get(event.agent);
+        if (agent) trackAgent(agent, event);
         break;
+      }
       default:
         if ("agent" in event) {
           const agent = this.agents.get(event.agent);

@@ -86,6 +86,9 @@ export const LIMITS: LimitWindow[] = [
  * `edit` edits b.txt, and writes a.txt in the driver's first turn, with changes as Claude Code reports them.
  * `background` starts a subagent that answers after the turn, then starts a turn of its own.
  * `work TOOL {json}` runs one tool on the session's worker and says its answer as JSON.
+ * `run` runs a command that ends once a prompt is given to the turn (`steer`), then takes what it
+ * was given, answering each with "heard <text>", as Claude Code does after a tool call. `run hold`
+ * runs it until cancel. A cancel gives back what was given and not taken. Only `run` takes `steer`.
  * `agents...` script subagents as the Claude driver reports them: see fake-subagents.ts.
  * It starts on the chosen model and mode, `fake-1` and `default` when none was chosen, reports
  * the model as the backend resolves it, and refuses a model or effort that `MODELS` does not list.
@@ -97,12 +100,16 @@ export function fakeDriver(ctx: DriverContext): Driver & {
   chosen: AgentChoice;
   images: Image[];
   texts: string[];
+  steered: string[];
   readonly spec: ProfileSpec | undefined;
 } {
   let started = false;
   let turn = 0;
   let onAnswer: ((choice: string, answers?: QuestionAnswer[]) => void) | undefined;
   let onCancel: (() => void) | undefined;
+  /** Prompts given to a `run` turn and not taken yet. Undefined while no `run` tool call runs. */
+  let handed: { queued: string; text: string }[] | undefined;
+  let onGiven: (() => void) | undefined;
   const chosen: AgentChoice = { ...ctx.chosen };
   const emit = (out: DriverOutput) => {
     if (!driver.stopped) ctx.emit(out);
@@ -110,6 +117,7 @@ export function fakeDriver(ctx: DriverContext): Driver & {
   const end = (reason: "completed" | "cancelled") => {
     onCancel = undefined;
     onAnswer = undefined;
+    handed = undefined;
     emit({ type: "turn_ended", reason, usage: USAGE });
     emit({ type: "agent_state", state: "ready" });
   };
@@ -392,6 +400,30 @@ export function fakeDriver(ctx: DriverContext): Driver & {
       case "hang":
         emit({ type: "delta", id: `m${n}`, kind: "message", text: "thinking forever" });
         return;
+      case "run": {
+        const call = `r${n}`;
+        handed = [];
+        emit({ type: "tool_call", call, name: "Bash", title: "Bash: make", input: { command: "make" } });
+        onCancel = () => {
+          for (const { queued } of handed ?? []) emit({ type: "unsteered", queued });
+          end("cancelled");
+        };
+        if (arg === "hold") return;
+        await new Promise<void>((r) => {
+          onGiven = r;
+        });
+        onGiven = undefined;
+        await tick();
+        if (!handed) return;
+        emit({ type: "tool_result", call, ok: true, text: "made" });
+        const taken = handed;
+        handed = undefined;
+        taken.forEach(({ queued, text }, i) => {
+          emit({ type: "steered", queued });
+          emit({ type: "message", id: `m${n}.${i}`, text: `heard ${text}` });
+        });
+        return end("completed");
+      }
       case "spend":
         // Spends a million input tokens per message while it runs, then waits like `hang`.
         for (let i = 0; i < Number(arg ?? 3); i++) {
@@ -441,6 +473,22 @@ export function fakeDriver(ctx: DriverContext): Driver & {
       if (images?.length) driver.images.push(...images);
       turn++;
       void play(text, turn);
+    },
+    /** What `steer` was given, in order, as the driver got it. */
+    steered: [] as string[],
+    steer(queued: string, text: string) {
+      if (!handed) return false;
+      handed.push({ queued, text });
+      driver.steered.push(text);
+      onGiven?.();
+      return true;
+    },
+    async withdraw(queued: string) {
+      await tick();
+      const at = handed?.findIndex((g) => g.queued === queued) ?? -1;
+      if (at < 0) return false;
+      handed!.splice(at, 1);
+      return true;
     },
     answer(_ask: string, choice: string, answers?: QuestionAnswer[]) {
       onAnswer?.(choice, answers);

@@ -1,7 +1,7 @@
 import type { Turn } from "../client/transcript.ts";
 import { h } from "./dom.ts";
 
-export const pictureEls = (turn: Turn) =>
+export const pictureEls = (turn: Pick<Turn, "images">) =>
   turn.images?.length
     ? h(
         "div",

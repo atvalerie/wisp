@@ -32,6 +32,7 @@ export type Status = Extract<
       | "note"
       | "pools"
       | "my_pools"
+      | "my_folders"
       | "file_offer"
       | "file_request"
       | "file_offer_ended"
@@ -88,7 +89,11 @@ type ResultFor<T extends RequestBody["type"]> = T extends "list_sessions"
                                         ? Extract<Result, { type: "session_note_edited" | "session_note_behind" }>
                                         : T extends "share_link"
                                           ? Extract<Result, { type: "link" }>
-                                          : Extract<Result, { type: "done" }>;
+                                          : T extends "share_with" | "list_shares"
+                                            ? Extract<Result, { type: "shares" }>
+                                            : T extends "list_devices"
+                                              ? Extract<Result, { type: "devices" }>
+                                              : Extract<Result, { type: "done" }>;
 
 export class CoreError extends Error {
   constructor(

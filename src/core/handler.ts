@@ -28,6 +28,7 @@ import type { Pools } from "./pools.ts";
 import { checkOwn, ownCoreInfo, ownProfiles, ownsSession, seesSession } from "./reach.ts";
 import { logPath, removeSessionFiles, Session, type SessionHooks, titleFrom, WispError } from "./session.ts";
 import type { Settings } from "./settings.ts";
+import { realFolder, type Shares } from "./shares.ts";
 import type { Transfers } from "./transfers.ts";
 import type { Workers } from "./workers.ts";
 
@@ -64,6 +65,7 @@ export type HandlerContext = {
   reachOf?(peer: Peer): "all" | "own";
   pools?: Pools;
   links?: Links;
+  shares?: Shares;
   /** A session link's text, or undefined while remote access is off. */
   linkText?(id: Uint8Array, secret: Uint8Array): string | undefined;
   /** Closes the connections only the session's link let in, once it is off. */
@@ -123,6 +125,7 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
     ...(ctx.workers ? { workers: ctx.workers } : {}),
     ...(ctx.pools ? { pools: ctx.pools } : {}),
     ...(ctx.links ? { links: ctx.links } : {}),
+    ...(ctx.shares ? { shares: ctx.shares } : {}),
   };
   if (own) checkOwn(around, own, r);
   // The owner's caps hold for any limited device, of either reach (kb/guest-limits.md).
@@ -150,7 +153,9 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       need(r.title === undefined || typeof r.title === "string", "title must be a string");
       need(optionalString(r.like), "like must be a session id");
       const like = r.like === undefined ? undefined : sessions.get(r.like)?.choices();
-      const session = newSession(ctx, { cwd: r.cwd, title: r.title ?? "", by, like, worker, limited });
+      // A guest's session in a folder shared with it starts in the mode that asks before tools.
+      const asks = own && !worker ? { ...like, mode: "default" } : like;
+      const session = newSession(ctx, { cwd: r.cwd, title: r.title ?? "", by, like: asks, worker, limited });
       return { type: "session", session: session.info() };
     }
     case "make_folder": {
@@ -203,8 +208,9 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       return readStoredImage(blobsOf(ctx, r.session), r.path);
     case "unqueue":
       need(typeof r.queued === "string", "unqueue needs queued");
-      find(ctx, r.session).unqueue(by, r.queued);
-      return done;
+      return find(ctx, r.session)
+        .unqueue(by, r.queued)
+        .then(() => done);
     case "run_queue":
       need(optionalString(r.agent), "agent must be a string");
       find(ctx, r.session).runQueue(r.agent);
@@ -237,6 +243,7 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
         ctx.links.remove(r.session);
         ctx.unlinked?.(r.session);
       }
+      ctx.shares?.dropSession(r.session);
       sessions.delete(r.session);
       for (const p of ctx.peers()) {
         p.attached.delete(r.session);
@@ -471,6 +478,23 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       session.setLinked(by, true);
       return { type: "link", link };
     }
+    case "share_with": {
+      need(typeof r.on === "boolean" && typeof r.device === "string", "share_with needs device and on");
+      need((r.session === undefined) !== (r.folder === undefined), "share_with needs a session or a folder");
+      const shares = ctx.shares;
+      if (!shares || !ctx.reshaped) throw new WispError("unsupported", "this core shares nothing with one person");
+      let what: { session: SessionId } | { folder: string };
+      if (r.session !== undefined) what = { session: find(ctx, r.session).id };
+      else {
+        const folder = realFolder(r.folder);
+        need(folder !== undefined, "folder must be an absolute path to a folder of this computer");
+        what = { folder: folder! };
+      }
+      ctx.reshaped(() => shares.set(r.device, what, r.on));
+      return { type: "shares", shares: shares.list() };
+    }
+    case "list_shares":
+      return { type: "shares", shares: ctx.shares?.list() ?? [] };
     case "list_guest_limits":
       localOnly("guests' limits are read");
       return { type: "guest_limits", ...(ctx.guestLimits?.list() ?? { devices: {} }) };

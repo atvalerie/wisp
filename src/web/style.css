@@ -499,6 +499,13 @@ pre.out,
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* A prompt the agent took during its turn sits between the items it came between. */
+.taken {
+  margin: 10px 0;
+}
+.taken .prompt {
+  margin-bottom: 0;
+}
 .message {
   position: relative;
   overflow-wrap: anywhere;

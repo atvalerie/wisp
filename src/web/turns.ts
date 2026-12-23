@@ -201,6 +201,16 @@ function itemEl(item: Item, ctx: TurnContext, ended = false): HTMLElement {
     );
   if (item.kind === "tool") return tool(item, ctx);
   if (item.kind === "question") return question(item, ctx);
+  // A prompt the agent took between tool calls, where it took it.
+  if (item.kind === "prompt") {
+    const device = item.by.kind === "user" ? item.by.device?.name : undefined;
+    return h(
+      "div",
+      { class: "taken" },
+      promptEl(item.by.kind === "user" ? item.by.name : "wisp", device, undefined, item.text, false),
+      pictureEls(item),
+    );
+  }
   if (item.kind === "thinking") {
     const id = `t-${item.id}`;
     return h(
@@ -277,14 +287,7 @@ export function turnEl(turn: Turn, ctx: TurnContext): HTMLElement {
   return h(
     "section",
     { class: "turn" },
-    h(
-      "div",
-      { class: "prompt" },
-      by && h("span", { class: "pill", text: by }),
-      device && h("span", { class: "c-textMute", text: ` from ${device}` }),
-      to && h("span", { class: "c-textMute", text: ` to ${to}` }),
-      h("div", { class: turn.by.kind === "agent" ? "c-textMute prompt-text" : "prompt-text", text: turn.prompt }),
-    ),
+    promptEl(by, device, to, turn.prompt, turn.by.kind === "agent"),
     pictureEls(turn),
     items,
     end
@@ -309,6 +312,18 @@ export function turnEl(turn: Turn, ctx: TurnContext): HTMLElement {
           h("span", { text: turn.cancelRequested ? "cancelling" : "working" }),
           account && h("span", { text: account }),
         ),
+  );
+}
+
+/** Who sent a prompt, from where and to whom, and its text. One the agent started itself is quiet. */
+function promptEl(by: string, device: string | undefined, to: string | undefined, text: string, quiet: boolean) {
+  return h(
+    "div",
+    { class: "prompt" },
+    by && h("span", { class: "pill", text: by }),
+    device && h("span", { class: "c-textMute", text: ` from ${device}` }),
+    to && h("span", { class: "c-textMute", text: ` to ${to}` }),
+    h("div", { class: quiet ? "c-textMute prompt-text" : "prompt-text", text }),
   );
 }
 

@@ -42,7 +42,9 @@ export type Item =
       questions?: AskQuestion[];
       answers?: QuestionAnswer[];
     }
-  | Subagent;
+  | Subagent
+  /** A queued prompt the agent took during the turn, where it took it. `seq` is its `prompt_taken`. */
+  | { kind: "prompt"; seq: number; by: Actor; text: string; images?: Image[] };
 
 /** `known`: a `subagent_started` came, so `description` is its own. */
 export type Subagent = {

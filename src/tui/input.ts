@@ -23,7 +23,7 @@ import { forgetHere } from "./pairings.ts";
 import { openPanel, panelKey, syncSlash } from "./panel.ts";
 import { stepPlace } from "./places.ts";
 import { queueOf, takeBack } from "./queue.ts";
-import { homePlace, isOwn, ownRefuses, ownWorker } from "./reach.ts";
+import { homePlace, inMyFolder, isOwn, ownRefuses, ownWorker } from "./reach.ts";
 import { renameKey, startRename } from "./rename.ts";
 import { dragTo, resizeKey } from "./resize.ts";
 import { dragSelection } from "./selection.ts";
@@ -264,8 +264,12 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
     case "newSession":
       state.newCwd = view?.transcript.cwd || state.cwd;
       state.newWorker = view?.transcript.worker?.name;
-      // A guest starts sessions only on its own computer, whoever's shared session is open.
-      if (isOwn(state) && state.newWorker !== ownWorker(state)?.name)
+      // A guest starts sessions only on its own computer or in a folder shared with it.
+      if (
+        isOwn(state) &&
+        state.newWorker !== ownWorker(state)?.name &&
+        !inMyFolder(state, state.newWorker, state.newCwd)
+      )
         [state.newWorker, state.newCwd] = homePlace(state);
       // Beside a shared session, the new one is shared with the same pool.
       state.newPool = state.sessions.find((s) => s.id === state.open)?.pool;

@@ -106,7 +106,7 @@ test("/share makes the session's link and copies the relay's page, and turns it 
   opened(state, session("s1", "/home/ada/app", "app", 1));
   state.editor = { text: "/share", cursor: 6 };
   await send(state, backend, press("enter"));
-  expect(state.panel?.rows?.map((r) => r.label)).toEqual(["Not shared", "Anyone with the link"]);
+  expect(state.panel?.rows?.map((r) => r.label)).toEqual(["Not shared", "Link", "Anyone with the link"]);
   await send(state, backend, press("down"));
   const [made] = await send(state, backend, press("enter"));
   expect(made).toEqual({ kind: "pool", request: { type: "share_link", session: "s1", on: true } });
@@ -126,7 +126,12 @@ test("/share makes the session's link and copies the relay's page, and turns it 
   Object.assign(state, { panel: undefined });
   state.editor = { text: "/share", cursor: 6 };
   await send(state, backend, press("enter"));
-  expect(state.panel?.rows?.map((r) => r.label)).toEqual(["Not shared", "Anyone with the link", "Turn the link off"]);
+  expect(state.panel?.rows?.map((r) => r.label)).toEqual([
+    "Not shared",
+    "Link",
+    "Anyone with the link",
+    "Turn the link off",
+  ]);
   await send(state, backend, press("down"));
   await send(state, backend, press("down"));
   expect(await send(state, backend, press("enter"))).toEqual([

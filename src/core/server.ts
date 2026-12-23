@@ -32,6 +32,7 @@ import { forOwn, ownProfiles } from "./reach.ts";
 import type { RemoteLayer } from "./remote-layer.ts";
 import { Session, type SessionHooks, WispError } from "./session.ts";
 import { coreSettings } from "./settings.ts";
+import { Shares } from "./shares.ts";
 import { answers, claimSocket } from "./socket.ts";
 import { threadsFor } from "./threads.ts";
 import { Transfers } from "./transfers.ts";
@@ -64,6 +65,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   const guestLimits = new GuestLimits(data);
   const pools = new Pools(data);
   const links = new Links(data);
+  const shares = new Shares(data);
   /** A device a link let in, with no stored entry: the owner's limits hold it as a guest. */
   const visitor = (device: string) => links.isVisitor(device) && visitorOnly(device);
   const skipped = new Set<string>();
@@ -268,6 +270,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     pools,
     reshaped: (change) => reshaped(sight, change),
     links,
+    shares,
     linkText: (id, secret) => remote?.linkText(id, secret),
     unlinked(session) {
       for (const peer of peers) {
@@ -281,6 +284,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     sessions,
     pools,
     links,
+    shares,
     peers: () => peers,
     isOwn: (peer) => !peer.local && reachOf(peer) === "own",
     deviceName: (id) => remote?.deviceName(id),
@@ -354,8 +358,11 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       return session;
     },
     forgotten(id) {
-      if (!pools.of(id).length) return;
-      reshaped(sight, () => pools.forget(id));
+      if (!pools.of(id).length && !shares.list().some((s) => s.device === id)) return;
+      reshaped(sight, () => {
+        pools.forget(id);
+        shares.forget(id);
+      });
       standingPushed();
     },
   });
@@ -445,8 +452,11 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     if (own && pools.of(peer.device!.id).length) {
       peer.send({ type: "my_pools", pools: poolsSeen(sight, peer.device!.id) });
     }
+    if (own && shares.folders(peer.device!.id).length) {
+      peer.send({ type: "my_folders", folders: shares.folders(peer.device!.id) });
+    }
     for (const message of limits.messages()) {
-      const shown = own ? forOwn({ sessions, workers, pools, links }, peer.device!.id, message) : message;
+      const shown = own ? forOwn({ sessions, workers, pools, links, shares }, peer.device!.id, message) : message;
       if (shown) peer.send(shown);
     }
     if (peer.device && hooks.deviceLimited?.(peer.device.id)) {
@@ -499,7 +509,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     const showEmail = settings.remote.showEmail === true;
     for (const peer of peers) {
       if (!peer.local && peer.device && reachOf(peer) === "own") {
-        const shown = forOwn({ sessions, workers, pools, links }, peer.device.id, message, owner);
+        const shown = forOwn({ sessions, workers, pools, links, shares }, peer.device.id, message, owner);
         if (shown) peer.send(shown);
       } else if (!peer.local && message.type === "core_info") {
         peer.send(coreInfoFor(peer, message, showEmail, manages(peer)));

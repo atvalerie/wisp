@@ -1,17 +1,18 @@
 import type { JoinTarget } from "../worker/join.ts";
 import type { FirstRunChoice } from "./first-run-screen.ts";
+import type { Linked } from "./join.ts";
 import { ticketProblem } from "./join-view.ts";
 
 type Opts = {
   cwd: string;
-  pair(ticket: string, cwd: string): Promise<JoinTarget | { problem: string }>;
+  pair(ticket: string, cwd: string): Promise<JoinTarget | Linked | { problem: string }>;
 };
 type IO = { out(text: string): void; line(): Promise<string | undefined> };
 
 /** The first-run choices as numbered lines, for a console that cannot draw the screen. */
 export async function plainFirstRun(opts: Opts, io: IO = stdio()): Promise<FirstRunChoice> {
   io.out("wisp: coding agents on this computer or on one that invites you.\n\n");
-  const ways = ["Join with an invite", "Run agents on this machine", "Quit"];
+  const ways = ["Join with an invite or link", "Run agents on this machine", "Quit"];
   for (const [i, w] of ways.entries()) io.out(`  ${i + 1}  ${w}\n`);
   for (;;) {
     io.out("Type a number and press enter: ");
@@ -19,10 +20,10 @@ export async function plainFirstRun(opts: Opts, io: IO = stdio()): Promise<First
     const way = said === undefined ? "Quit" : ways[Number(said) - 1];
     if (way === "Quit") return { kind: "quit" };
     if (way === "Run agents on this machine") return { kind: "local" };
-    if (way === "Join with an invite") break;
+    if (way === "Join with an invite or link") break;
   }
   for (;;) {
-    io.out("Paste the invite and press enter: ");
+    io.out("Paste the invite or link and press enter: ");
     const ticket = (await io.line())?.replace(/\s+/g, "");
     if (ticket === undefined) return { kind: "quit" };
     const problem = ticketProblem(ticket);
@@ -30,6 +31,10 @@ export async function plainFirstRun(opts: Opts, io: IO = stdio()): Promise<First
     if ("problem" in got) {
       io.out(`${got.problem}\n`);
       continue;
+    }
+    if ("linked" in got) {
+      io.out(`Joined ${got.linked}.\n`);
+      return { kind: "linked", name: got.linked, ...(got.session ? { session: got.session } : {}) };
     }
     io.out(`Joined ${got.core.name}.\n`);
     return { kind: "joined", target: got };

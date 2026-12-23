@@ -44,6 +44,10 @@ export type Agent = {
   context?: string;
   /** Prompts sent during a turn, oldest first, with who sent them. */
   queue: { queued: QueuedId; seq: number; text: string; by: Actor; images?: Image[] }[];
+  /** Queued prompts given to the running turn that the agent has not taken yet (kb/prompt-steer.md). */
+  handed: Set<QueuedId>;
+  /** The running turn's own tool calls that have no result yet: a subagent's are not counted. */
+  calls: Set<CallId>;
   /** Open asks: their choices, and the questions of an agent's own question. */
   asks: Map<AskId, { choices: Choice[]; questions?: AskQuestion[] }>;
   /** The prompt it was last sent with what it had missed, and the last such one it took in. */
@@ -71,6 +75,8 @@ export function newAgent(id: AgentId, backend: string): Agent {
     limitHit: false,
     heard: -1,
     queue: [],
+    handed: new Set(),
+    calls: new Set(),
     asks: new Map(),
     partial: new Map(),
     subagents: new Set(),
@@ -127,8 +133,12 @@ export function trackAgent(agent: Agent, event: Event): void {
       agent.turn = true;
       agent.told = event.by.kind === "agent" || isCommand(event.text) ? undefined : event.seq;
       if (event.queued) agent.queue = agent.queue.filter((p) => p.queued !== event.queued);
+      agent.calls.clear();
       break;
     }
+    case "prompt_taken":
+      agent.queue = agent.queue.filter((p) => p.queued !== event.queued);
+      break;
     case "prompt_queued":
       agent.queue.push({
         queued: event.queued,
@@ -144,6 +154,7 @@ export function trackAgent(agent: Agent, event: Event): void {
     }
     case "turn_ended":
       agent.turn = false;
+      agent.calls.clear();
       if (event.reason === "completed") agent.heard = agent.told ?? agent.heard;
       break;
     case "message":
@@ -154,6 +165,10 @@ export function trackAgent(agent: Agent, event: Event): void {
       break;
     case "tool_call":
       if (!event.subagent) agent.heard = agent.told ?? agent.heard;
+      if (!event.subagent && !event.parent) agent.calls.add(event.call);
+      break;
+    case "tool_result":
+      agent.calls.delete(event.call);
       break;
     case "asked":
       agent.asks.set(event.ask, { choices: event.choices, ...(event.questions ? { questions: event.questions } : {}) });

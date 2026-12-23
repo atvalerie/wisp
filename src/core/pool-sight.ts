@@ -4,11 +4,13 @@ import { type Peer, stopFeed } from "./peer.ts";
 import type { Pools } from "./pools.ts";
 import { seesSession } from "./reach.ts";
 import type { Session } from "./session.ts";
+import type { Shares } from "./shares.ts";
 
 export type SightDeps = {
   sessions: Map<SessionId, Session>;
   pools: Pools;
   links?: Links;
+  shares?: Shares;
   peers(): Iterable<Peer>;
   /** Only `own` peers see by pools: the rest see every session. */
   isOwn(peer: Peer): boolean;
@@ -49,6 +51,7 @@ export function reshaped(d: SightDeps, change: () => void): void {
       if (!was.has(id)) peer.send({ type: "session", session: d.sessions.get(id)!.info() });
     }
     peer.send({ type: "my_pools", pools: poolsSeen(d, device) });
+    peer.send({ type: "my_folders", folders: d.shares?.folders(device) ?? [] });
   }
   const all: CoreMessage = { type: "pools", pools: d.pools.list() };
   for (const peer of d.peers()) if (peer.local) peer.send(all);

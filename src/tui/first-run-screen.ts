@@ -2,17 +2,22 @@ import { commitLine, thisCommit } from "../update/commit.ts";
 import type { JoinTarget } from "../worker/join.ts";
 import { vtOutput } from "./console-win.ts";
 import { Grid } from "./grid.ts";
+import type { Linked } from "./join.ts";
 import { drawJoin, type JoinView, joinFailed, joinInput, joinView } from "./join-view.ts";
 import { type Input, reader } from "./keys.ts";
 import { paint } from "./paint.ts";
 import { configPath, load } from "./settings.ts";
 import { enterTerminal } from "./term.ts";
 
-export type FirstRunChoice = { kind: "joined"; target: JoinTarget } | { kind: "local" } | { kind: "quit" };
+export type FirstRunChoice =
+  | { kind: "joined"; target: JoinTarget }
+  | { kind: "linked"; name: string; session?: string }
+  | { kind: "local" }
+  | { kind: "quit" };
 
 type Opts = {
   cwd: string;
-  pair(ticket: string, cwd: string): Promise<JoinTarget | { problem: string }>;
+  pair(ticket: string, cwd: string): Promise<JoinTarget | Linked | { problem: string }>;
 };
 
 /**
@@ -28,6 +33,8 @@ export function firstRunFlow(view: JoinView, opts: Opts, changed: () => void, do
     if (out.kind === "local") return done({ kind: "local" });
     if (out.kind !== "pair") return;
     const got = await opts.pair(out.ticket, view.cwd);
+    if ("linked" in got)
+      return done({ kind: "linked", name: got.linked, ...(got.session ? { session: got.session } : {}) });
     if (!("problem" in got)) return done({ kind: "joined", target: got });
     joinFailed(view, got.problem);
     changed();

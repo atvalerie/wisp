@@ -11,7 +11,7 @@ export async function runJoinEffect(
   state: State,
   effect: Extract<Effect, { kind: "pairInvite" }>,
   changed: () => void,
-  add: (name: string) => void,
+  add: (name: string, session?: string) => void,
 ) {
   const view = state.joinView;
   if (!view) return;
@@ -22,8 +22,15 @@ export async function runJoinEffect(
     changed();
     return;
   }
-  got.first?.close();
   state.joinView = undefined;
+  if ("linked" in got) {
+    add(got.linked, got.session);
+    switchCore(state, got.linked);
+    notice(state, `joined ${got.linked}`);
+    changed();
+    return;
+  }
+  got.first?.close();
   const name = got.core.name;
   if (!state.cores.has(name)) add(name);
   switchCore(state, name);

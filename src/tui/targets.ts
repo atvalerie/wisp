@@ -16,7 +16,7 @@ export type Target =
   | { kind: "elsewhere" };
 
 type Tool = Item & { kind: "tool" };
-type Message = Extract<Item, { text: string }>;
+type Message = Extract<Item, { kind: "message" | "thinking" }>;
 
 function walk(items: Item[], visit: (item: Item) => void) {
   for (const item of items) {
@@ -47,6 +47,16 @@ export function findMessage(view: SessionView | undefined, id: string): Message 
 
 export function findTurn(view: SessionView | undefined, seq: number): Turn | undefined {
   return view?.transcript.turns.find((t) => t.seq === seq);
+}
+
+/** A prompt's text by its event: one that started a turn, or one the agent took during it. */
+function promptText(view: SessionView | undefined, seq: number): string | undefined {
+  const turn = findTurn(view, seq);
+  if (turn) return turn.prompt;
+  for (const t of view?.transcript.turns ?? []) {
+    for (const i of t.items) if (i.kind === "prompt" && i.seq === seq) return i.text;
+  }
+  return undefined;
 }
 
 /** What a key press acts on when there is no pointer: the last tool call, message or code block. */
@@ -100,7 +110,7 @@ export function copyText(state: State, action: Action, target: Target): string |
     if (action === "copyCode") return target.code === undefined ? undefined : codeBlocks(message.text)[target.code];
     return action === "copyText" ? message.text : undefined;
   }
-  if (target.kind === "prompt" && action === "copyText") return findTurn(view, target.seq)?.prompt;
+  if (target.kind === "prompt" && action === "copyText") return promptText(view, target.seq);
   if (target.kind === "image" && action === "copyPath") return target.path;
   if (target.kind === "setting" && action === "copyText") return target.text;
   return undefined;

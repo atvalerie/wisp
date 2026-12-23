@@ -221,7 +221,9 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
           if (last) forgotAll();
         });
       } else if (effect.kind === "pairInvite") {
-        void runJoinEffect(state, effect, changed, (name) => link.run({ kind: "addCore", name }));
+        void runJoinEffect(state, effect, changed, (name, session) =>
+          link.run({ kind: "addCore", name, ...(session ? { session } : {}) }),
+        );
       } else if (effect.kind === "update") {
         notice(state, "updating", "textDim", 60_000);
         void runUpdate(
