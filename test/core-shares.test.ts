@@ -41,10 +41,10 @@ async function guest(owner: Watched, name: string, root: string) {
   return { d, id: deviceId(d.keyPair.publicKey) };
 }
 
-async function setup() {
+async function setup(guestModes?: "ask" | "auto" | "any") {
   dir = tempDir();
   fake = await startFake(join(dir.path, "core"), {
-    remote: { listen: "127.0.0.1:0", pushContact: "https://wisp.example.org" },
+    remote: { listen: "127.0.0.1:0", pushContact: "https://wisp.example.org", ...(guestModes ? { guestModes } : {}) },
     remoteLayer: remoteLayer({ pushTiming: { coalesceMs: 50, timeoutMs: 10_000 } }),
   });
   const owner = await fake.client();
@@ -74,6 +74,7 @@ test("a session shared with one guest is that guest's to see and prompt, and no 
   expect(await listed(ann.d)).toEqual([elsewhere]);
   expect(await listed(bob.d)).toEqual([]);
   await ask(ann.d, { type: "attach", session: elsewhere, from: 0 });
+  await ask(owner, { type: "configure_agent", session: elsewhere, mode: "auto" });
   expect(await code(ask(ann.d, { type: "prompt", session: elsewhere, text: "hello" }))).toBe("forbidden");
   await ask(owner, { type: "configure_agent", session: elsewhere, mode: "default" });
   await ask(ann.d, { type: "prompt", session: elsewhere, text: "hello" });
@@ -109,4 +110,32 @@ test("a folder shared with one guest shows its sessions, and the guest starts it
   await ask(owner, { type: "share_with", device: ann.id, folder: app, on: false });
   expect(await until(() => ann.d.seen.some((m) => m.type === "my_folders" && m.folders.length === 0))).toBe(true);
   expect(await listed(ann.d)).toEqual([]);
+});
+
+test("a guest's prompt in Auto is refused in words, the owner is told, and allowing Auto lets it through", async () => {
+  const first = await setup();
+  await ask(first.owner, { type: "share_with", device: first.ann.id, session: first.elsewhere, on: true });
+  await ask(first.owner, { type: "attach", session: first.elsewhere, from: 0 });
+  await ask(first.ann.d, { type: "attach", session: first.elsewhere, from: 0 });
+  await ask(first.owner, { type: "configure_agent", session: first.elsewhere, mode: "auto" });
+  const refused = ask(first.ann.d, { type: "prompt", session: first.elsewhere, text: "hello" });
+  expect(await refused.catch((e: Error) => e.message)).toBe(
+    "guests can't prompt in Auto here: the owner can allow it in /settings",
+  );
+  expect(
+    await until(() =>
+      first.owner.statuses.some((m) => m.type === "guest_refused" && m.mode === "Auto" && m.by.includes("ann")),
+    ),
+  ).toBe(true);
+  await fake!.core.stop();
+  fake = undefined;
+  for (const d of open.splice(0)) d.close();
+  dir?.[Symbol.dispose]();
+
+  const again = await setup("auto");
+  await ask(again.owner, { type: "share_with", device: again.ann.id, session: again.elsewhere, on: true });
+  await ask(again.ann.d, { type: "attach", session: again.elsewhere, from: 0 });
+  await ask(again.owner, { type: "configure_agent", session: again.elsewhere, mode: "auto" });
+  await ask(again.ann.d, { type: "prompt", session: again.elsewhere, text: "hello" });
+  expect(await until(() => again.ann.d.events().some((e) => e.type === "message"))).toBe(true);
 });

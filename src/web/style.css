@@ -1190,6 +1190,17 @@ button.toggle[aria-pressed="false"] {
   min-width: 34ch;
 }
 
+/* What the others attached are typing: a dim line each, the name first. */
+.draft {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--textDim);
+}
+.draft-name {
+  margin-right: 3ch;
+}
+
 #attached {
   display: flex;
   gap: 6px;

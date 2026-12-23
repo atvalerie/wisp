@@ -1,12 +1,13 @@
 import { KeyMismatch } from "../client/channel.ts";
 import type { KnownCore } from "../client/cores.ts";
+import { draftPushed } from "../client/drafts.ts";
 import { dialFailure, knownFailure, retryAfter } from "../client/failures.ts";
 import { type Connection, CoreError, connectOver, type Dial, Unpaired } from "../client/lines.ts";
 import { isNotePush, newBook, notePushed } from "../client/note-sync.ts";
-import { OWN_FORBIDDEN, replyText } from "../client/reach.ts";
+import { refusedText, replyText } from "../client/reach.ts";
 import { workersNow } from "../client/workers.ts";
 import type { CoreInfo, IntroducedCore, RequestBody, SessionId } from "../protocol.ts";
-import { ownCore, scoped } from "./cores.ts";
+import { scoped } from "./cores.ts";
 import { offerArrived, offerGone, progressArrived } from "./files.ts";
 import { applySession, applyUpdate, notice, viewOf, type WebState } from "./state.ts";
 import { workerPushed } from "./where-to.ts";
@@ -106,12 +107,13 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
 
   async function attach(c: Connection, session: SessionId) {
     const view = viewOf(state, session);
+    // The core sends the drafts open now as it attaches.
+    view.drafts = undefined;
     try {
       await c.request({ type: "attach", session, from: view.lastSeq + 1 });
     } catch (error) {
       if (c === conn && !(error instanceof CoreError && error.code === "cancelled")) {
-        const forbidden = ownCore(state) && (error as CoreError).code === "forbidden";
-        notice(state, forbidden ? OWN_FORBIDDEN : `could not open the session: ${(error as Error).message}`, "error");
+        notice(state, `could not open the session: ${(error as Error).message}`, "error");
       }
     }
   }
@@ -148,11 +150,15 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
         else if (p.type === "limits") state.limits = { ...state.limits, [p.profile]: { windows: p.windows, at: p.at } };
         else if (p.type === "standing") state.standing = { ...state.standing, [p.profile]: p.windows };
         else if (p.type === "error") notice(state, p.message, "warn");
+        else if (p.type === "guest_refused") notice(state, refusedText(p.by, p.mode), "warn", 10_000);
         else if (p.type === "introduced") deps.introduced?.(core.name, p.by, p.cores);
         else if (p.type === "file_progress") progressArrived(state, p);
         else if (p.type === "file_offer") offerArrived(state, core.name, p);
         else if (p.type === "file_offer_ended") offerGone(state, p.transfer);
-        else if (isNotePush(p)) {
+        else if (p.type === "draft") {
+          const view = viewOf(state, p.session);
+          view.drafts = draftPushed(view.drafts, p);
+        } else if (isNotePush(p)) {
           const view = viewOf(state, p.session);
           view.notes ??= newBook();
           // The core took this page's last edit: what was typed since goes now.
@@ -302,7 +308,7 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
       try {
         return await c.request(body);
       } catch (error) {
-        notice(state, replyText(ownCore(state), error), "error");
+        notice(state, replyText(error), "error");
         deps.changed();
         return undefined;
       }

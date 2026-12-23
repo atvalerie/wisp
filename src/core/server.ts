@@ -14,6 +14,7 @@ import {
   type SessionId,
 } from "../protocol.ts";
 import { printable } from "../wire/text.ts";
+import { Drafts } from "./drafts.ts";
 import type { Baseline } from "./driver.ts";
 import { GuestAccounts } from "./guest-accounts.ts";
 import { GuestLimits, turnRefusal } from "./guest-limits.ts";
@@ -61,6 +62,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   const opened = new Set<StreamPeer>();
   const sessions = new Map<SessionId, Session>();
   const notes = new Notes(data);
+  const drafts = new Drafts(() => peers);
   const guestAccounts = new GuestAccounts(data);
   const guestLimits = new GuestLimits(data);
   const pools = new Pools(data);
@@ -263,6 +265,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     transfers,
     reachOf,
     notes,
+    drafts,
     notesChanged,
     guestAccounts,
     guestLimits,
@@ -288,6 +291,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     peers: () => peers,
     isOwn: (peer) => !peer.local && reachOf(peer) === "own",
     deviceName: (id) => remote?.deviceName(id),
+    left: (peer, session) => drafts.left(peer, session),
   };
 
   claimSocket(path);
@@ -538,6 +542,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     peer.dead = true;
     peers.delete(peer);
     opened.delete(peer);
+    drafts.gone(peer);
     for (const [id, subscriber] of peer.attached) sessions.get(id)?.detach(subscriber);
     peer.attached.clear();
     stopFeeds(peer);

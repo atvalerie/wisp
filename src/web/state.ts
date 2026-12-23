@@ -1,4 +1,5 @@
 import type { KnownCore } from "../client/cores.ts";
+import type { Draft } from "../client/drafts.ts";
 import { type Landmark, landmarkOf } from "../client/landmarks.ts";
 import type { Update } from "../client/lines.ts";
 import type { NoteBook } from "../client/note-sync.ts";
@@ -45,8 +46,14 @@ export type FileMark = {
   bytes: number;
 };
 
-/** `notes`: the session's shared notes as this page holds them, once attached. */
-export type SessionView = { transcript: Transcript; lastSeq: number; marks: (Landmark | FileMark)[]; notes?: NoteBook };
+/** `notes`: the session's shared notes as this page holds them, once attached. `drafts`: what the others type. */
+export type SessionView = {
+  transcript: Transcript;
+  lastSeq: number;
+  marks: (Landmark | FileMark)[];
+  notes?: NoteBook;
+  drafts?: Draft[];
+};
 
 /** A picture attached on the page: its bytes as base64, what it weighs, and a URL for its thumbnail. */
 export type WebPicture = { mime: string; data: string; bytes: number; width?: number; height?: number; url: string };

@@ -23,6 +23,7 @@ import type {
 import { ANSWER_CHOICE } from "../protocol.ts";
 import { hideEmails } from "../wire/text.ts";
 import { nextFolders } from "./add-dir.ts";
+import type { GuestModes } from "./config.ts";
 import { CrossAgents } from "./cross-agents.ts";
 import type {
   AgentChoice,
@@ -120,6 +121,14 @@ export type SessionHooks = {
 
 const CORE: Actor = { kind: "core" };
 const MOVED = "the owner's accounts for this guest changed";
+
+/** Whether a guest's prompt runs in `mode` when the owner allows `allowed` (kb/guest-modes.md). */
+export function guestMayPrompt(allowed: GuestModes, mode: string): boolean {
+  if (allowed === "any") return true;
+  // Ask, Plan and Strict run nothing the session's people did not allow.
+  if (mode === "default" || mode === "plan" || mode === "dontAsk") return true;
+  return allowed === "auto" && (mode === "auto" || mode === "acceptEdits");
+}
 
 export class Session {
   readonly agents = new Map<AgentId, Agent>();
@@ -484,12 +493,10 @@ export class Session {
    * Why a pool member's prompt may not run now, or undefined: every agent must ask a person before
    * a tool runs, so the session's people approve what a member's turn does (kb/pools.md).
    */
-  memberRefusal(): string | undefined {
+  memberRefusal(allowed: GuestModes = "ask"): { mode: string } | undefined {
     for (const agent of this.agents.values()) {
-      const mode = agent.mode ?? agent.chosen.mode;
-      if (mode !== "default" && mode !== "plan") {
-        return "this shared session takes your prompts only in a mode that asks before tools run";
-      }
+      const mode = agent.mode ?? agent.chosen.mode ?? "default";
+      if (!guestMayPrompt(allowed, mode)) return { mode };
     }
     return undefined;
   }

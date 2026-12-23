@@ -293,6 +293,7 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
           ...(state ? { key: toHex(state.key.publicKey) } : {}),
           ...(problem ? { problem } : {}),
           showEmail: core.remote().showEmail === true,
+          guestModes: core.remote().guestModes ?? "ask",
           ...(relayInfo ? { relay: relayInfo } : {}),
         };
       },

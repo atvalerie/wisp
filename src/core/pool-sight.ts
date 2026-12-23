@@ -15,6 +15,8 @@ export type SightDeps = {
   /** Only `own` peers see by pools: the rest see every session. */
   isOwn(peer: Peer): boolean;
   deviceName(id: string): string | undefined;
+  /** A guest lost sight of a session it was attached to: its draft there ends (kb/drafts.md). */
+  left?(peer: Peer, session: SessionId): void;
 };
 
 /** The pools `device` is in, each with the other members by name. */
@@ -43,6 +45,7 @@ export function reshaped(d: SightDeps, change: () => void): void {
       if (now.has(id)) continue;
       const subscriber = peer.attached.get(id);
       if (subscriber) d.sessions.get(id)?.detach(subscriber);
+      d.left?.(peer, id);
       peer.attached.delete(id);
       stopFeed(peer, id);
       peer.send({ type: "session_deleted", session: id });

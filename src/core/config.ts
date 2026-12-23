@@ -97,9 +97,14 @@ export type RemoteConfig = {
   pushHosts?: string[];
   /** False sends "a session" in a push instead of the session's title. */
   pushTitles?: boolean;
+  /** The modes a guest prompts a shared session in: `ask` (Ask and Plan) by default (kb/guest-modes.md). */
+  guestModes?: GuestModes;
 };
 
-export const REMOTE_KEYS = ["listen", "relay", "showEmail", "pushContact", "pushHosts", "pushTitles"];
+export type GuestModes = "ask" | "auto" | "any";
+export const GUEST_MODES: GuestModes[] = ["ask", "auto", "any"];
+
+export const REMOTE_KEYS = ["listen", "relay", "showEmail", "pushContact", "pushHosts", "pushTitles", "guestModes"];
 
 /** Reads the config. One that does not parse, as one half written, is refused: the caller keeps what it had. */
 export function readConfig(
@@ -179,6 +184,8 @@ function readRemote(path: string, problems: string[]): RemoteConfig {
       remote.pushHosts = (value as string[]).map((h) => h.toLowerCase());
     } else if (key === "pushTitles") {
       remote.pushTitles = value as boolean;
+    } else if (key === "guestModes") {
+      remote.guestModes = value as GuestModes;
     } else {
       remote.showEmail = value as boolean;
     }
@@ -241,6 +248,9 @@ export function remoteProblem(key: string, value: unknown): string | undefined {
   if (key === "relay") return value === RELAY_OFF ? undefined : relayUrlProblem(value);
   if (key === "showEmail") return typeof value === "boolean" ? undefined : "remote.showEmail should be true or false";
   if (key === "pushTitles") return typeof value === "boolean" ? undefined : "remote.pushTitles should be true or false";
+  if (key === "guestModes") {
+    return GUEST_MODES.includes(value as GuestModes) ? undefined : "remote.guestModes should be ask, auto or any";
+  }
   if (key === "pushContact") return pushContactProblem(value);
   if (key === "pushHosts") {
     if (Array.isArray(value) && value.every(isHostName)) return undefined;

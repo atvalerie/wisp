@@ -84,6 +84,7 @@ export const OWN_RULES: Record<RequestBody["type"], OwnRule> = {
   edit_session_note: "shared",
   delete_session_note: "shared",
   set_session_note_agent: "shared",
+  draft: "shared",
 };
 
 type Around = {

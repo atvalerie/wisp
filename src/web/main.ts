@@ -1,5 +1,6 @@
 import { channel, STAGGER_MS, withCore } from "../client/channel.ts";
 import type { KnownCore } from "../client/cores.ts";
+import { draftSender } from "../client/drafts.ts";
 import { linkText } from "../client/session-link.ts";
 import { ANSWER_CHOICE } from "../protocol.ts";
 import { closeSheet, type Deps, openSheet, picked, send } from "./actions.ts";
@@ -7,6 +8,7 @@ import { questionOf } from "./ask-card.ts";
 import { forgetDraft, formAnswers, formChanged } from "./ask-form.ts";
 import { startAttach } from "./attach.ts";
 import { coreActions } from "./core-actions.ts";
+import { draftPlace } from "./drafts.ts";
 import { offerGone } from "./files.ts";
 import { indexedStore } from "./idb.ts";
 import { deviceKeyPair, readStored } from "./identity.ts";
@@ -94,6 +96,12 @@ async function boot(fromHash: ReturnType<typeof takeHash>, target: ReturnType<ty
       changed();
     },
   });
+  // A draft that does not arrive says nothing: the next keystroke sends it again.
+  const drafts = draftSender(
+    (place, text) => void link.ask({ type: "draft", session: place.session, text }, place.core).catch(() => {}),
+  );
+  /** What the others attached see of this page's prompt (kb/drafts.md). */
+  const typing = () => drafts.typed(draftPlace(state), state.draft);
   const ask = (core: KnownCore, body: object) =>
     link.connected(core.name)
       ? link.ask(body, core.name)
@@ -179,6 +187,7 @@ async function boot(fromHash: ReturnType<typeof takeHash>, target: ReturnType<ty
   }
 
   function render() {
+    typing();
     state.now = Date.now();
     address();
     if (state.notice && state.notice.until < state.now) state.notice = undefined;
@@ -366,6 +375,7 @@ async function boot(fromHash: ReturnType<typeof takeHash>, target: ReturnType<ty
       // The send button turns to queue or stop as the prompt fills and empties.
       if (!state.draft.trim() !== !el.value.trim()) changed();
       state.draft = el.value;
+      typing();
       if (state.dismissed !== el.value) state.dismissed = undefined;
       void typed.complete();
     }

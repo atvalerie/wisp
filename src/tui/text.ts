@@ -41,3 +41,18 @@ export function truncate(text: string, max: number, ellipsis: string): string {
 export function pad(text: string, cells: number): string {
   return text + " ".repeat(Math.max(0, cells - width(text)));
 }
+
+/** Keeps the end of `text` in at most `max` cells, starting with `ellipsis` when it was cut. */
+export function truncateStart(text: string, max: number, ellipsis: string): string {
+  if (width(text) <= max) return text;
+  const room = max - width(ellipsis);
+  let out = "";
+  let used = 0;
+  for (const g of graphemes(text).reverse()) {
+    const w = cellWidth(g);
+    if (used + w > room) break;
+    out = g + out;
+    used += w;
+  }
+  return room < 0 ? "" : ellipsis + out;
+}

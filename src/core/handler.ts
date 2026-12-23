@@ -15,6 +15,7 @@ import type {
 import { printable } from "../wire/text.ts";
 import { readStoredImage, savePromptImages } from "./attachments.ts";
 import { editsProblem } from "./config-check.ts";
+import type { Drafts } from "./drafts.ts";
 import type { AgentChoice, McpAsk } from "./driver.ts";
 import { feed } from "./feed.ts";
 import { listFiles } from "./files.ts";
@@ -24,6 +25,7 @@ import { cappedChoice, capRefusal, effortWithin, type GuestLimits } from "./gues
 import type { Links } from "./links.ts";
 import type { Notes } from "./notes.ts";
 import { type Peer, stopFeed } from "./peer.ts";
+import { MODES } from "./permission-modes.ts";
 import type { Pools } from "./pools.ts";
 import { checkOwn, ownCoreInfo, ownProfiles, ownsSession, seesSession } from "./reach.ts";
 import { logPath, removeSessionFiles, Session, type SessionHooks, titleFrom, WispError } from "./session.ts";
@@ -55,6 +57,8 @@ export type HandlerContext = {
   workers?: Workers;
   transfers?: Transfers;
   notes: Notes;
+  /** What each person attached is typing (kb/drafts.md). */
+  drafts?: Drafts;
   guestAccounts: GuestAccounts;
   guestLimits?: GuestLimits;
   /** Tells each guest whose note changed. */
@@ -178,16 +182,22 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       peer.attached.set(r.session, subscriber);
       // Before any change to them, which the subscriber now carries.
       peer.send({ type: "session_notes", session: r.session, notes: session.notes.list() });
+      ctx.drafts?.give(peer, r.session);
       return replayed.then(() => done);
     }
     case "detach": {
       const session = find(ctx, r.session);
       const subscriber = peer.attached.get(r.session);
       if (subscriber) session.detach(subscriber);
+      ctx.drafts?.left(peer, r.session);
       peer.attached.delete(r.session);
       stopFeed(peer, r.session);
       return done;
     }
+    case "draft":
+      find(ctx, r.session);
+      ctx.drafts?.set(peer, r.session, r.text);
+      return done;
     case "set_title":
       need(typeof r.title === "string", "set_title needs a title");
       find(ctx, r.session).setTitle(by, r.title);
@@ -197,10 +207,21 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       const session = find(ctx, r.session);
       unshared(ctx, session);
       // A pool member prompts only where a person of the session approves each tool (kb/pools.md).
-      const refused = own && !ownsSession(sessions, r.session, own) ? session.memberRefusal() : undefined;
-      if (refused) throw new WispError("forbidden", refused);
+      const allowed = settings.remote.guestModes ?? "ask";
+      const refused = own && !ownsSession(sessions, r.session, own) ? session.memberRefusal(allowed) : undefined;
+      if (refused) {
+        const mode = MODES.find((m) => m.id === refused.mode)?.name ?? refused.mode;
+        // The session's own people hear of it, since only they can change the mode or the setting.
+        for (const p of ctx.peers()) {
+          if (p !== peer && p.attached.has(r.session) && ctx.reachOf?.(p) !== "own") {
+            p.send({ type: "guest_refused", session: r.session, by: actorName(by), mode });
+          }
+        }
+        throw new WispError("forbidden", `guests can't prompt in ${mode} here: the owner can allow it in /settings`);
+      }
       const images = savePromptImages(r.images, blobsOf(ctx, r.session), peer.local);
       need(r.text.trim() !== "" || (images?.length ?? 0) > 0, "prompt needs text or an image");
+      ctx.drafts?.left(peer, r.session);
       return session.send(by, r.agent, r.text, images);
     }
     case "read_image":
@@ -244,6 +265,7 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
         ctx.unlinked?.(r.session);
       }
       ctx.shares?.dropSession(r.session);
+      ctx.drafts?.dropSession(r.session);
       sessions.delete(r.session);
       for (const p of ctx.peers()) {
         p.attached.delete(r.session);

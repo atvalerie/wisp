@@ -1,6 +1,8 @@
 import { type Connection, CoreError } from "../client/connection.ts";
+import { draftPushed } from "../client/drafts.ts";
 import { dialFailure, type Failure, knownFailure, retryAfter } from "../client/failures.ts";
 import { isNotePush } from "../client/note-sync.ts";
+import { refusedText, replyText } from "../client/reach.ts";
 import type { IntroducedCore, RequestBody, SessionId } from "../protocol.ts";
 import { attach as attachPicture } from "./attach.ts";
 import { imageInputs } from "./attach-run.ts";
@@ -20,7 +22,7 @@ import { notesArrived, sessionNoteRequest } from "./notes.ts";
 import { runPicker } from "./pickers.ts";
 import { pictureFetcher, picturesOf } from "./pictures.ts";
 import { poolRequest, sharesRequest } from "./pools.ts";
-import { forbiddenText, homePlace } from "./reach.ts";
+import { homePlace } from "./reach.ts";
 import { elsewhere, napper, refusedNow } from "./refusal.ts";
 import { startChoice } from "./remember.ts";
 import { sendFileRequest } from "./send-file.ts";
@@ -61,17 +63,15 @@ export function startLink(state: State, opts: LinkOptions) {
     if (!c || attached.has(session)) return;
     attached.add(session);
     const view = viewOf(state, session);
+    // The core sends the drafts open now as it attaches.
+    view.drafts = undefined;
     try {
       await c.request({ type: "attach", session, from: view.lastSeq + 1 });
     } catch (error) {
       if (c !== conn) return;
       attached.delete(session);
       if (error instanceof CoreError && error.code === "cancelled") return opts.changed();
-      const forbidden = error instanceof CoreError && error.code === "forbidden";
-      const text = forbidden
-        ? forbiddenText(state, error.code, error.message)
-        : `could not open the session: ${(error as Error).message}`;
-      notice(state, text, "error");
+      notice(state, `could not open the session: ${(error as Error).message}`, "error");
       failure = state.notice;
     }
     opts.changed();
@@ -159,6 +159,8 @@ export function startLink(state: State, opts: LinkOptions) {
         state.myPools = push.pools;
       } else if (push.type === "my_folders") {
         state.myFolders = push.folders;
+      } else if (push.type === "guest_refused") {
+        notice(state, refusedText(push.by, push.mode), "warn", 10_000);
       } else if (push.type === "file_offer" || push.type === "file_request") {
         offerArrived(
           state,
@@ -174,6 +176,9 @@ export function startLink(state: State, opts: LinkOptions) {
         opts.introduced?.(push.by, push.cores);
       } else if (push.type === "agent_defaults") {
         state.agentDefaults = { [push.backend]: push };
+      } else if (push.type === "draft") {
+        const view = state.views.get(push.session);
+        if (view) view.drafts = draftPushed(view.drafts, push);
       } else if (isNotePush(push)) {
         const send = notesArrived(state, push.session, push);
         if (send) void sessionNoteRequest(state, c, send);
@@ -263,6 +268,11 @@ export function startLink(state: State, opts: LinkOptions) {
 
   /** Effects sent while the first connection is still being made wait for it. */
   async function run(effect: Effect) {
+    // Typing never waits for a connection, and a draft that does not arrive says nothing.
+    if (effect.kind === "draft") {
+      void conn?.request({ type: "draft", session: effect.session, text: effect.text }).catch(() => {});
+      return;
+    }
     if (!conn && state.connection.state === "connecting") await Promise.race([ready.promise, Bun.sleep(10_000)]);
     const c = conn;
     if (!c) {
@@ -401,7 +411,7 @@ export function startLink(state: State, opts: LinkOptions) {
       }
       let lost: string | undefined;
       if (effect.kind === "prompt" && !kept) lost = `not sent: ${effect.text.replace(/\s+/g, " ").slice(0, 80)}`;
-      notice(state, forbiddenText(state, (error as CoreError).code, (error as Error).message), "error", 6000, lost);
+      notice(state, replyText(error), "error", 6000, lost);
     } finally {
       opts.changed();
     }

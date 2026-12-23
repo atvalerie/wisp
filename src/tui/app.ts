@@ -4,9 +4,11 @@ import { basename, dirname, join } from "node:path";
 import { claudeProgram } from "../claude-program.ts";
 import { backendOf } from "../client/accounts.ts";
 import type { Connection } from "../client/connection.ts";
+import { draftSender } from "../client/drafts.ts";
 import { codexProgram } from "../codex-program.ts";
 import { runAttach } from "./attach-run.ts";
 import { coreKeys, forEachCore, scoped } from "./cores.ts";
+import { draftNow } from "./drafts.ts";
 import { forgetPairing, pairingsHere } from "./forget.ts";
 import type { Grid } from "./grid.ts";
 import { handle } from "./input.ts";
@@ -117,6 +119,7 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
     opts.extra,
   );
   const ended = Promise.withResolvers<"firstRun" | undefined>();
+  const drafts = draftSender((place, text) => void link.run({ kind: "draft", ...place, text }));
   opts.started?.(state, changed);
   startLaunch(state, changed, dirname(opts.configPath), opts.configPath);
   if (opts.core) void lendHere(state, changed, state.at, opts.core);
@@ -244,6 +247,8 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
         void link.run(effect);
       }
     }
+    const draft = draftNow(state);
+    drafts.typed(draft.place, draft.text);
     changed();
   }
 

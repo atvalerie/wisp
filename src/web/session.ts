@@ -1,4 +1,5 @@
 import { type Child, h } from "./dom.ts";
+import { shownDrafts } from "./drafts.ts";
 import { agentOf, sheetFor } from "./sheets.ts";
 
 export { agentOf, sheetFor };
@@ -69,6 +70,13 @@ export function drawTurns(box: HTMLElement, view: SessionView, ctx: TurnContext)
     if (at !== el) box.insertBefore(el, at ?? null);
   });
   while (box.children.length > wanted.length) box.lastElementChild!.remove();
+}
+
+/** What the others attached are typing, a line each (kb/drafts.md). */
+export function draftsEls(state: WebState): Child[] {
+  return shownDrafts(state).map((d) =>
+    h("div", { class: "draft" }, h("span", { class: "draft-name", text: d.name }), h("span", { text: d.text })),
+  );
 }
 
 export function queueEls(state: WebState): Child[] {

@@ -214,6 +214,7 @@ export function startLinks(state: State, first: LinkOptions, others: OtherCore[]
       if (effect.kind === "introduce") return introduce(state.at);
       if (effect.kind === "acceptOffer") return accept();
       if (effect.kind === "addCore") return addDialled(effect.name, effect.session);
+      if (effect.kind === "draft") return links.get(effect.core)?.run(effect);
       return links.get(state.at)!.run(effect);
     },
     stop: () => {

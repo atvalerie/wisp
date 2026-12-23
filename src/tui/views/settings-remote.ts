@@ -2,6 +2,9 @@ import type { State } from "../state.ts";
 import type { SettingRow } from "./settings.ts";
 import { LABEL } from "./settings.ts";
 
+/** What each `guestModes` lets a guest prompt in (kb/guest-modes.md). */
+const GUEST_MODES = { ask: "Ask, Plan, Strict", auto: "also Auto, Accept edits", any: "any mode" } as const;
+
 /** Said on whatever a client elsewhere cannot do, since it touches the core's machine. */
 export const AT_MACHINE = "changed only where the agents run";
 
@@ -87,6 +90,19 @@ export function remoteRows(state: State): SettingRow[] {
     });
   } else {
     rows.push({ id: "remote.showEmail", copy: email, hint: AT_MACHINE, line: line("showEmail", email) });
+  }
+  const modes = remote.guestModes ?? "ask";
+  const said = GUEST_MODES[modes];
+  if (local) {
+    rows.push({
+      id: "remote.guestModes",
+      act: { kind: "set", table: "remote", key: "guestModes", values: ["ask", "auto", "any"], now: modes },
+      copy: said,
+      hint: "enter - change",
+      line: line("guests prompt in", said),
+    });
+  } else {
+    rows.push({ id: "remote.guestModes", copy: said, hint: AT_MACHINE, line: line("guests prompt in", said) });
   }
   rows.push({
     id: "remote.devices",

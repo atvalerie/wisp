@@ -6,6 +6,7 @@ import { barEls, barKey } from "./bar.ts";
 import { barRowEls, barSheetEls } from "./bar-row.ts";
 import { completionEls } from "./complete.ts";
 import { type Child, h, region } from "./dom.ts";
+import { shownDrafts } from "./drafts.ts";
 import { filesRows } from "./files-view.ts";
 import { devicesScreen, offerEl } from "./introduce-view.ts";
 import { gesturesList, keysScreen } from "./keys.ts";
@@ -24,7 +25,7 @@ import {
   sessionsKey,
   sessionsScreen,
 } from "./screens.ts";
-import { drawTurns, queueEls, sheetEl } from "./session.ts";
+import { draftsEls, drawTurns, queueEls, sheetEl } from "./session.ts";
 import { subagentSheet } from "./sheets.ts";
 import { running, type Sheet, type WebState } from "./state.ts";
 import type { stickToEnd } from "./stick.ts";
@@ -116,6 +117,7 @@ export function render(state: WebState, d: ViewDeps) {
     region($("queue"), JSON.stringify(view && Object.values(view.transcript.agents).map((a) => a.queue)), () =>
       queueEls(state),
     );
+    region($("drafts"), JSON.stringify(shownDrafts(state)), () => draftsEls(state));
     region($("ask"), askKey(state), () => askCardEls(state));
     const busy = running(state);
     const typed = state.draft.trim() !== "" || state.attached.length > 0;

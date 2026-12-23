@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { channel } from "../src/client/channel.ts";
 import { connect } from "../src/client/connection.ts";
 import { shortPath, tooBroad } from "../src/client/places.ts";
-import { OWN_FORBIDDEN, replyText } from "../src/client/reach.ts";
+import { replyText } from "../src/client/reach.ts";
 import { remoteLayer } from "../src/core/remote.ts";
 import { pairInvite } from "../src/tui/join.ts";
 import { lendHere } from "../src/tui/lend.ts";
@@ -68,8 +68,7 @@ test("a guest starts every new session in its folder, sees /devices with its own
   expect(text).not.toContain("Account");
   expect(text).not.toContain("Agent defaults");
   expect(text).toContain("Interface");
-  expect(replyText(true, { code: "forbidden", message: "raw" })).toBe(OWN_FORBIDDEN);
-  expect(replyText(false, { code: "forbidden", message: "raw" })).toBe("raw");
+  expect(replyText({ code: "forbidden", message: "raw" })).toBe("raw");
 });
 
 test("a guest's bar shows its folder, not its own computer's name", () => {
@@ -179,5 +178,6 @@ test("against a real core a guest shares its folder with no question, works only
   await until(() => state.sessions.length === 1);
   expect(state.sessions[0]).toMatchObject({ cwd: realpathSync(here), worker: state.newWorker });
   links.run({ kind: "open", session: mine.session.id });
-  await until(() => state.notice?.text === OWN_FORBIDDEN);
+  await until(() => !!state.notice?.text.includes("this device is a guest here"));
+  expect(state.notice?.text).toContain("this device is a guest here");
 }, 30_000);

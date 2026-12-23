@@ -490,7 +490,16 @@ export type RequestBody =
   | { type: "edit_session_note"; session: SessionId; note: NoteId; version: number; edit: NoteEdit; tag: string }
   | { type: "delete_session_note"; session: SessionId; note: NoteId }
   /** Whether the session's agents get the note at their next prompt (kb/notes-to-agent.md). */
-  | { type: "set_session_note_agent"; session: SessionId; note: NoteId; forAgent: boolean };
+  | { type: "set_session_note_agent"; session: SessionId; note: NoteId; forAgent: boolean }
+  /**
+   * What this client has typed in its prompt box for a session it is attached to, at most
+   * `DRAFT_MAX` characters. Empty: nothing now. Goes to the others attached as `draft`, never logged
+   * (kb/drafts.md).
+   */
+  | { type: "draft"; session: SessionId; text: string };
+
+/** The longest a draft may be, in UTF-16 code units. */
+export const DRAFT_MAX = 2000;
 
 /** The longest a session's note may be, in UTF-16 code units. */
 export const SESSION_NOTE_MAX = 20_000;
@@ -644,6 +653,8 @@ export type CoreMessage =
   | { type: "pools"; pools: Pool[] }
   /** To a device in a pool, at welcome and when one of its pools changes: those it is in. */
   | { type: "my_pools"; pools: PoolSeen[] }
+  /** To the session's own people attached to it: a guest's prompt was refused for the session's mode. */
+  | { type: "guest_refused"; session: SessionId; by: string; mode: string }
   /** To a guest, at welcome and when they change: the folders of the core's machine shared with it. */
   | { type: "my_folders"; folders: string[] }
   | { type: "error"; id?: number; code: ErrorCode; message: string }
@@ -775,7 +786,13 @@ export type CoreMessage =
       tag: string;
     }
   | { type: "session_note_agent"; session: SessionId; note: NoteId; forAgent: boolean; by: Actor; at: number }
-  | { type: "session_note_deleted"; session: SessionId; note: NoteId; by: Actor };
+  | { type: "session_note_deleted"; session: SessionId; note: NoteId; by: Actor }
+  /**
+   * What someone else attached is typing, to the rest attached. `key`: their connection, so two
+   * devices of one person stay apart. An empty `text`: their draft is gone. Sent on `attach` for
+   * each draft open then.
+   */
+  | { type: "draft"; session: SessionId; key: string; name: string; text: string };
 
 /** `name` is the backend's own, such as `five_hour`. `resetsAt` is in ms. */
 export type LimitWindow = { name: string; usedPercent: number; resetsAt?: number };
@@ -971,6 +988,8 @@ export type CoreInfo = {
     key?: string;
     problem?: string;
     showEmail: boolean;
+    /** The modes a guest prompts a shared session in: `ask` (Ask, Plan, Strict), `auto` adds Auto and Accept edits, `any`. */
+    guestModes?: "ask" | "auto" | "any";
     /** A device dials the relay at `<url>/c/<key>`. */
     relay?: { url: string; connected: boolean; problem?: string };
   };

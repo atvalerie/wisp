@@ -2,7 +2,6 @@ import { withinRoot } from "../client/places.ts";
 // A guest (a device of `own` reach) works only on its own computer, and the client offers it
 // nothing else. A device of any reach that shares a folder starts its new sessions there by default.
 
-import { replyText } from "../client/reach.ts";
 import type { WorkerInfo } from "../protocol.ts";
 import { nameOf } from "./cores.ts";
 import type { Action } from "./defaults.ts";
@@ -59,7 +58,3 @@ export function ownRefuses(state: State, action: Action): boolean {
 
 /** Whether a command is offered at all: what this device may not do is not listed. */
 export const offered = (state: State, action: Action) => !closedWhy(state, action);
-
-/** A `forbidden` reply in words: the core refused because of what this device may reach. */
-export const forbiddenText = (state: State, code: string | undefined, message: string): string =>
-  replyText(isOwn(state), { code, message });

@@ -33,6 +33,7 @@ export type Status = Extract<
       | "pools"
       | "my_pools"
       | "my_folders"
+      | "guest_refused"
       | "file_offer"
       | "file_request"
       | "file_offer_ended"
@@ -41,7 +42,8 @@ export type Status = Extract<
       | "session_note"
       | "session_note_edit"
       | "session_note_agent"
-      | "session_note_deleted";
+      | "session_note_deleted"
+      | "draft";
   }
 >;
 export type AgentDefaults = Extract<CoreMessage, { type: "agent_defaults" }>;

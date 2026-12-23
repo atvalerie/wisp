@@ -1,4 +1,5 @@
 import type { AgentDefaults, Update } from "../client/connection.ts";
+import type { Draft } from "../client/drafts.ts";
 import { landmarkOf, type Landmark as Shared } from "../client/landmarks.ts";
 import type { NoteBook } from "../client/note-sync.ts";
 import type { Place } from "../client/places.ts";
@@ -75,6 +76,8 @@ export type SessionView = {
   side?: { sub: string; scroll: Scroll; focus: boolean; kept?: { was: Scroll; set: Scroll } };
   /** The session's shared notes as this client holds them, once attached (kb/session-notes.md). */
   notes?: NoteBook;
+  /** What the others attached are typing, oldest first (kb/drafts.md). */
+  drafts?: Draft[];
 };
 
 export type Graphics = {

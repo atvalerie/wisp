@@ -257,6 +257,7 @@
   #complete,
   #ask,
   #queue,
+  #drafts,
   #attached {
     flex: 0 1 auto;
     min-height: 0;
@@ -280,7 +281,8 @@
   #ask {
     order: 1;
   }
-  #queue {
+  #queue,
+  #drafts {
     order: 2;
   }
   #attached {

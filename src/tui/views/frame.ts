@@ -3,6 +3,7 @@ import type { Transcript, Turn } from "../../client/transcript.ts";
 import { responseNamer } from "../accounts.ts";
 import { nameOf } from "../cores.ts";
 import { type Action, DESCRIPTIONS } from "../defaults.ts";
+import { draftRows } from "../drafts.ts";
 import { fieldView } from "../field.ts";
 import { Grid, type Line } from "../grid.ts";
 import { drawJoin } from "../join-view.ts";
@@ -48,8 +49,10 @@ export type Geometry = {
   /** The transcript pane, inside its margins. */
   pane: { x: number; y: number; width: number; height: number };
   prompt: { x: number; y: number; width: number; height: number };
-  /** Queued prompts, between the transcript and the prompt box's rule. */
+  /** Queued prompts, between the transcript and the drafts. */
   queue?: { x: number; y: number; width: number; height: number };
+  /** What the others attached are typing, just over the prompt box's rule (kb/drafts.md). */
+  drafts?: { x: number; y: number; width: number; height: number };
   status: { x: number; y: number; width: number };
   /** The row of the full-width rule above a full-width status line, when there is one. */
   statusRule?: number;
@@ -100,13 +103,15 @@ export function geometry(state: State): Geometry {
   if (noBar) bottom = height;
   const promptH = promptBox(state, mainW - 2).lines.length;
   const queueH = onScreen(state) ? 0 : queueRows(state, mainW - 2).length;
-  const { pad, rule } = promptRoom(state, bottom - promptH - 1 - queueH, !panelH && !full && !noBar);
+  const draftsH = onScreen(state) ? 0 : draftRows(state, mainW - 2).length;
+  const above = queueH + draftsH;
+  const { pad, rule } = promptRoom(state, bottom - promptH - 1 - above, !panelH && !full && !noBar);
   const promptY = bottom - rule - pad - promptH;
   const top = promptY - pad;
   const sideH = full ? height - 2 : height;
   const list = sideH - (side ? sidebarFoot(state, side - 3, sideH).length : 0);
   const sidebar = { x: layout.sidebar === "left" ? 0 : width - side, width: side, height: sideH, list };
-  const paneH = Math.max(0, top - 1 - queueH);
+  const paneH = Math.max(0, top - 1 - above);
   const share = state.sizes.side ?? layout.sidePanePercent / 100;
   const notes = notesShown(state);
   const besideOpen = notes || sideOpen(state);
@@ -121,7 +126,8 @@ export function geometry(state: State): Geometry {
     pane: { x: mainX + 1, y: 0, width: paneW, height: paneH },
     side: notes ? undefined : beside,
     notes: notes ? beside : undefined,
-    queue: queueH ? { x: mainX + 1, y: top - 1 - queueH, width: mainW - 2, height: queueH } : undefined,
+    queue: queueH ? { x: mainX + 1, y: top - 1 - above, width: mainW - 2, height: queueH } : undefined,
+    drafts: draftsH ? { x: mainX + 1, y: top - 1 - draftsH, width: mainW - 2, height: draftsH } : undefined,
     prompt: { x: mainX + 1, y: promptY, width: mainW - 2, height: promptH },
     promptTop: top,
     promptRule: rule ? bottom - 1 : undefined,
@@ -293,6 +299,12 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
   if (queue) {
     queueRows(state, queue.width).forEach((row, y) => {
       grid.line(queue.x, queue.y + y, row.line, queue.x + queue.width);
+    });
+  }
+  const typing = g.drafts;
+  if (typing) {
+    draftRows(state, typing.width).forEach((line, y) => {
+      grid.line(typing.x, typing.y + y, line, typing.x + typing.width);
     });
   }
   const mainX = g.prompt.x - 1;

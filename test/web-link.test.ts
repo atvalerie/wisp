@@ -5,6 +5,7 @@ setDefaultTimeout(20_000);
 import { join } from "node:path";
 import { channel, pair } from "../src/client/channel.ts";
 import { remoteLayer } from "../src/core/remote.ts";
+import { draftPlace, shownDrafts } from "../src/web/drafts.ts";
 import { startLink } from "../src/web/link.ts";
 import { connText, initialState, type WebState } from "../src/web/state.ts";
 import { generateKeyPair } from "../src/wire/noise.ts";
@@ -131,4 +132,30 @@ test("through a relay the core is not connected to, the page says so and keeps t
   link.attachCore("home");
   await until(() => seen.filter((s) => s.includes("it is offline or not connected to this relay")).length >= 2);
   expect(state.conn.state).not.toBe("refused");
+});
+
+test("the page shows what the others attached type, and sends its own", async () => {
+  const { owner, state, link } = await paired();
+  const created = await link.request({ type: "create_session", cwd: dir.path });
+  const session = created!.session.id;
+  await owner.request({ type: "attach", session, from: 0 });
+  await owner.request({ type: "draft", session, text: "before the page came" });
+  await link.open(session);
+  await until(() => shownDrafts(state).length === 1);
+  expect(shownDrafts(state)[0]!.text).toBe("before the page came");
+  await owner.request({ type: "draft", session, text: `${"long ".repeat(40)}end` });
+  await until(() => shownDrafts(state)[0]!.text.endsWith("end"));
+  const shown = shownDrafts(state)[0]!.text;
+  expect(shown.startsWith("…")).toBe(true);
+  expect(shown.length).toBe(121);
+
+  expect(draftPlace(state)).toEqual({ core: "home", session });
+  const seen = owner.statuses.length;
+  await link.ask({ type: "draft", session, text: "from the page" });
+  await until(() => owner.statuses.slice(seen).some((s) => s.type === "draft" && s.text === "from the page"));
+  const mine = owner.statuses.find((s) => s.type === "draft" && s.text === "from the page");
+  expect(mine).toMatchObject({ name: "phone" });
+
+  await owner.request({ type: "prompt", session, text: "go" });
+  await until(() => shownDrafts(state).length === 0);
 });

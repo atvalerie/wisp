@@ -184,7 +184,9 @@ export type Effect =
     }
   /** /share's people: runs `request` when there is one, then reads the devices and who has what. */
   | { kind: "shares"; request?: Extract<RequestBody, { type: "share_with" }> }
-  | { kind: "sessionNote"; request: NoteRequest };
+  | { kind: "sessionNote"; request: NoteRequest }
+  /** This prompt box's text, to the others attached to the session on the core `core` (kb/drafts.md). */
+  | { kind: "draft"; core: string; session: SessionId; text: string };
 
 /** A core in the introduce list: `ready`, `checking`, or why it is not available. `outcome` once sent. */
 export type IntroduceRow = {

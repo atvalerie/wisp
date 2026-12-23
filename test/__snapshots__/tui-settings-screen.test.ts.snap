@@ -71,6 +71,7 @@ exports[`elsewhere: the core's listener has its place, and what needs the core's
                      the port is taken
    core key          k3y-made-up
    showEmail         off
+   guests prompt in  Ask, Plan, Strict
    devices           /devices
 
  Interface
@@ -90,6 +91,5 @@ exports[`elsewhere: the core's listener has its place, and what needs the core's
    panelMaxRows      8
    queueMaxRows      4
    wheelLines        3
-   imageMaxRows      14
  enter - switch   r - rename   escape - back                                                           ↓ more"
 `;
