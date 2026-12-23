@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2026.12.4 (2026-12-23)
+
 - Codex runs in wisp beside Claude Code. `[profiles.NAME] agent = "codex"` makes an account Codex's, or add one in /settings, and `[agent] profile = "NAME"` starts new sessions on it. It needs `codex` installed and signed in
 - Claude can have Codex do a task as its subagent, and Codex can have Claude. Ask for it by name. You're asked before it starts
 - Model, effort and mode are remembered for each agent on its own
