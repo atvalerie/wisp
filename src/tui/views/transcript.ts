@@ -358,7 +358,7 @@ function itemRows(item: Item, ctx: Ctx, width: number, prefix: Span[], rows: Row
       );
       if (open) {
         for (const line of markdown(item.text, inner - 2, glyphs, { fg: "textMute" }))
-          push([decor({ text: "  " }), ...line]);
+          push([decor({ text: "  " }), ...line], { target: item.id });
       }
       return;
     }

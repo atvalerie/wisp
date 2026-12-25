@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- /update on Windows downloads the new release and swaps it in, and so does a downloaded wisp on Linux
+- A click anywhere inside an open tool call or thinking block closes it
+
 ## 2026.12.8 (2026-12-25)
 
 - A session shared with a pool keeps the account you picked, for your prompts and for messages from other sessions. Only pool members' turns move to the pool's accounts, and a move off a Nexus account no longer keeps the Nexus model

@@ -77,6 +77,13 @@ test("a click without a drag still expands the tool call and copies nothing", ()
   expect(effects).toEqual([]);
   expect(state.selection).toBeUndefined();
   expect(shot(state).text).toContain("▼ Read src/main.ts");
+  // A click anywhere inside the open block closes it again.
+  const inside = rowOf(state, "line 2");
+  expect(inside).toBeGreaterThan(y);
+  press(state, colOf(state, "line 2"), inside);
+  release(state, colOf(state, "line 2"), inside);
+  expect(shot(state).text).toContain("▶ Read src/main.ts");
+  expect(shot(state).text).not.toContain("line 2");
 });
 
 function wrapped() {

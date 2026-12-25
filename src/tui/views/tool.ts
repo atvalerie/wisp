@@ -78,7 +78,8 @@ export function toolRows(item: Item & { kind: "tool" }, ctx: Ctx, width: number,
   const asking = question && question.answer === undefined;
   const plan = asking && item.name === PLAN_TOOL;
   if (open || plan) {
-    for (const row of expandedRows(item, ctx, inner - 2)) push([pad, ...row.line], { target: row.target });
+    // A click anywhere in the open block closes it, except on its own targets such as "show all".
+    for (const row of expandedRows(item, ctx, inner - 2)) push([pad, ...row.line], { target: row.target ?? item.call });
   }
   if (asking) questionBlock(question, ctx, inner, push, item.name);
   for (const image of result?.images ?? []) {

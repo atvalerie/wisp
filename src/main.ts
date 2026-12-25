@@ -40,7 +40,7 @@ const USAGE = `usage:
   wisp tray --socket PATH --config FILE                     the tray icon (started by wisp itself, [core] tray)
   wisp stop [--socket PATH]                                 stop wisp on this computer
   wisp restart [--socket PATH] [--data DIR] [--force]       stop wisp on this computer and start it again
-  wisp update [--socket PATH]                               pull the newest wisp, or say where a built one is
+  wisp update [--socket PATH]                               pull the newest wisp, or download the newest release
   wisp changelog                                            what changed in wisp
   wisp version                                              this wisp's version and commit
   wisp relay [--listen HOST:PORT] [--files DIR] ...         run a relay (wisp relay --help)
@@ -381,6 +381,8 @@ async function ui(argv: string[], bare = false) {
 }
 
 const [command, ...argv] = process.argv.slice(2);
+// A program an update set aside can go once nothing runs from it (kb/update-download.md).
+if (process.platform === "win32") (await import("./update/download.ts")).clearAside(process.execPath);
 if (command === "relay") {
   await (await import("./relay/main.ts")).relayMain(argv);
   process.exit(0);

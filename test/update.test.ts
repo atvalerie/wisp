@@ -235,7 +235,7 @@ test("local changes or another branch are refused in a few words", async () => {
   });
 });
 
-test("wisp update in a checkout pulls it, and a built wisp only says how far behind it is", async () => {
+test("wisp update in a checkout pulls it, a built wisp downloads the release, and one following commits says how far behind it is", async () => {
   const { up, clone } = repos();
   writeFileSync(join(up, "a.txt"), "2");
   git(up, "commit", "-qam", "Second");
@@ -251,6 +251,17 @@ test("wisp update in a checkout pulls it, and a built wisp only says how far beh
   const released = fakeFetch({ [`${REPO}/releases/latest`]: { status: 200, body: { tag_name: "v2099.1.0" } } });
   expect(await updateCommand({ commit: { sha: SHA, date: "" }, folder: temp(), io, fetch: released.f })).toBe(0);
   expect(out[0]).toBe("2099.1.0 available");
+  out.length = 0;
+  // One run as wisp itself downloads the release's program over itself.
+  const exe = join(temp(), "wisp");
+  writeFileSync(exe, "old");
+  const download = {
+    fetch: (async () => new Response("x".repeat(1_200_000))) as unknown as typeof fetch,
+    version: async () => "wisp 2099.1.0\n",
+  };
+  const built = { commit: { sha: SHA, date: "" }, folder: temp(), io, fetch: released.f, exe, download };
+  expect(await updateCommand(built)).toBe(0);
+  expect(out).toEqual([`installed 2099.1.0 at ${exe}`, "updated: reopen wisp to use it"]);
   out.length = 0;
   const commits = temp();
   writeFileSync(join(commits, "config.toml"), '[update]\nfollow = "commits"\n');
@@ -334,7 +345,11 @@ test("install records the checkout that built the program, and a program from no
     record: { source: clone, path: join(bin, "wisp") },
     follow: "releases",
   });
-  expect(howToUpdate({ sha: SHA, date: "" }, folder, "win32")).toEqual({ kind: "told" });
+  // Windows has no install to rebuild: it takes the release's program.
+  expect(howToUpdate({ sha: SHA, date: "" }, folder, "win32", "C:\\wisp\\wisp.exe")).toEqual({
+    kind: "download",
+    exe: "C:\\wisp\\wisp.exe",
+  });
   expect(HOW_WORDS.installed).toBe("enter - pull, build and install");
   recordInstall(folder, join(temp(), "dist", "wisp"), join(bin, "wisp"));
   expect(installRecord(folder)).toBeUndefined();
@@ -343,6 +358,13 @@ test("install records the checkout that built the program, and a program from no
   recordInstall(folder, join(gone, "dist", "wisp"), join(bin, "wisp"));
   rmSync(gone, { recursive: true, force: true });
   expect(installRecord(folder)).toBeUndefined();
+  expect(howToUpdate({ sha: SHA, date: "" }, folder, "linux", "/opt/wisp")).toEqual({
+    kind: "download",
+    exe: "/opt/wisp",
+  });
+  // Nothing is built for a Mac, and a built wisp told to follow commits has no program to take.
+  expect(howToUpdate({ sha: SHA, date: "" }, folder, "darwin")).toEqual({ kind: "told" });
+  writeFileSync(join(folder, "config.toml"), '[update]\nfollow = "commits"\n');
   expect(howToUpdate({ sha: SHA, date: "" }, folder, "linux")).toEqual({ kind: "told" });
 });
 
