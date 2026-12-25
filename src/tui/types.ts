@@ -60,7 +60,8 @@ export type PanelKind =
   | "mcp"
   | "effort"
   | "stats"
-  | "share";
+  | "share"
+  | "rewind";
 
 /** A row of the picker: `action` runs a wisp command, otherwise `id` is what is chosen. */
 export type PanelRow = {
@@ -103,6 +104,11 @@ export type Panel = {
   pick?: string;
   /** The path `/send` sends to the computer picked here. */
   send?: string;
+  /**
+   * /rewind: files changed outside the agents, the prompts whose files were saved, and the prompt
+   * asked about while the overwrite waits for a yes.
+   */
+  rewind?: { changed: number; saved: number[]; confirm?: number };
   /** /mcp: the servers of the wisp config, the add form, the one asked about before removing. */
   /** `core`: Claude Code's own servers on this machine, of a session or of a folder. */
   mcp?: {
@@ -182,6 +188,8 @@ export type Effect =
         { type: "set_pool" | "delete_pool" | "list_pools" | "share_session" | "share_link" }
       >;
     }
+  /** /rewind: runs `request` when there is one, else lists the prompts into the picker. */
+  | { kind: "rewind"; request?: Extract<RequestBody, { type: "rewind" | "undo_rewind" }> }
   /** /share's people: runs `request` when there is one, then reads the devices and who has what. */
   | { kind: "shares"; request?: Extract<RequestBody, { type: "share_with" }> }
   | { kind: "sessionNote"; request: NoteRequest }

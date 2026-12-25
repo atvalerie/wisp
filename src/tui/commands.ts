@@ -7,6 +7,7 @@ import { openOverview, toggleSubagents } from "./overview.ts";
 import { openPanel } from "./panel.ts";
 import { removeQueued, runQueue, takeBack } from "./queue.ts";
 import { ownRefuses } from "./reach.ts";
+import { openRewind } from "./rewind.ts";
 import { askDelete, toggleArchived } from "./sessions.ts";
 import { closeSide, openSide, pickSubagent } from "./side.ts";
 import { type Effect, notice, openView, type State } from "./state.ts";
@@ -77,6 +78,9 @@ export function actMore(state: State, action: Action, target: Target, effects: E
       return true;
     case "stats":
       openStats(state, effects);
+      return true;
+    case "rewind":
+      openRewind(state, effects);
       return true;
   }
   return false;

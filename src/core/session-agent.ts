@@ -13,6 +13,7 @@ import type {
 } from "../protocol.ts";
 import type { CrossAgents } from "./cross-agents.ts";
 import type { AgentChoice, Driver } from "./driver.ts";
+import type { ConversationPoint } from "./rewind.ts";
 import { isCommand } from "./shared-session.ts";
 
 /** One agent of a session as its log builds it, with what the running core adds. */
@@ -59,6 +60,8 @@ export type Agent = {
   partial: Map<string, { kind: "message" | "thinking"; text: string; parent?: CallId; subagent?: SubagentId }>;
   subagents: Set<SubagentId>;
   driver?: Driver;
+  /** Where its conversation stood as the running turn ended, until `turn_ended` is recorded. */
+  point?: ConversationPoint;
   /** The other agents it has had work for it. */
   others?: CrossAgents;
 };

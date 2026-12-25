@@ -29,6 +29,7 @@ export const WISP_COMMANDS: { name: string; description: string; action: Action 
   { name: "/send", description: "send a file to another computer", action: "sendFile" },
   { name: "/mcp", description: "MCP servers of this computer", action: "mcp" },
   { name: "/stats", description: "who used how much", action: "stats" },
+  { name: "/rewind", description: "back to before a prompt", action: "rewind" },
   { name: "/archive", description: "archive the session", action: "archive" },
   { name: "/archived", description: "archived on or off", action: "toggleArchived" },
   { name: "/delete", description: "delete the session", action: "deleteSession" },

@@ -46,6 +46,7 @@ export { MAX_BUFFERED } from "./peer.ts";
 export type { Baseline };
 
 import type { CoreOptions } from "./core-options.ts";
+import { Snapshots } from "./snapshots.ts";
 
 export type { CoreInside, RemoteLayer } from "./remote-layer.ts";
 
@@ -175,6 +176,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     data,
     makeDriver: options.makeDriver,
     note,
+    snapshots: new Snapshots(data, options.git === undefined ? Bun.which("git") : options.git),
     get defaults() {
       return settings.hooks.defaults;
     },

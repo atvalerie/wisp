@@ -67,6 +67,11 @@ export type DriverOutput =
   | { type: "steered"; queued: QueuedId }
   /** A prompt given by `steer` that the agent will not take: it waits for the turn's end again. */
   | { type: "unsteered"; queued: QueuedId }
+  /**
+   * Where the conversation stands as a turn ends: the backend's own id for it, and its own point
+   * in it, for a rewind to go back to (kb/rewind.md). Sent just before `turn_ended`.
+   */
+  | { type: "conversation_point"; conversation: string; at: string }
   /** A title the backend made up for the conversation. The session decides whether to use it. */
   | { type: "title"; title: string }
   /** The account's usage limits as the backend reports them: every window it knows, not stored. */
@@ -100,6 +105,11 @@ export type DriverContext = {
   blobs: string;
   /** The backend's own conversation id from an earlier core, if one was remembered. */
   resume?: string;
+  /**
+   * A point `resume` reported in a `conversation_point`: the session was rewound, so the conversation
+   * goes on as a copy of `resume` cut after that point, the first time the backend opens it.
+   */
+  fork?: string;
   /** Applied whenever the backend process starts. */
   chosen: AgentChoice;
   remember(resume: string): void;

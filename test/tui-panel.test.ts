@@ -113,6 +113,7 @@ test("typing / lists wisp's commands, then the backend's; enter runs ours and in
     "/send",
     "/mcp",
     "/stats",
+    "/rewind",
     "/archive",
     "/archived",
     "/delete",

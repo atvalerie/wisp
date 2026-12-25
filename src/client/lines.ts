@@ -95,7 +95,9 @@ type ResultFor<T extends RequestBody["type"]> = T extends "list_sessions"
                                             ? Extract<Result, { type: "shares" }>
                                             : T extends "list_devices"
                                               ? Extract<Result, { type: "devices" }>
-                                              : Extract<Result, { type: "done" }>;
+                                              : T extends "rewind_points"
+                                                ? Extract<Result, { type: "rewind_points" }>
+                                                : Extract<Result, { type: "done" }>;
 
 export class CoreError extends Error {
   constructor(

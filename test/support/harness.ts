@@ -23,7 +23,15 @@ export async function startFake(dir: string, extra: Partial<CoreOptions> = {}) {
   if (socket.length > 100) throw new Error(`socket path too long: ${socket}`);
   const factory = fakeFactory();
   const notes: string[] = [];
-  const core: Core = await startCore({ data, socket, makeDriver: factory, note: (line) => notes.push(line), ...extra });
+  // No snapshots unless a test asks for them with `git`: each would run git before every prompt.
+  const core: Core = await startCore({
+    data,
+    socket,
+    makeDriver: factory,
+    note: (line) => notes.push(line),
+    git: null,
+    ...extra,
+  });
   return { core, data, socket, factory, notes, client: () => watch(connect(socket, "test")) };
 }
 

@@ -75,6 +75,10 @@ export function codexDriver(ctx: DriverContext, options: CodexOptions): Driver {
   /** Why wisp interrupted the turn by itself. */
   let stopWhy: string | undefined;
   let threadId = ctx.resume || undefined;
+  /** The turn to fork `threadId` after the first time it opens: the session was rewound (kb/rewind.md). */
+  let forkAt = ctx.fork || undefined;
+  /** The turn that just ended, for the point a rewind can come back to. */
+  let doneTurn: string | undefined;
   /** The mode in force: chosen, or what the person's own Codex config gives. */
   let modeNow: string | undefined;
   let beforePlan: string | undefined;
@@ -145,7 +149,17 @@ export function codexDriver(ctx: DriverContext, options: CodexOptions): Driver {
       threadId = undefined;
       ctx.emit({ type: "fresh", reason: "a guest's conversation is not kept when its process ends" });
     }
-    if (threadId) {
+    if (threadId && forkAt) {
+      const { dynamicTools: _, ...rest } = params;
+      // A copy, so the rewind can be taken back: `thread/revert` would cut the thread itself.
+      made.thread = await link
+        .request<ThreadOpened>("thread/fork", { threadId, lastTurnId: forkAt, excludeTurns: true, ...rest })
+        .catch((error: Error) => {
+          ctx.emit({ type: "fresh", reason: `Codex could not go back to that turn: ${error.message}` });
+          return undefined;
+        });
+      forkAt = undefined;
+    } else if (threadId) {
       const { dynamicTools: _, ...rest } = params;
       made.thread = await link
         .request<ThreadOpened>("thread/resume", { threadId, excludeTurns: true, ...rest })
@@ -332,6 +346,10 @@ export function codexDriver(ctx: DriverContext, options: CodexOptions): Driver {
 
   function end(reason: EndReason, message?: string) {
     dropSteers();
+    const at = turnId ?? doneTurn;
+    const conversation = run?.thread?.thread.id ?? threadId;
+    if (at && conversation) ctx.emit({ type: "conversation_point", conversation, at });
+    doneTurn = undefined;
     turn = false;
     turnId = undefined;
     stopWhy = undefined;
@@ -351,6 +369,7 @@ export function codexDriver(ctx: DriverContext, options: CodexOptions): Driver {
 
   function turnDone(done: Turn) {
     turnId = undefined;
+    doneTurn = done.id;
     events.usage.durationMs += done.durationMs ?? 0;
     if (done.status === "interrupted") void stopCommands(events.interrupted());
     if (!turn) return;

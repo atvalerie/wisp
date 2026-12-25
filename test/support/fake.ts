@@ -91,6 +91,9 @@ export const LIMITS: LimitWindow[] = [
  * was given, answering each with "heard <text>", as Claude Code does after a tool call. `run hold`
  * runs it until cancel. A cancel gives back what was given and not taken. Only `run` takes `steer`.
  * `agents...` script subagents as the Claude driver reports them: see fake-subagents.ts.
+ * `put NAME TEXT` writes TEXT into the file NAME of the session's folder.
+ * Each turn ends with its point in the conversation, `t` and the driver's turn number. A driver
+ * told to fork goes on in the conversation `<resume>@<fork>`.
  * It starts on the chosen model and mode, `fake-1` and `default` when none was chosen, reports
  * the model as the backend resolves it, and refuses a model or effort that `MODELS` does not list.
  */
@@ -112,6 +115,7 @@ export function fakeDriver(ctx: DriverContext): Driver & {
   let handed: { queued: string; text: string }[] | undefined;
   let onGiven: (() => void) | undefined;
   const chosen: AgentChoice = { ...ctx.chosen };
+  const conversation = ctx.fork ? `${ctx.resume}@${ctx.fork}` : `fake-${ctx.session}`;
   const emit = (out: DriverOutput) => {
     if (!driver.stopped) ctx.emit(out);
   };
@@ -119,6 +123,7 @@ export function fakeDriver(ctx: DriverContext): Driver & {
     onCancel = undefined;
     onAnswer = undefined;
     handed = undefined;
+    emit({ type: "conversation_point", conversation, at: `t${turn}` });
     emit({ type: "turn_ended", reason, usage: USAGE });
     emit({ type: "agent_state", state: "ready" });
   };
@@ -130,7 +135,7 @@ export function fakeDriver(ctx: DriverContext): Driver & {
     if (!started) {
       started = true;
       emit({ type: "agent_state", state: "starting" });
-      ctx.remember(`fake-${ctx.session}`);
+      ctx.remember(conversation);
       const model = MODELS.find((m) => m.id === (chosen.model ?? "fake-1"));
       emit({ type: "agent_model", model: model?.resolved ?? model?.id ?? "fake-1" });
       emit({ type: "agent_mode", mode: chosen.mode ?? "default" });
@@ -206,6 +211,9 @@ export function fakeDriver(ctx: DriverContext): Driver & {
         emit({ type: "message", id: `m${n}`, text: "It is there." });
         return end("completed");
       }
+      case "put":
+        writeFileSync(join(ctx.cwd, arg ?? "put.txt"), text.trim().split(/\s+/).slice(2).join(" "));
+        return end("completed");
       case "count":
         for (let i = 0; i < Number(arg); i++) {
           emit({ type: "message", id: `m${n}.${i}`, text: String(i) });

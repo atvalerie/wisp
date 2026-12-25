@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type {
   Actor,
   AgentId,
@@ -15,6 +15,7 @@ import type {
   McpToolInfo,
   Profile,
   QueuedId,
+  Result,
   SessionId,
   SessionInfo,
   WorkChange,
@@ -23,6 +24,7 @@ import type {
 import { ANSWER_CHOICE } from "../protocol.ts";
 import { hideEmails } from "../wire/text.ts";
 import { nextFolders } from "./add-dir.ts";
+import { claudeForkPoint, claudeTranscript, siblingTranscripts } from "./claude-fork.ts";
 import type { GuestModes } from "./config.ts";
 import { CrossAgents } from "./cross-agents.ts";
 import type {
@@ -39,9 +41,19 @@ import type {
 import { type Log, openLog } from "./log.ts";
 import { type Backend, backendOf, DEFAULT_PROFILE, type ProfileSpec } from "./profiles.ts";
 import { checkAnswers } from "./questions.ts";
+import {
+  type ConversationPoint,
+  hiddenBy,
+  lastRewind,
+  RewindStore,
+  rewindPath,
+  rewindPoints,
+  visible,
+} from "./rewind.ts";
 import { type Agent, isRunning, newAgent, trackAgent } from "./session-agent.ts";
 import { notesBlock, notesPath, SessionNotes } from "./session-notes.ts";
 import { addressed, isCommand, missed, NAMES } from "./shared-session.ts";
+import type { Snapshots } from "./snapshots.ts";
 import type { SendFrom } from "./transfers.ts";
 
 export class WispError extends Error {
@@ -110,6 +122,8 @@ export type SessionHooks = {
   workerFolders?(device: string): string[];
   /** The tools of a device's worker's own MCP servers now (kb/worker-mcp.md). */
   workerTools?(device: string): McpToolInfo[];
+  /** The folder's files before each prompt, for a session on the core's machine (kb/rewind-snapshots.md). */
+  snapshots?: Snapshots;
   /** Runs a tool of a worker session on its worker's device (workers.ts). */
   work?(
     device: string,
@@ -155,12 +169,19 @@ export class Session {
   private dirty = false;
   /** The notes everyone in the session edits, kept beside the log and never in it (kb/session-notes.md). */
   readonly notes: SessionNotes;
+  /** Where each agent's conversation can go back to (kb/rewind.md). */
+  private readonly rewinds: RewindStore;
+  /** A rewind or its undo is changing the files and the agents: no turn starts meanwhile. */
+  private rewinding = false;
+  /** The session is shutting down: nothing more is saved. */
+  private closing = false;
 
   private constructor(
     readonly id: SessionId,
     private readonly log: Log,
     private readonly hooks: SessionHooks,
   ) {
+    this.rewinds = new RewindStore(rewindPath(hooks.data, id));
     for (const event of log.events) this.track(event);
     this.notes = new SessionNotes(notesPath(hooks.data, id), id, (message) => {
       for (const subscriber of this.subscribers) subscriber(message);
@@ -508,7 +529,7 @@ export class Session {
   }
 
   get busy(): boolean {
-    return [...this.agents.values()].some((a) => a.turn);
+    return this.rewinding || [...this.agents.values()].some((a) => a.turn);
   }
 
   private start(agent: Agent, by: Actor, text: string, images?: Image[], queued?: QueuedId, retry = false): number {
@@ -556,10 +577,167 @@ export class Session {
     // The log keeps the prompt as typed: the notes go to the agent only (kb/notes-to-agent.md).
     const notes = this.notes.takeForAgent(agent.id);
     const given = notes.length ? notesBlock(notes) + told : told;
-    if (moving) void this.moveThenPrompt(agent, wanted!, given, images, reason);
-    else if (behind) void this.catchUpThenPrompt(agent, behind, given, images);
-    else agent.driver.prompt(given, images);
+    const go = () => {
+      if (moving) void this.moveThenPrompt(agent, wanted!, given, images, reason);
+      else if (behind) void this.catchUpThenPrompt(agent, behind, given, images);
+      else agent.driver!.prompt(given, images);
+    };
+    const snapshots = this.snapshots;
+    if (snapshots) void this.saveThenGo(snapshots, agent, event.seq, go);
+    else go();
     return event.seq;
+  }
+
+  /** The folder's files are saved before the agent has the prompt, so a rewind can bring them back. */
+  private async saveThenGo(snapshots: Snapshots, agent: Agent, seq: number, go: () => void) {
+    await snapshots.take(this.cwd, this.id, `p${seq}`).catch((error: Error) => {
+      this.hooks.note(`${this.id} files not saved: ${error.message}`);
+    });
+    if (this.closed || !agent.turn) return;
+    // Cancelled while the files were saved: the agent never had the prompt.
+    if (this.log.events.slice(seq).some((e) => e.type === "cancel_requested" && e.agent === agent.id)) {
+      this.endTurn(agent, CORE, { type: "turn_ended", reason: "cancelled" });
+      return;
+    }
+    go();
+  }
+
+  /** Snapshots of this session's folder: none for a folder on another computer, or without git. */
+  private get snapshots(): Snapshots | undefined {
+    const snapshots = this.hooks.snapshots;
+    return !this.worker && snapshots?.on ? snapshots : undefined;
+  }
+
+  /** The prompts a rewind can go back to before, and what it would do to the files (kb/rewind.md). */
+  async rewindPoints(): Promise<Extract<Result, { type: "rewind_points" }>> {
+    const snapshots = this.snapshots;
+    const none = new Set<string>();
+    const names = snapshots ? await snapshots.names(this.cwd, this.id).catch(() => none) : none;
+    const points = rewindPoints(this.log.events, (seq) => names.has(`p${seq}`));
+    let changed = 0;
+    if (snapshots && names.has("end"))
+      changed = (await snapshots.changed(this.cwd, this.id, "end").catch(() => 0)) ?? 0;
+    return { type: "rewind_points", points, files: !!snapshots, changed, undo: !!this.undoable() };
+  }
+
+  /**
+   * Goes back to just before the prompt at seq `to`: the folder as it was then, saved first so this
+   * can be taken back, and each agent's conversation at its last turn before it (kb/rewind.md).
+   */
+  async rewind(by: Actor, to: number): Promise<void> {
+    if (this.busy) throw new WispError("turn_running", "a turn is running: rewind once it ends");
+    const target = this.log.events[to];
+    const hidden = hiddenBy(this.log.events);
+    if (target?.type !== "prompt" || target.by.kind !== "user" || hidden(to)) {
+      throw new WispError("bad_request", `no prompt to rewind to at ${to}`);
+    }
+    this.rewinding = true;
+    try {
+      const snapshots = this.snapshots;
+      let files = false;
+      if (snapshots && (await snapshots.names(this.cwd, this.id)).has(`p${to}`)) {
+        // A folder too big to save now is left as it is: without the save the rewind could not be taken back.
+        if (await snapshots.take(this.cwd, this.id, "undo")) {
+          await snapshots.restore(this.cwd, this.id, `p${to}`);
+          await snapshots.copy(this.cwd, this.id, `p${to}`, "end");
+          files = true;
+        }
+      }
+      const before = this.readResumes();
+      const resumes: Record<AgentId, string> = {};
+      const fork: Record<AgentId, string> = {};
+      for (const agent of this.agents.values()) {
+        const point = this.rewinds.pointBefore(agent.id, to, hidden) ?? this.foundPoint(agent, before[agent.id], to);
+        if (!point) continue;
+        resumes[agent.id] = point.conversation;
+        fork[agent.id] = point.at;
+      }
+      await this.stopAgents();
+      if (this.closed) return;
+      this.writeResumes(resumes);
+      this.rewinds.rewound(this.log.events.length, before, fork);
+      this.record(by, { type: "rewound", to, files });
+      this.closeAllSubagents();
+    } finally {
+      this.rewinding = false;
+    }
+  }
+
+  /**
+   * Where Claude's conversation stood before the prompt at `to`, read from its transcripts when wisp
+   * kept no point there, as for turns from before points were kept (kb/rewind-points.md): after the
+   * last prompt kept, in the conversation now, one wisp knew, or another of the same folder.
+   */
+  private foundPoint(agent: Agent, conversation: string | undefined, to: number): ConversationPoint | undefined {
+    if (agent.backend !== "claude") return undefined;
+    const hidden = hiddenBy(this.log.events);
+    const own = this.log.events.filter(
+      (e): e is Extract<Event, { type: "prompt" }> =>
+        e.type === "prompt" && e.agent === agent.id && e.by.kind === "user" && !hidden(e.seq),
+    );
+    const kept = own.filter((e) => e.seq < to);
+    const last = kept.at(-1);
+    if (!last) return undefined;
+    const earlier = kept.at(-2)?.text;
+    const dir = this.hooks.profiles?.spec(agent.profile ?? this.profileOf())?.dir;
+    const known = [conversation, ...this.rewinds.conversations(agent.id)].filter((c): c is string => !!c);
+    const files = known.flatMap((c) => claudeTranscript([dir], c) ?? []);
+    const others = files[0] ? siblingTranscripts(files[0]).filter((f) => !files.includes(f)) : [];
+    for (const file of [...files, ...others]) {
+      // A transcript wisp did not know must hold the prompt before too.
+      const check = files.includes(file) ? undefined : earlier;
+      const at = claudeForkPoint(file, last.text, kept.length - 1, check);
+      if (at) return { conversation: basename(file, ".jsonl"), at };
+    }
+    return undefined;
+  }
+
+  /** Takes back the last rewind while nothing was prompted since: its files and the conversations before it. */
+  async undoRewind(by: Actor): Promise<void> {
+    if (this.busy) throw new WispError("turn_running", "a turn is running");
+    const last = this.undoable();
+    if (!last) throw new WispError("bad_request", "no rewind to take back");
+    const undo = this.rewinds.undoOf(last.seq)!;
+    this.rewinding = true;
+    try {
+      const snapshots = this.snapshots;
+      if (last.files && snapshots && (await snapshots.names(this.cwd, this.id)).has("undo")) {
+        await snapshots.restore(this.cwd, this.id, "undo");
+        await snapshots.copy(this.cwd, this.id, "undo", "end");
+        await snapshots.drop(this.cwd, this.id, "undo");
+      }
+      await this.stopAgents();
+      if (this.closed) return;
+      this.writeResumes(undo.resumes);
+      this.rewinds.undone(undo.fork);
+      this.record(by, { type: "rewind_undone", rewound: last.seq });
+      this.closeAllSubagents();
+    } finally {
+      this.rewinding = false;
+    }
+  }
+
+  private undoable() {
+    const last = lastRewind(this.log.events);
+    return last && this.rewinds.undoOf(last.seq) ? last : undefined;
+  }
+
+  /** Background subagents ended with their process. Said after the rewind, so the ones of turns still seen end there. */
+  private closeAllSubagents(): void {
+    for (const agent of this.agents.values()) this.closeSubagents(agent, "the session was rewound");
+  }
+
+  /** Ends every agent's process, so the next prompt starts each on the conversation it is to go on from. */
+  private async stopAgents(): Promise<void> {
+    for (const agent of this.agents.values()) {
+      const driver = agent.driver;
+      agent.driver = undefined;
+      agent.behind = undefined;
+      await driver?.stop();
+      if (!this.closed && isRunning(agent.state)) {
+        this.record(CORE, { type: "agent_state", agent: agent.id, state: "idle" });
+      }
+    }
   }
 
   /**
@@ -883,7 +1061,7 @@ export class Session {
     const named = addressed(text);
     const own = named?.backend === agent.backend ? named.rest : text;
     if (this.agents.size < 2 || isCommand(text)) return own;
-    const before = missed(this.log.events, agent.id, agent.heard);
+    const before = missed(visible(this.log.events), agent.id, agent.heard);
     return before ? `${before}\n\n${own}` : own;
   }
 
@@ -957,6 +1135,7 @@ export class Session {
   }
 
   async close(): Promise<void> {
+    this.closing = true;
     const all = [...this.agents.values()];
     // The others first: the agent's own end stops everything the session started.
     await Promise.all(all.map((a) => a.others?.stop()));
@@ -974,24 +1153,36 @@ export class Session {
     return agent;
   }
 
-  private startDriver(agent: Agent): Driver {
+  /** Each agent's own conversation id, as its backend last told it. */
+  private readResumes(): Record<AgentId, string> {
     const sidecar = sidecarPath(this.hooks.data, this.id);
-    const read = (): Record<AgentId, string> => (existsSync(sidecar) ? JSON.parse(readFileSync(sidecar, "utf8")) : {});
+    return existsSync(sidecar) ? JSON.parse(readFileSync(sidecar, "utf8")) : {};
+  }
+
+  private writeResumes(resumes: Record<AgentId, string>): void {
+    writeFileSync(sidecarPath(this.hooks.data, this.id), JSON.stringify(resumes), { mode: 0o600 });
+  }
+
+  private startDriver(agent: Agent): Driver {
     const backend = agent.backend as Backend;
     agent.others ??= this.othersOf(agent);
     const offered = backend === "codex" || !agent.others.refused();
+    const fork = this.rewinds.forkOf(agent.id);
     return this.hooks.makeDriver(backend, {
       ...this.place(backend),
       agent: agent.id,
-      resume: read()[agent.id],
+      resume: this.readResumes()[agent.id],
+      ...(fork ? { fork } : {}),
       chosen: { ...agent.chosen },
       remember: (resume) => {
         if (this.closed) return;
+        // The backend opened a conversation of its own: any fork asked for is done.
+        this.rewinds.forked(agent.id);
         // Read again each time: the session's other agent keeps its own here too.
-        const resumes = read();
+        const resumes = this.readResumes();
         if (resumes[agent.id] === resume) return;
         resumes[agent.id] = resume;
-        writeFileSync(sidecar, JSON.stringify(resumes), { mode: 0o600 });
+        this.writeResumes(resumes);
       },
       emit: (out) => this.fromDriver(agent, out),
       // Codex's tools are set when its thread starts, so it has this one even while no other can be asked.
@@ -1107,6 +1298,10 @@ export class Session {
       }
       return;
     }
+    if (out.type === "conversation_point") {
+      agent.point = { conversation: out.conversation, at: out.at };
+      return;
+    }
     if (out.type === "fresh") {
       this.record({ kind: "agent", agent: agent.id }, { type: "agent_fresh", agent: agent.id, reason: out.reason });
       return;
@@ -1219,7 +1414,16 @@ export class Session {
     }
     agent.partial.clear();
     this.closeAsks(agent);
-    this.record(by, { ...end, agent: agent.id, profile: agent.profile ?? "default" });
+    const event = this.record(by, { ...end, agent: agent.id, profile: agent.profile ?? "default" });
+    if (agent.point) this.rewinds.point(agent.id, event.seq, agent.point);
+    agent.point = undefined;
+    // How the agents left the folder, to tell a change made outside them since (kb/rewind.md).
+    const snapshots = this.snapshots;
+    if (snapshots && !this.closing) {
+      snapshots.take(this.cwd, this.id, "end").catch((error: Error) => {
+        this.hooks.note(`${this.id} files not saved: ${error.message}`);
+      });
+    }
   }
 
   private closeAsks(agent: Agent): void {
@@ -1302,6 +1506,10 @@ export class Session {
       case "session_linked":
         this.linked = event.on;
         break;
+      case "rewound":
+      case "rewind_undone":
+        this.afterRewind(event.seq);
+        break;
       case "tool_result": {
         if (event.change) {
           this.changedFiles.add(event.change.path);
@@ -1317,6 +1525,29 @@ export class Session {
           const agent = this.agents.get(event.agent);
           if (agent) trackAgent(agent, event);
         }
+    }
+  }
+
+  /**
+   * What the session counts again from what is still seen once a rewind hid part of it or gave it
+   * back: the changed files, and what each agent heard of the others (kb/rewind.md).
+   */
+  private afterRewind(seq: number): void {
+    const seen = visible(this.log.events.slice(0, seq + 1));
+    this.changedFiles.clear();
+    this.added = 0;
+    this.removed = 0;
+    for (const e of seen) {
+      if (e.type !== "tool_result" || !e.change) continue;
+      this.changedFiles.add(e.change.path);
+      this.added += e.change.added;
+      this.removed += e.change.removed;
+    }
+    for (const agent of this.agents.values()) {
+      const replay = newAgent(agent.id, agent.backend);
+      for (const e of seen) if ("agent" in e && e.agent === agent.id) trackAgent(replay, e);
+      agent.heard = replay.heard;
+      agent.told = undefined;
     }
   }
 }
@@ -1338,6 +1569,7 @@ export function logPath(data: string, id: SessionId): string {
 export function removeSessionFiles(data: string, id: SessionId): void {
   const paths = [
     logPath(data, id),
+    rewindPath(data, id),
     notesPath(data, id),
     sidecarPath(data, id),
     join(data, "blobs", id),

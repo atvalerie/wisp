@@ -1,5 +1,5 @@
 import { responseNamer } from "../client/accounts.ts";
-import type { Landmark } from "../client/landmarks.ts";
+import { type Landmark, rewoundText } from "../client/landmarks.ts";
 import { plainLine } from "../client/plain.ts";
 import { type Item, inner, type Subagent, type Turn } from "../client/transcript.ts";
 import type { Profile } from "../protocol.ts";
@@ -248,6 +248,8 @@ function mark(m: Landmark | FileMark, profiles: Profile[]): HTMLElement {
     text = `compacted ${how}  ${size}`;
   } else if (m.kind === "profile") {
     text = `profile ${label(m.profile)}   ${m.reason}`;
+  } else if (m.kind === "rewound") {
+    text = rewoundText(m);
   } else {
     text = `context not carried over   ${m.reason}`;
   }

@@ -50,6 +50,8 @@ export type CoreOptions = {
   workerGraceMs?: number;
   /** How often the config file is looked at, in ms. */
   watchMs?: number;
+  /** The git program that saves sessions' files before each prompt (kb/rewind-snapshots.md). Null: none, so nothing is saved. */
+  git?: string | null;
   /** Starts the remote side once the core runs: pairing, devices and the encrypted listener. */
   remoteLayer?(core: CoreInside): RemoteLayer;
 };

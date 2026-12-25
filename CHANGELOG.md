@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- /rewind goes back to before one of the session's prompts: the conversation of both agents and the folder's files, saved before each prompt. "Undo the last rewind" brings it all back, and you're asked first when files changed by hand would be overwritten
+
 ## 2026.12.6 (2026-12-24)
 
 - A guest who is refused sees why, such as the session running in a mode that doesn't ask before tools

@@ -273,11 +273,24 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       }
       return session.close().then(() => {
         removeSessionFiles(ctx.data, r.session);
+        const { cwd, worker } = session.origin();
+        if (!worker) ctx.hooks.snapshots?.drop(cwd, r.session).catch(() => {});
         ctx.note(`session ${r.session} deleted`);
         ctx.broadcast({ type: "session_deleted", session: r.session }, owner);
         return done;
       });
     }
+    case "rewind_points":
+      return find(ctx, r.session).rewindPoints();
+    case "rewind":
+      need(Number.isInteger(r.to), "rewind needs to, the seq of a prompt");
+      return find(ctx, r.session)
+        .rewind(by, r.to)
+        .then(() => done);
+    case "undo_rewind":
+      return find(ctx, r.session)
+        .undoRewind(by)
+        .then(() => done);
     case "answer":
       need(typeof r.ask === "string" && typeof r.choice === "string", "answer needs ask and choice");
       find(ctx, r.session).answer(by, r.ask, r.choice, r.answers);

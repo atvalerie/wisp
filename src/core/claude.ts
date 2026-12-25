@@ -329,6 +329,10 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   const reported = (mode: string) => (away && chosen.mode === BYPASS && mode === "default" ? BYPASS : mode);
   /** The conversation to resume at the next start. Cleared when it could not follow a profile change. */
   let resumeId = ctx.resume || undefined;
+  /** Where to cut `resumeId` the first time it is resumed: the session was rewound (kb/rewind.md). */
+  let forkAt = ctx.fork || undefined;
+  /** The last entry of the conversation Claude Code told of: where a rewind forks it (sdk.d.ts resumeDropsTurn). */
+  let lastEntry: string | undefined;
   const specOf = (id: string): ProfileSpec =>
     ctx.profileSpec?.(id) ?? options.profiles?.find((p) => p.id === id) ?? { id };
   const profile = (): ProfileSpec => specOf(chosen.profile ?? DEFAULT_PROFILE);
@@ -419,6 +423,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
       stderr = (stderr + data).slice(-2000);
     };
     const resume = claudeSession ?? resumeId;
+    const fork = !claudeSession && resume && forkAt ? { resumeSessionAt: forkAt, forkSession: true } : {};
+    lastEntry = undefined;
     costBase = resume ? undefined : 0;
     starting = true;
     ctx.emit({ type: "agent_state", state: "starting" });
@@ -460,6 +466,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         ...(append ? { extraArgs: { "append-system-prompt": append } } : {}),
         pathToClaudeCodeExecutable: claudeProgram(),
         resume,
+        // A copy cut after the kept turn's last entry, so the rewind can be taken back (kb/rewind.md).
+        ...fork,
         // Folders beside the session's, on this machine only (kb/add-dir.md).
         ...(!ctx.worker && chosen.folders?.length ? { additionalDirectories: chosen.folders } : {}),
         model: chosen.model,
@@ -563,6 +571,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
 
   function end(reason: EndReason, message?: string, usage?: Usage) {
     turn = false;
+    if (claudeSession && lastEntry)
+      ctx.emit({ type: "conversation_point", conversation: claudeSession, at: lastEntry });
     const all = spentBefore && usage ? addUsage(spentBefore, usage) : (usage ?? spentBefore);
     spentBefore = undefined;
     ctx.emit({ type: "turn_ended", reason, message, usage: all });
@@ -628,6 +638,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
       case "system":
         if (m.subtype === "init") {
           claudeSession = m.session_id;
+          forkAt = undefined;
           ctx.remember(m.session_id);
           ctx.emit({ type: "agent_model", model: m.model });
           modeNow = reported(m.permissionMode);
@@ -642,6 +653,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           modeNow = reported(m.permissionMode);
           ctx.emit({ type: "agent_mode", mode: modeNow });
         } else if (m.subtype === "compact_boundary") {
+          lastEntry = m.uuid;
           const { trigger, pre_tokens, post_tokens } = m.compact_metadata;
           context = undefined;
           ctx.emit({
@@ -713,6 +725,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           signedIn.delete(configDir());
         }
         if (m.error === "rate_limit") ctx.emit({ type: "limit_status", rejected: true });
+        if (!parent) lastEntry = m.uuid;
         if (!parent) for (const uuid of m.user_message_uuids ?? []) takeSteer(uuid);
         if (!parent && m.message.usage && context?.model === m.message.model) {
           const used = requestSize(m.message.usage);
@@ -776,6 +789,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
       }
       case "user": {
         if (!parent) for (const steer of given.values()) steer.roundDone = true;
+        if (!parent && m.uuid) lastEntry = m.uuid;
         if (typeof m.message.content === "string") return;
         for (const block of m.message.content) {
           if (block.type === "tool_result") {
@@ -1007,6 +1021,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     if (!failed) return;
     claudeSession = undefined;
     resumeId = undefined;
+    forkAt = undefined;
     ctx.remember("");
     ctx.emit({ type: "fresh", reason: `the conversation could not be carried to the profile ${id}: ${failed}` });
   }

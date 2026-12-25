@@ -15,6 +15,7 @@ import { noteRows } from "./note.ts";
 import { openOverview, overviewKey, overviewRows, showSubagent } from "./overview.ts";
 import { profileRows } from "./pickers.ts";
 import { offered } from "./reach.ts";
+import { chooseRewind } from "./rewind.ts";
 import { chooseShare, shareRows } from "./share.ts";
 import { WISP_COMMANDS } from "./slash.ts";
 import { type Effect, notice, openView, type PanelKind, type PanelRow, pickerAgent, type State } from "./state.ts";
@@ -43,6 +44,7 @@ const TITLES: Record<PanelKind, string> = {
   effort: "Effort",
   stats: "Stats",
   share: "Share with",
+  rewind: "Rewind",
 };
 
 /** Opens a picker under the prompt box. The prompt is kept and becomes the filter until it closes. */
@@ -231,6 +233,12 @@ export function choose(
   if (panel.kind === "invite") return makeInvite(state, row.id === "all" ? "all" : "own", effects);
   if (panel.kind === "effort") return chooseEffort(state, row, effects);
   if (panel.kind === "share") return chooseShare(state, row, effects);
+  if (panel.kind === "rewind") {
+    // The picker stays open for its question, with the prompt kept aside as it was.
+    state.panel = panel;
+    state.editor = ed.emptyEditor();
+    return chooseRewind(state, row, effects);
+  }
   const change: Change = {};
   const said: string[] = [];
   if (!row.current) {

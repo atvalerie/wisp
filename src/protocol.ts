@@ -76,6 +76,13 @@ export type EventBody =
   /** A link lets anyone who holds it in, or no longer does (kb/session-links.md). Never the link itself. */
   | { type: "session_linked"; on: boolean }
   /**
+   * By a person: the conversation went back to before the prompt at seq `to`. Clients hide the events
+   * from `to` up to this one. `files`: the folder went back to how it was then too (kb/rewind.md).
+   */
+  | { type: "rewound"; to: number; files: boolean }
+  /** The rewind at seq `rewound` was taken back: what it hid shows again, and its files came back. */
+  | { type: "rewind_undone"; rewound: number }
+  /**
    * `parent`: the Agent tool call whose subagent wrote it. `subagent`: that subagent, when the
    * backend said which. A client that ignores both shows it flat.
    */
@@ -496,7 +503,13 @@ export type RequestBody =
    * `DRAFT_MAX` characters. Empty: nothing now. Goes to the others attached as `draft`, never logged
    * (kb/drafts.md).
    */
-  | { type: "draft"; session: SessionId; text: string };
+  | { type: "draft"; session: SessionId; text: string }
+  /** The prompts a rewind can go back to. Replies `rewind_points` (kb/rewind.md). */
+  | { type: "rewind_points"; session: SessionId }
+  /** Back to just before the prompt at seq `to`: its files and the conversation. Refused while a turn runs. */
+  | { type: "rewind"; session: SessionId; to: number }
+  /** Takes back the last rewind, while no prompt has run since. */
+  | { type: "undo_rewind"; session: SessionId };
 
 /** The longest a draft may be, in UTF-16 code units. */
 export const DRAFT_MAX = 2000;
@@ -851,8 +864,17 @@ export type Result =
   | { type: "stats"; people: StatsPerson[]; accounts: StatsAccount[] }
   | { type: "session_note"; note: SessionNote }
   | { type: "session_note_edited"; version: number }
+  /**
+   * Newest first. `files`: the session's files are saved before each prompt (not on another
+   * computer, nor without git). `saved`: this prompt's were. `changed`: files that differ from
+   * how the agents left them. `undo`: the last rewind can be taken back.
+   */
+  | { type: "rewind_points"; points: RewindPoint[]; files: boolean; changed: number; undo: boolean }
   | { type: "session_note_behind"; note: SessionNote }
   | ({ type: "core_info" } & CoreInfo);
+
+/** A person's prompt a rewind can go back to before. `text` is cut to 200 characters. */
+export type RewindPoint = { seq: number; at: number; by: string; text: string; saved: boolean };
 
 /** Tokens as stats show them. `input` holds cache writes and the subagents' tokens too. `cacheRead`: cache in. */
 export type StatsTokens = { input: number; output: number; cacheRead: number };

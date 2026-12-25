@@ -22,6 +22,8 @@ export class Transcript {
   #questions = new Map<AskId, Item & { kind: "question" }>();
   #subagents = new Map<string, Subagent>();
   #streaming = new Set<string>();
+  /** The turns each rewind hid, by the seq of its `rewound`, until it is taken back. */
+  #rewound = new Map<number, Turn[]>();
 
   /** The agent prompts go to. */
   get agent(): AgentView | undefined {
@@ -179,6 +181,20 @@ export class Transcript {
       // A line between items, not part of a turn: landmarks.ts.
       case "file_received":
         return;
+      // The events from `to` on are hidden: every turn from there ended before the rewind (kb/rewind.md).
+      case "rewound": {
+        const from = this.turns.findIndex((t) => t.seq >= e.to);
+        if (from !== -1) this.#rewound.set(e.seq, this.turns.splice(from));
+        this.#recount();
+        return;
+      }
+      case "rewind_undone": {
+        const back = this.#rewound.get(e.rewound) ?? [];
+        this.#rewound.delete(e.rewound);
+        this.turns = [...this.turns, ...back].sort((a, b) => a.seq - b.seq);
+        this.#recount();
+        return;
+      }
     }
     const turn = this.#open(e.agent) ?? this.#late(e);
     if (!turn) return;
@@ -285,6 +301,27 @@ export class Transcript {
         if (agent && e.usage) agent.usage = addUsage(agent.usage, e.usage);
         return;
       }
+    }
+  }
+
+  /** The changed files and each agent's spend, from the turns still seen. */
+  #recount() {
+    this.files = {};
+    for (const agent of Object.values(this.agents)) agent.usage = emptyUsage();
+    const count = (items: Item[]) => {
+      for (const item of items) {
+        const change = item.kind === "tool" ? item.result?.change : undefined;
+        if (change) {
+          const file = this.files[change.path] ?? { added: 0, removed: 0 };
+          this.files[change.path] = { added: file.added + change.added, removed: file.removed + change.removed };
+        }
+        count(inner(item));
+      }
+    };
+    for (const turn of this.turns) {
+      count(turn.items);
+      const agent = this.agents[turn.agent];
+      if (agent && turn.ended?.usage) agent.usage = addUsage(agent.usage, turn.ended.usage);
     }
   }
 

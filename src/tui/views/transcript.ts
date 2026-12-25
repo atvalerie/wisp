@@ -1,4 +1,5 @@
 import { agentName } from "../../client/accounts.ts";
+import { rewoundText } from "../../client/landmarks.ts";
 import type { Item, Subagent, Transcript, Turn } from "../../client/transcript.ts";
 import { sizeText } from "../../files/names.ts";
 import type { Actor } from "../../protocol.ts";
@@ -61,6 +62,10 @@ export function memo(item: object, key: string, settings: Settings, make: () => 
 /** Every row of a session's transcript at `width` cells. The pane shows a window of them. */
 export function transcriptRows(t: Transcript, ctx: Ctx, width: number): Row[] {
   const rows: Row[] = [];
+  // Before the first turn: a rewind to the first prompt leaves only its own line.
+  const leading = (ctx.marks ?? []).filter((c) => c.turn === -1);
+  for (const c of leading) rows.push({ line: markLine(c, width, ctx.settings.glyphs) });
+  if (leading.length && t.turns.length) rows.push({ line: [] });
   t.turns.forEach((turn, n) => {
     if (n > 0) rows.push({ line: [] });
     turnRows(turn, ctx, width, rows);
@@ -168,6 +173,7 @@ function markText(c: Landmark): string {
   }
   if (c.kind === "profile") return `profile ${c.profile}   ${clean(c.reason)}`;
   if (c.kind === "file") return `${clean(c.from)} sent ${clean(c.name)}   ${sizeText(c.bytes)}   ${clean(c.path)}`;
+  if (c.kind === "rewound") return clean(rewoundText(c));
   return `context not carried over   ${clean(c.reason)}`;
 }
 

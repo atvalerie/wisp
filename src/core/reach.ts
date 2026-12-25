@@ -85,6 +85,10 @@ export const OWN_RULES: Record<RequestBody["type"], OwnRule> = {
   delete_session_note: "shared",
   set_session_note_agent: "shared",
   draft: "shared",
+  // Only its own session: a rewind changes the files and the conversation for everyone in it (kb/rewind.md).
+  rewind_points: "session",
+  rewind: "session",
+  undo_rewind: "session",
 };
 
 type Around = {

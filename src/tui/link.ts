@@ -25,6 +25,7 @@ import { poolRequest, sharesRequest } from "./pools.ts";
 import { homePlace } from "./reach.ts";
 import { elsewhere, napper, refusedNow } from "./refusal.ts";
 import { startChoice } from "./remember.ts";
+import { rewindRequest } from "./rewind.ts";
 import { sendFileRequest } from "./send-file.ts";
 import { removeSession } from "./sessions.ts";
 import { configTaken } from "./settings-edit.ts";
@@ -354,6 +355,9 @@ export function startLink(state: State, opts: LinkOptions) {
           return opts.changed();
         case "shares":
           await sharesRequest(state, c, effect);
+          return opts.changed();
+        case "rewind":
+          await rewindRequest(state, c, effect);
           return opts.changed();
         case "newFolder":
           return await newFolderRequest(state, c, effect);
