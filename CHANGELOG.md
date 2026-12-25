@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2026.12.10 (2026-12-25)
+
 - One line installs wisp: install.sh on Linux, install.ps1 on Windows, which also puts it on your PATH
 - A guest can pick any account you gave it, in its own sessions and in ones shared with its pool. The rest show as unavailable
 
