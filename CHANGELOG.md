@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2026.12.7 (2026-12-25)
+
 - /rewind goes back to before one of the session's prompts: the conversation of both agents and the folder's files, saved before each prompt. "Undo the last rewind" brings it all back, and you're asked first when files changed by hand would be overwritten
 - A pool's page on /devices makes an invite: whoever joins with it pairs and lands in that pool
 - Idle compaction in /settings: a Claude session left with a large context compacts shortly before its prompt cache expires, so coming back later doesn't pay to cache it all again. It's off by default
