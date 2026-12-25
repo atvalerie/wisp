@@ -2,8 +2,10 @@
 // folder, sign-in, account and models. What the agent itself does stays its driver's.
 import { join } from "node:path";
 import type { Account, ModelOption } from "../protocol.ts";
+import type { UsageAnswer } from "./driver.ts";
 import { claudeModelId, codexCan, codexSlug, savedModels, writeGatewayFolder } from "./gateway-folder.ts";
 import { knownStatus, type NexusModel, nexusArgs, nexusModels, nexusProgram, nexusStatus } from "./nexus.ts";
+import { forgetNexusUsage, nexusUsage } from "./nexus-usage.ts";
 import type { ProfileSpec } from "./profiles.ts";
 
 /** Gives each gateway profile its folder under `<data>/gateways/` and writes it. Returns what failed. */
@@ -62,6 +64,14 @@ export function nexusListed(spec: ProfileSpec): Promise<NexusModel[]> {
 
 export function gatewayForget(spec: ProfileSpec) {
   kept.delete(spec.dir ?? spec.id);
+  forgetNexusUsage(spec.gateway?.home);
+}
+
+/** The Nexus pass windows, or nothing while Nexus cannot run. */
+export async function gatewayUsage(spec: ProfileSpec): Promise<UsageAnswer> {
+  if (gatewayProblem(spec)) return { nothing: true };
+  const windows = await nexusUsage(spec.gateway?.home);
+  return windows.length ? { windows } : { nothing: true };
 }
 
 /** The picker's rows: Nexus's models in the agent's own ids, the profile's model first if Nexus lists none. */

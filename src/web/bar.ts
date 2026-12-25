@@ -8,7 +8,7 @@ import { runningSubagents } from "../client/transcript.ts";
 import { isAway, whereRuns } from "../client/workers.ts";
 import type { LimitWindow, StandingWindow } from "../protocol.ts";
 import { DEFAULTS } from "../tui/defaults.ts";
-import { meter, modelRole, readableModel, resetTime, tokens, windowLabel } from "../tui/views/parts.ts";
+import { leftPercent, meter, modelRole, readableModel, resetTime, tokens, windowLabel } from "../tui/views/parts.ts";
 
 import { ownCore } from "./cores.ts";
 import { type Child, h } from "./dom.ts";
@@ -270,8 +270,8 @@ function limits(state: WebState): { name: string; el: Child }[] {
   const mine = state.standing[agentOf(state)?.profile ?? "default"] ?? [];
   if (mine.length) return standingParts(state, mine);
   return shownWindows(state).map((w) => {
-    const left = Math.max(0, Math.min(100, Math.round(100 - w.usedPercent)));
-    const bar = meter(left / 100, glyphs, layout.meterUsedFirst);
+    const left = leftPercent(w.usedPercent);
+    const bar = meter(Number(left) / 100, glyphs, layout.meterUsedFirst);
     return {
       name: w.name,
       el: h(

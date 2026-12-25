@@ -148,7 +148,7 @@ export type EventBody =
     }
   /**
    * `call`: the Agent tool call that started it. `parent`: the subagent that started it, when nested.
-   * `description`: at most 200 characters. `kind`: its agent type, as "general-purpose".
+   * `description`: at most 200 characters. `kind`: its agent type, as "general-purpose". `model`: when known at its start.
    * `background`: it runs on after the call returned and can outlive the turn.
    */
   | {
@@ -159,12 +159,15 @@ export type EventBody =
       parent?: SubagentId;
       description: string;
       kind?: string;
+      model?: string;
       background?: boolean;
     }
   /**
    * `outcome` "lost": no end was reported (the process ended, the core stopped or the turn ended),
    * and `message` says which. `summary`: its last report, at most 2000 characters.
    */
+  /** The model a subagent runs, once its agent says and again if it changes. */
+  | { type: "subagent_model"; agent: AgentId; subagent: SubagentId; model: string }
   | {
       type: "subagent_ended";
       agent: AgentId;

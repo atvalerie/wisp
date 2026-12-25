@@ -16,6 +16,7 @@ import {
   folderName,
   home,
   joined,
+  leftPercent,
   meter,
   modelRole,
   pill,
@@ -285,7 +286,7 @@ export function limitGroups(state: State, list: LimitWindow[], width?: number): 
   return windows
     .sort((a, b) => limits.indexOf(a.name) - limits.indexOf(b.name))
     .map((w) => {
-      const left = Math.max(0, Math.min(100, Math.round(100 - w.usedPercent)));
+      const left = leftPercent(w.usedPercent);
       const label = `${windowLabel(w.name, limitLabels)} `;
       let reset = w.resetsAt ? ` ${resetTime(w.resetsAt, state.now)}` : "";
       let size = 10;
@@ -294,7 +295,7 @@ export function limitGroups(state: State, list: LimitWindow[], width?: number): 
         if (width - rest() < 4) reset = "";
         size = Math.max(3, Math.min(10, width - rest()));
       }
-      const bar = meter(left / 100, glyphs, state.settings.layout.meterUsedFirst, size);
+      const bar = meter(Number(left) / 100, glyphs, state.settings.layout.meterUsedFirst, size);
       const group: Span[] = [
         { text: label, style: { fg: "textMute" } },
         ...bar.spans,

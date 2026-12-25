@@ -237,3 +237,36 @@ test("Claude Code's speed is the main request's output tokens over their streami
   expect(ended.usage.streamed!.ms).toBeLessThan(500);
   await driver.stop();
 });
+
+test("the first turn shows its context: the window and compact point are asked of Claude Code at its start", async () => {
+  using dir = tempDir();
+  const out: DriverOutput[] = [];
+  const seen: Seen = { pushed: [], interrupts: [], withdrawn: [] };
+  const played = recorded([init, requestStart("m1"), () => Bun.sleep(50)], seen, () => ({}));
+  const query = ((params: never) =>
+    Object.assign(played(params), {
+      getContextUsage: async () => ({
+        rawMaxTokens: 1_000_000,
+        totalTokens: 9000,
+        isAutoCompactEnabled: true,
+        autoCompactThreshold: 967_000,
+      }),
+    })) as unknown as typeof sdkQuery;
+  const ctx = {
+    session: "s",
+    agent: "a1",
+    cwd: dir.path,
+    blobs: dir.path,
+    chosen: {},
+    remember() {},
+    emit: (o: DriverOutput) => void out.push(o),
+  };
+  const driver = claudeDriver(ctx, { keepApiKey: false, query });
+  driver.prompt("go");
+  await until(() => out.some((o) => o.type === "agent_context"));
+  // The request that started meanwhile is the size, not Claude Code's count.
+  expect(out.filter((o) => o.type === "agent_context")).toEqual([
+    { type: "agent_context", usedTokens: 1, windowTokens: 1_000_000, compactAt: 967_000 },
+  ]);
+  await driver.stop();
+});

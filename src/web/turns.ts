@@ -4,7 +4,7 @@ import { plainLine } from "../client/plain.ts";
 import { type Item, inner, type Subagent, type Turn } from "../client/transcript.ts";
 import type { Profile } from "../protocol.ts";
 import { DEFAULTS } from "../tui/defaults.ts";
-import { cost, seconds, speed, tokens } from "../tui/views/parts.ts";
+import { cost, readableModel, seconds, speed, tokens } from "../tui/views/parts.ts";
 import { summaryGroups } from "../tui/views/subagent.ts";
 import { choiceText, consequence } from "./ask-card.ts";
 import { questionsForm } from "./ask-form.ts";
@@ -71,12 +71,8 @@ function subagent(sub: Subagent, ctx: TurnContext, ended: boolean): HTMLElement 
   const state = subagentState(e, ended);
   const cls = subagentClass(e);
   const u = e?.usage;
-  const spent = [
-    e?.model,
-    u && `${tokens(u.tokens)} tokens`,
-    u && `${u.toolUses} tool calls`,
-    u && seconds(u.durationMs),
-  ]
+  const model = sub.model ?? e?.model;
+  const spent = [u && `${tokens(u.tokens)} tokens`, u && `${u.toolUses} tool calls`, u && seconds(u.durationMs)]
     .filter(Boolean)
     .join("   ");
   const last = [...sub.items].reverse().find((i) => i.kind !== "question");
@@ -94,6 +90,7 @@ function subagent(sub: Subagent, ctx: TurnContext, ended: boolean): HTMLElement 
         !e && h("span", { class: "spin" }),
         h("span", { class: "sub-name", text: sub.description || "a subagent" }),
         sub.type && h("span", { class: "c-textMute", text: ` ${sub.type}` }),
+        model && h("span", { class: "c-textMute", text: ` ${readableModel(model)}` }),
       ),
       h("span", { class: `tool-state ${cls}`, text: state }),
       !open && spent && h("span", { class: "sub-line c-textMute", text: spent }),

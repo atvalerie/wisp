@@ -42,6 +42,7 @@ export type DriverOutput =
             | "asked"
             | "turn_ended"
             | "subagent_started"
+            | "subagent_model"
             | "subagent_ended";
         }
       >

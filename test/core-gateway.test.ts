@@ -222,7 +222,6 @@ test("a gateway profile's models are Nexus's in each agent's words, and it has n
   ]);
 
   const parts = backends({ keepApiKey: false, allowBypass: false });
-  expect(await parts.usage(claude)).toEqual({ nothing: true });
   expect(await parts.baseline(claude)).toMatchObject({ model: "deepseek-v4p1-flash-1017-ultrafast[1m]" });
   expect(await parts.baseline(codex)).toMatchObject({ model: "nexus/auto" });
   expect(await parts.account(claude)).toEqual({ email: EMAIL, provider: "fireworks" });

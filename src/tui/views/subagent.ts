@@ -82,13 +82,12 @@ function state(sub: Subagent, ctx: Ctx, ended: boolean): Span {
   return { text: `${e.outcome}${why}`, style: { fg: "warn" } };
 }
 
-/** Its model and what it spent, once it ended. */
+/** What it spent, once it ended. Its model is in its heading. */
 export function spent(sub: Subagent): string {
   const e = sub.ended;
   if (!e) return "";
   const u = e.usage;
   return [
-    e.model,
     u && `${tokens(u.tokens)} tokens`,
     u && `${u.toolUses} tool call${u.toolUses === 1 ? "" : "s"}`,
     u && seconds(u.durationMs),
@@ -171,7 +170,11 @@ export function subagentHead(sub: Subagent, ctx: Ctx, room: number, turnEnded: b
     marker = { text: ctx.side === sub.id ? glyphs.expanded : glyphs.collapsed, style: { fg } };
   }
   const said = state(sub, ctx, turnEnded);
-  const kind = sub.type ? `   ${sub.type}` : "";
+  const model = sub.model ?? sub.ended?.model;
+  const kind = [sub.type, model && readableModel(model)]
+    .filter(Boolean)
+    .map((t) => `   ${t}`)
+    .join("");
   const name = truncate(
     clean(sub.description) || "a subagent",
     Math.max(8, room - 2 - textWidth(kind) - textWidth(said.text) - 3),

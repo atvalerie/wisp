@@ -3,7 +3,7 @@ import { profileLabel } from "../client/accounts.ts";
 import { span, windowName } from "../client/limits-cli.ts";
 import { personNumbers, points, tokensText, usedText, windowHead } from "../client/stats.ts";
 import { DEFAULTS } from "../tui/defaults.ts";
-import { meter, resetTime } from "../tui/views/parts.ts";
+import { leftPercent, meter, resetTime } from "../tui/views/parts.ts";
 
 import { ownCore } from "./cores.ts";
 import { type Child, h } from "./dom.ts";
@@ -33,14 +33,14 @@ export function usageScreen(state: WebState): Child[] {
             "ul",
             { class: "windows" },
             known.windows.map((w) => {
-              const left = Math.max(0, Math.min(100, Math.round(100 - w.usedPercent)));
-              const bar = meter(left / 100, DEFAULTS.theme.glyphs, DEFAULTS.layout.meterUsedFirst, 20);
+              const left = leftPercent(w.usedPercent);
+              const bar = meter(Number(left) / 100, DEFAULTS.theme.glyphs, DEFAULTS.layout.meterUsedFirst, 20);
               return h(
                 "li",
                 { class: "window" },
                 h("span", { class: "w-name", text: windowName(w.name) }),
                 h("span", { class: "w-meter" }, spans(bar.spans)),
-                h("span", { class: `c-${bar.role} w-used`, text: `${Math.round(w.usedPercent)}% used` }),
+                h("span", { class: `c-${bar.role} w-used`, text: `${Number(w.usedPercent.toFixed(2))}% used` }),
                 w.resetsAt
                   ? h("span", {
                       class: "c-textMute",

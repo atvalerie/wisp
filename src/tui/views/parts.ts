@@ -70,6 +70,12 @@ export function tokens(n: number): string {
 }
 
 /** A limit window's label: the configured one, else its name without underscores, capped. */
+/** What is left of a window in percent, to two places with none shown when whole: "99.97", "62". */
+export function leftPercent(usedPercent: number): string {
+  const left = Math.max(0, Math.min(100, 100 - usedPercent));
+  return String(Number(left.toFixed(2)));
+}
+
 export function windowLabel(name: string, labels: Record<string, string>): string {
   return labels[name] ?? name.replace(/_/g, "").slice(0, 8);
 }

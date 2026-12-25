@@ -655,6 +655,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           forkAt = undefined;
           ctx.remember(m.session_id);
           ctx.emit({ type: "agent_model", model: m.model });
+          if (window === undefined && run) void learnWindow(run.q);
           modeNow = reported(m.permissionMode);
           ctx.emit({ type: "agent_mode", mode: modeNow });
           if (starting) {
@@ -911,6 +912,19 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         return;
       }
     }
+  }
+
+  /** The window and compact point before any turn ended, so the first one shows its context (kb/context-size.md). */
+  async function learnWindow(q: Query) {
+    const counted = await Promise.race([
+      q.getContextUsage({ detail: "summary" }),
+      Bun.sleep(2000).then(() => undefined),
+    ]).catch(() => undefined);
+    if (stopping || window !== undefined || !counted?.rawMaxTokens) return;
+    window = counted.rawMaxTokens;
+    compactAt = counted.isAutoCompactEnabled ? counted.autoCompactThreshold : undefined;
+    const usedTokens = context?.used ?? counted.totalTokens;
+    ctx.emit({ type: "agent_context", usedTokens, windowTokens: window, ...(compactAt ? { compactAt } : {}) });
   }
 
   /** Records the context after a turn, then the agent as ready (kb/context-size.md). */

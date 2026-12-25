@@ -1489,6 +1489,7 @@ export class Session {
     // One start and one end each, whatever the backend repeats.
     if (out.type === "subagent_started" && agent.subagents.has(out.subagent)) return;
     if (out.type === "subagent_ended" && !agent.subagents.has(out.subagent)) return;
+    if (out.type === "subagent_model" && !agent.subagents.has(out.subagent)) return;
     if (out.type === "steered") {
       this.taken(agent, out.queued);
       return;

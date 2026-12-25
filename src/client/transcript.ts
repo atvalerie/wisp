@@ -285,6 +285,7 @@ export class Transcript {
           started: e.at,
           description: e.description,
           ...(e.kind ? { type: e.kind } : {}),
+          ...(e.model ? { model: e.model } : {}),
           ...(e.background ? { background: true } : {}),
           ...(e.call ? { call: e.call } : {}),
         });
@@ -298,6 +299,9 @@ export class Transcript {
         }
         return;
       }
+      case "subagent_model":
+        this.#subagent(turn, e.agent, e.subagent).model = e.model;
+        return;
       case "subagent_ended": {
         const sub = this.#subagent(turn, e.agent, e.subagent);
         sub.ended = { outcome: e.outcome, ...pick(e, ["message", "summary", "model", "usage"]) };

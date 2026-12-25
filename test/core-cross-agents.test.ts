@@ -245,3 +245,43 @@ test("a gateway account of the same program can be asked, the agent's own accoun
     "No other agent is named work. These can be asked: fw.",
   );
 });
+
+test("a gateway account's subagent is named for the account, and its model shown while it works", async () => {
+  const profiles = [
+    { id: "default", backend: "claude", available: true },
+    { id: "nexus", backend: "claude", gateway: "nexus", available: true },
+  ];
+  const seen: any[] = [];
+  const cross = new CrossAgents({
+    backend: "claude",
+    emit: (out) => seen.push(out),
+    refused: () => undefined,
+    profiles: () => profiles,
+    backendAt: () => "claude",
+    atLimit: () => false,
+    folders: () => undefined,
+    makeDriver: (_backend, own) =>
+      ({
+        configure: async () => {},
+        prompt() {
+          own.emit({ type: "agent_model", model: "deepseek-fast" });
+          own.emit({ type: "message", id: "m1", text: "done" } as never);
+          own.emit({ type: "turn_ended", reason: "completed" } as never);
+        },
+        cancel() {},
+        stop: async () => {},
+      }) as unknown as Driver,
+    limits() {},
+    limited() {},
+  });
+  const o = { call: undefined, mode: "default", signal: signal() };
+  const first = await cross.run({ agent: "nexus", prompt: "look" }, o);
+  expect(seen.find((e) => e.type === "subagent_started")).toMatchObject({ kind: "nexus" });
+  expect(seen.filter((e) => e.type === "subagent_model")).toMatchObject([{ model: "deepseek-fast" }]);
+  // Going on with it, the model is known from the start.
+  const id = first.text.match(/continue: (\S+)\)/)![1]!;
+  seen.length = 0;
+  await cross.run({ agent: "nexus", prompt: "more", continue: id }, o);
+  expect(seen.find((e) => e.type === "subagent_started")).toMatchObject({ kind: "nexus", model: "deepseek-fast" });
+  expect(seen.filter((e) => e.type === "subagent_model")).toEqual([]);
+});

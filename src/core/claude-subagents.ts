@@ -92,7 +92,9 @@ export class ClaudeSubagents {
 
   model(id: SubagentId | undefined, model: string) {
     const s = id ? this.open.get(id) : undefined;
-    if (s) s.model = model;
+    if (!s || s.model === model) return;
+    s.model = model;
+    this.emit({ type: "subagent_model", subagent: s.id, model });
   }
 
   /** A tool call's result: for an Agent call, whether its subagent did what it was asked. */

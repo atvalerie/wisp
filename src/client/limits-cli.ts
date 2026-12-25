@@ -21,6 +21,7 @@ const WINDOW_NAMES: Record<string, string> = {
   five_hour: "5 hours",
   seven_day: "7 days",
   thirty_day: "30 days",
+  pass: "Nexus pass",
   seven_day_opus: "7 days Opus",
   seven_day_sonnet: "7 days Sonnet",
 };

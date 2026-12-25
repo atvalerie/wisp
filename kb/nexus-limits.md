@@ -1,14 +1,15 @@
 ---
-anchors: [src/core/backends.ts#backends, src/core/session.ts#Session.nextProfile, src/core/gateway.ts#gatewayAccount, src/core/nexus.ts#nexusStatus]
+anchors: [src/core/nexus-usage.ts#nexusUsage, src/core/nexus-usage.ts#windows, src/core/gateway.ts#gatewayUsage, src/core/session.ts#Session.nextProfile, src/core/gateway.ts#gatewayAccount]
 date: 2026-12-25
 ---
-# A gateway profile has no meters, is never switched to on a limit, and shows Nexus's account
+# A gateway profile's meters are its Nexus pass, read by the core with the key Nexus exports
 
-Fireworks bills per token and has no 5-hour or 7-day windows, so `usage` answers nothing without
-starting the agent. Switching on a limit never moves a turn onto a gateway profile, nor off one: that
-would change who bills it without asking. The profile is unavailable while `nexus` is not on PATH or
-`nexus status --json` says `auth.signedIn` false (an expired key reads the same), and its sign-in is
-`nexus login` with the profile's `--home`. The account is `auth.email` with provider `fireworks`.
-**Why:** no honest number exists to show. `creditStanding` in the status only says a plan limit was passed.
-The status holds the email and account id: it is kept in memory only, and no note quotes it.
-**Rules out:** reading Nexus's key store or `~/.nexus` files.
+The core runs `nexus [--home H] key export --stored-only`, then asks Fireworks `verifyApiKey` (the
+account and email are its headers), `accounts/{a}/users?filter=email=...` and `{user}/nexusPlanUsage`.
+`rollingWindow` is `five_hour` and `monthly` is `pass`. Their `usedPercent` is already in percent.
+The key, email and account id stay in memory, and a 401 fetches the key again once. The profile is
+unavailable while `nexus` is missing or `nexus status --json` says `auth.signedIn` false, and its
+sign-in is `nexus login`. **Why:** `nexus` has no command that prints the plan, and the Nexus app
+reads these same endpoints (lib/fireworks/credit-standing.mjs). Switching on a limit still never
+moves a turn onto or off a gateway profile, since that changes who bills it without asking.
+**Rules out:** reading `~/.nexus` files or the keychain directly.

@@ -39,7 +39,9 @@ export class CodexSubagents {
     const spawn = at === -1 ? undefined : this.spawning.splice(at, 1)[0];
     for (const thread of threads) {
       const child = this.child(thread, spawn);
-      if (model) child.model ??= model;
+      if (!model || child.model) continue;
+      child.model = model;
+      if (child.id) this.emit({ type: "subagent_model", subagent: child.id, model });
     }
   }
 
@@ -64,6 +66,7 @@ export class CodexSubagents {
       ...(child.call && child.runs === 1 ? { call: child.call } : {}),
       ...(child.parent ? { parent: child.parent } : {}),
       description: cut((child.prompt ?? "").split("\n")[0]!, MAX_DESCRIPTION),
+      ...(child.model ? { model: child.model } : {}),
       background: true,
     });
     return child.id;

@@ -6,8 +6,8 @@ exports[`the overview on a wide terminal: the one asking first, then the running
      ▌ Look around ?       │ ⠸ Find where pairing is handled   general-purpose   working
                            │ │ - Check the ticket's fields
                            │
-                           │ ▶ Find where push is handled   Explore   done
-                           │ │ claude-haiku-4-5   18k tokens   6 tool calls   41.0s
+                           │ ▶ Find where push is handled   Explore   Haiku 4.5   done
+                           │ │ 18k tokens   6 tool calls   41.0s
                            │ │ Push lives in src/web/push.ts, the worker in src/web/worker.ts.
                            │
                            │ ▶ Write down the ticket format   general-purpose   waiting for you
@@ -44,8 +44,8 @@ exports[`on a narrow terminal the preview sits under the list, and it follows th
                            │ ⠸ Find where pairing …   general-purpose   working
                            │ │ Pairing by code is in src/core/pairing.ts.
                            │
-                           │ ▶ Find where push is handled   Explore   done
-                           │ │ claude-haiku-4-5   18k tokens   6 tool calls   …
+                           │ ▶ Find where push is…   Explore   Haiku 4.5   done
+                           │ │ 18k tokens   6 tool calls   41.0s
                            │ │ Push lives in src/web/push.ts, the worker in…
                            │
                            │ ▶ Write down …   general-purpose   waiting for you

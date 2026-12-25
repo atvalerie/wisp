@@ -31,6 +31,8 @@ type Child = {
   backend: Backend;
   profile: string;
   driver: Driver;
+  /** As its agent last reported it: a later task on the same child is told no other. */
+  model?: string;
   /** The subagent its running task is in the session. Undefined between tasks. */
   task?: Task;
 };
@@ -40,7 +42,8 @@ type Task = {
   startedAt: number;
   tokens: number;
   toolUses: number;
-  model?: string;
+  /** The model its events last named. */
+  told?: string;
   reply?: string;
   done(end: { ok: boolean; stopped?: boolean; text?: string }): void;
 };
@@ -142,16 +145,23 @@ export class CrossAgents implements SessionAgents {
   private begin(child: Child, prompt: string, call: CallId | undefined) {
     const subagent = `${child.id}-${crypto.randomUUID().slice(0, 6)}`;
     const ended = new Promise<Parameters<Task["done"]>[0]>((done) => {
-      child.task = { subagent, startedAt: Date.now(), tokens: 0, toolUses: 0, done };
+      child.task = { subagent, startedAt: Date.now(), tokens: 0, toolUses: 0, told: child.model, done };
     });
     this.around.emit({
       type: "subagent_started",
       subagent,
       ...(call ? { call } : {}),
       description: cut(prompt.split("\n")[0]!, MAX_DESCRIPTION),
-      kind: NAMES[child.backend],
+      kind: this.kindOf(child),
+      ...(child.model ? { model: child.model } : {}),
     });
     return ended;
+  }
+
+  /** Its program, or for a gateway account the account's name, since its models are another provider's. */
+  private kindOf(child: Child): string {
+    const gateway = this.around.profiles().find((p) => p.id === child.profile)?.gateway;
+    return gateway ? child.profile : NAMES[child.backend];
   }
 
   private finish(child: Child, end: Parameters<Task["done"]>[0]): { ok: boolean; text: string } {
@@ -164,10 +174,10 @@ export class CrossAgents implements SessionAgents {
       outcome: end.ok ? "completed" : failed,
       ...(!end.ok && end.text ? { message: end.text } : {}),
       ...(task.reply ? { summary: cut(task.reply, MAX_SUMMARY) } : {}),
-      ...(task.model ? { model: task.model } : {}),
+      ...(child.model ? { model: child.model } : {}),
       usage: usageOf(task),
     });
-    const name = NAMES[child.backend];
+    const name = this.kindOf(child);
     if (end.stopped) return { ok: false, text: `${name} was stopped.` };
     if (!end.ok) return { ok: false, text: `${name} could not finish: ${end.text ?? "it did not say why"}` };
     const reply = task.reply ? cut(task.reply, MAX_REPLY) : "(it said nothing)";
@@ -180,6 +190,7 @@ export class CrossAgents implements SessionAgents {
     if (out.type === "limit_status") {
       return this.around.limited(child.profile, out.rejected ? (out.resetsAt ?? null) : undefined);
     }
+    if (out.type === "agent_model") child.model = out.resolved ?? out.model;
     const { task } = child;
     if (!task) {
       // Work it left in the background started a turn no one asked for.
@@ -215,7 +226,8 @@ export class CrossAgents implements SessionAgents {
         task.tokens += out.input + out.output + out.cacheRead + out.cacheWrite;
         return;
       case "agent_model":
-        task.model = out.resolved ?? out.model;
+        if (task.told !== child.model) this.around.emit({ type: "subagent_model", subagent, model: child.model! });
+        task.told = child.model;
         return;
       case "agent_context":
         this.around.emit({
@@ -223,7 +235,7 @@ export class CrossAgents implements SessionAgents {
           subagent,
           usedTokens: out.usedTokens,
           windowTokens: out.windowTokens,
-          ...(task.model ? { model: task.model } : {}),
+          ...(child.model ? { model: child.model } : {}),
         });
         return;
       case "agent_state":

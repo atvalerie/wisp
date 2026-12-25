@@ -6,8 +6,8 @@ exports[`two subagents side by side, collapsed: one says what it does now, the o
      ▌ Look around ⠋       │ ⠋ Find where pairing is handled   general-purpose   working
                            │ │ ⠋ Read src/wire/pairing.ts
                            │
-                           │ ▶ Find where push is handled   Explore   done
-                           │ │ claude-haiku-4-5   18k tokens   6 tool calls   41.0s
+                           │ ▶ Find where push is handled   Explore   Haiku 4.5   done
+                           │ │ 18k tokens   6 tool calls   41.0s
                            │ │ Push lives in src/web/push.ts, the worker in…
                            │
                            │ ⠋ working
@@ -56,8 +56,8 @@ exports[`a question from inside a collapsed subagent stands out as a top-level o
      ▌ Look around ?       │ ▶ Find where pairing is…   general-purpose   waiting for you
                            │ │ ⠋ Write notes.md
                            │
-                           │ ▶ Find where push is handled   Explore   done
-                           │ │ claude-haiku-4-5   18k tokens   6 tool calls   41.0s
+                           │ ▶ Find where push is handled   Explore   Haiku 4.5   done
+                           │ │ 18k tokens   6 tool calls   41.0s
                            │ │ Push lives in src/web/push.ts, the worker in…
                            │
                            │ │ ? Write notes.md

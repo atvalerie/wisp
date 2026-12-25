@@ -14,6 +14,10 @@
 - /settings adds Claude or Codex on Nexus and runs `nexus login`
 - A turn's end line shows its real generation speed, output tokens over the time they streamed, and Nexus profiles no longer show Claude Code's made-up cost
 - ask_agent can ask a Nexus account even from the same program, so Claude can hand work to Claude on DeepSeek
+- Nexus profiles show their pass and 5-hour meters
+- Meters show the exact percent left, such as 99.97%, when it isn't whole
+- A subagent's model shows in its heading, also for anyone who opens the session later. One run on a Nexus account is named for the account
+- A new Claude session shows its context and the autocompact mark during its first turn, not only after it
 
 ## 2026.12.6 (2026-12-24)
 
