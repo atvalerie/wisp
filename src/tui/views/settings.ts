@@ -14,7 +14,7 @@ import { remoteRows } from "./settings-remote.ts";
 /** What enter, or the keys a row names, does on it. */
 export type SettingAct =
   | { kind: "profile"; id: string }
-  | { kind: "add"; backend: "claude" | "codex" }
+  | { kind: "add"; backend: "claude" | "codex"; gateway?: "nexus" }
   | { kind: "signIn"; profile: string; dir?: string }
   | { kind: "picker"; panel: "model" | "mode" | "profile" }
   | { kind: "set"; table: string; key: string; values: readonly Value[]; now: Value }

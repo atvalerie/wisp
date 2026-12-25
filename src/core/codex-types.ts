@@ -101,6 +101,8 @@ export type TokenUsage = {
     cachedInputTokens: number;
     cacheWriteInputTokens?: number;
     outputTokens: number;
+    /** Inside `outputTokens`. A model whose reasoning is hidden streams none of these. */
+    reasoningOutputTokens?: number;
   };
   modelContextWindow?: number | null;
 };

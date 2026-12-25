@@ -50,6 +50,37 @@ test("a turn: the thread opens, text streams and ends as a message, tokens count
   await s.driver.stop();
 });
 
+test("Codex's speed is its streamed tokens over their time, hidden reasoning and tool calls left out", async () => {
+  using dir = tempDir();
+  const s = setup(dir.path);
+  await s.begin();
+  const usage = (total: number, outputTokens: number, reasoningOutputTokens = 0) => ({
+    turnId: "turn1",
+    tokenUsage: {
+      total: { totalTokens: total },
+      last: { totalTokens: total, inputTokens: 10, cachedInputTokens: 0, outputTokens, reasoningOutputTokens },
+    },
+  });
+  // Hidden reasoning first, then text over 300 ms or more: the reasoning's 200 tokens are not timed.
+  s.codex.notify("item/agentMessage/delta", { itemId: "m1", delta: "a" });
+  await Bun.sleep(320);
+  s.codex.notify("item/agentMessage/delta", { itemId: "m1", delta: "b" });
+  s.codex.notify("thread/tokenUsage/updated", usage(300, 301, 200));
+  // A response with a tool call: its arguments never streamed, so it is not counted.
+  s.codex.notify("item/agentMessage/delta", { itemId: "m2", delta: "c" });
+  s.codex.item({ id: "c1", type: "commandExecution", command: "ls", cwd: dir.path, status: "inProgress" });
+  await Bun.sleep(300);
+  s.codex.notify("item/agentMessage/delta", { itemId: "m2", delta: "d" });
+  s.codex.notify("thread/tokenUsage/updated", usage(900, 500));
+  s.codex.done();
+  const ended = await s.ended();
+  const streamed = ended!.usage!.streamed!;
+  expect(streamed.tokens).toBe(100);
+  expect(streamed.ms).toBeGreaterThanOrEqual(300);
+  expect(streamed.ms).toBeLessThan(600);
+  await s.driver.stop();
+});
+
 test("each mode is a sandbox and a rule for asking, and a plan ends in a question that goes on with the work", async () => {
   using dir = tempDir();
   const s = setup(dir.path, {}, { chosen: { mode: "acceptEdits", folders: ["/more"] } });

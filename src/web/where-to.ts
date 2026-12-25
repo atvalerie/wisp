@@ -11,7 +11,10 @@ export function placesOn(state: WebState, core: string): Computer[] {
   const list = computers({
     core: slot.welcome?.name || core,
     coreHome: slot.welcome?.home ?? "",
-    sessions: slot.sessions.filter((s) => !s.archived).sort((a, b) => b.updatedAt - a.updatedAt),
+    // As in the terminal, a session is listed once it has a title, or while it is open.
+    sessions: slot.sessions
+      .filter((s) => !s.archived && (s.title || (state.core === core && state.open === s.id)))
+      .sort((a, b) => b.updatedAt - a.updatedAt),
     workers: slot.workers ?? [],
     ...(slot.welcome?.device ? { device: slot.welcome.device.id } : {}),
     local: false,

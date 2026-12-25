@@ -1,6 +1,6 @@
 import { type ConfigEdit, MAX_CONFIG_EDITS } from "../protocol.ts";
 import { idleCompactProblem, limitsEveryProblem, messageCapProblem, REMOTE_KEYS, remoteProblem } from "./config.ts";
-import { BACKENDS, DEFAULT_PROFILE, isBackend } from "./profiles.ts";
+import { BACKENDS, DEFAULT_PROFILE, GATEWAYS, isBackend } from "./profiles.ts";
 
 /** What a `set_config` may change, by whom: a client elsewhere may set `[agent]` and profile labels only. */
 export type EditRights = { local: boolean; allowBypass: boolean; profiles: string[] };
@@ -88,13 +88,21 @@ export function editProblem(
     if (unset || (typeof value === "string" && value)) return undefined;
     return bad(`profiles.${name}.label should be text`);
   }
-  if (edit.key !== "dir" && edit.key !== "agent") return bad(`unknown key profiles.${name}.${edit.key}`);
+  if (edit.key !== "dir" && edit.key !== "agent" && edit.key !== "gateway") {
+    return bad(`unknown key profiles.${name}.${edit.key}`);
+  }
   if (name === DEFAULT_PROFILE) {
     return bad("profiles.default takes only a label: it is Claude Code with its own folder");
   }
   if (edit.key === "agent") {
     if (!unset && !isBackend(value)) return bad(`profiles.${name}.agent should be one of ${BACKENDS.join(" ")}`);
     return local("only a client on the core's machine may set a profile's agent");
+  }
+  if (edit.key === "gateway") {
+    if (!unset && !GATEWAYS.includes(value as never)) {
+      return bad(`profiles.${name}.gateway should be one of ${GATEWAYS.join(" ")}`);
+    }
+    return local("only a client on the core's machine may set a profile's gateway");
   }
   if (unset) return bad(`profiles.${name} needs dir: remove the profile instead`);
   if (typeof value !== "string" || !value) return bad(`profiles.${name}.dir should be a path`);
@@ -119,7 +127,11 @@ export function editsProblem(edits: unknown, rights: EditRights): ReturnType<typ
     const name = profileName(edit.table);
     if (name !== undefined && "drop" in edit) {
       profiles.delete(name);
-    } else if (name !== undefined && "value" in edit && (edit.key === "dir" || edit.key === "agent")) {
+    } else if (
+      name !== undefined &&
+      "value" in edit &&
+      (edit.key === "dir" || edit.key === "agent" || edit.key === "gateway")
+    ) {
       profiles.add(name);
     }
   }

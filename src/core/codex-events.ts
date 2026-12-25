@@ -1,5 +1,6 @@
 // What a Codex process tells of its threads, as the session's events: text, tool calls, results and
 // tokens. The turn itself, its questions and its process are the driver's (codex.ts).
+
 import type { CallId, SubagentId, Usage } from "../protocol.ts";
 import { toolTitle } from "./claude-results.ts";
 import { shownTool, WorkerChanges } from "./claude-worker.ts";
@@ -8,6 +9,7 @@ import { CodexSubagents } from "./codex-subagents.ts";
 import { fullName } from "./codex-tools.ts";
 import type { Item, TokenUsage, Turn } from "./codex-types.ts";
 import type { DriverContext } from "./driver.ts";
+import { StreamRate, withStreamed } from "./stream-rate.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: each notification has its own shape, read where it is handled
 type Params = any;
@@ -21,6 +23,12 @@ export class CodexEvents {
   plan: string | undefined;
   /** What the running turn spent, its subagents' left out. */
   usage: Usage = emptyUsage();
+  /** The main thread's generation speed (kb/tokens-per-second.md). */
+  private readonly rate = new StreamRate();
+  /** This response streamed reasoning text, so its reasoning tokens were timed. */
+  private reasonedAloud = false;
+  /** This response called a tool, whose arguments do not stream: its tokens are not all timed. */
+  private calledTool = false;
   /** The context the last request filled. */
   context: { used: number; window: number } | undefined;
   /** Whether `/compact` asked for the compaction, else Codex made it by itself. */
@@ -44,9 +52,17 @@ export class CodexEvents {
     this.subagents = new CodexSubagents((out) => ctx.emit(out));
   }
 
+  /** The speed measured since the turn began. */
+  measured(): Usage["streamed"] {
+    return this.rate.take();
+  }
+
   /** A turn of wisp's begins. */
   begin() {
     this.usage = emptyUsage();
+    this.rate.take();
+    this.reasonedAloud = false;
+    this.calledTool = false;
     this.plan = undefined;
     this.summarised.clear();
     this.commands.clear();
@@ -129,11 +145,17 @@ export class CodexEvents {
   }
 
   private delta(p: Params, kind: "message" | "thinking", text: string) {
+    if (text && (p.threadId === undefined || p.threadId === this.main())) {
+      this.rate.delta();
+      if (kind === "thinking") this.reasonedAloud = true;
+    }
     if (text) this.ctx.emit({ type: "delta", id: p.itemId, kind, text, ...this.from(p.threadId) });
   }
 
   /** The calls of an item. A search is told once it has its words, at its end. */
   private started(item: Item, thread: string) {
+    const said = ["agentMessage", "reasoning", "userMessage", "contextCompaction"];
+    if (thread === this.main() && !said.includes(item.type)) this.calledTool = true;
     if (item.type === "contextCompaction" && thread === this.main()) this.uncompacted = this.context?.used;
     if (item.type === "webSearch" && !item.query && !item.action?.url) return;
     const subagent = this.subagentOf(thread);
@@ -247,11 +269,20 @@ export class CodexEvents {
     };
     this.ctx.emit({ type: "turn_tokens", ...spent });
     if (!main) return;
+    const hidden = this.reasonedAloud ? 0 : (usage.last.reasoningOutputTokens ?? 0);
+    this.rate.ended(outputTokens - hidden, !this.calledTool);
+    this.reasonedAloud = false;
+    this.calledTool = false;
     this.usage.input += spent.input;
     this.usage.output += spent.output;
     this.usage.cacheRead += spent.cacheRead;
     this.usage.cacheWrite += spent.cacheWrite;
   }
+}
+
+/** The turn's usage with its measured speed, taken once at its end. */
+export function finished(events: CodexEvents): Usage {
+  return { ...events.usage, ...withStreamed(events.measured()) };
 }
 
 function emptyUsage(): Usage {

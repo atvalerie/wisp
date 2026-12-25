@@ -1,4 +1,4 @@
-import { AGENT_NAMES, backendOf, profileLabel } from "../client/accounts.ts";
+import { accountKind, profileLabel } from "../client/accounts.ts";
 import { changedFiles } from "../client/changes.ts";
 import { subagentList } from "../client/subagents.ts";
 import { type AgentView, type Item, inner } from "../client/transcript.ts";
@@ -73,7 +73,7 @@ export function sheetFor(kind: Sheet["kind"], options: AgentOptions, state: WebS
     options: options.profiles.map((p) => ({
       id: p.id,
       label: profileLabel(options.profiles, p.id),
-      detail: p.available ? (AGENT_NAMES[backendOf(p)] ?? "") : p.reason,
+      detail: p.available ? accountKind(p) : p.reason,
       disabled: !p.available,
       current: p.id === a?.profile,
     })),

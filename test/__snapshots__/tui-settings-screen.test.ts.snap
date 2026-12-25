@@ -10,6 +10,8 @@ exports[`the screen: accounts by label with plan and meters, the open profile ma
    acc 3             not signed in   CLAUDE_CONFIG_DIR=~/.claude-spare claude   profile spare
    + add a Claude account
    + add a Codex account
+   + add Claude on Nexus
+   + add Codex on Nexus
 
  Agent defaults
    model             sonnet
@@ -42,8 +44,6 @@ exports[`the screen: accounts by label with plan and meters, the open profile ma
    imageMaxRows      14
    summaryWidth      48
 
- Keys
-   keys              /keys
  enter - switch   r - rename   escape - back                                                           ↓ more"
 `;
 

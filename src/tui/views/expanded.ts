@@ -1,4 +1,5 @@
 import type { Item } from "../../client/transcript.ts";
+import { decor, joined } from "../copy-marks.ts";
 import type { Glyphs } from "../defaults.ts";
 import { type Hunk, hunkFrom } from "../diff.ts";
 import type { Line, Span } from "../grid.ts";
@@ -183,11 +184,13 @@ export function diffRows(hunks: Hunk[], language: string, width: number, glyphs:
       const lead = textWidth(num) + 4;
       chopSpans(text, Math.max(1, width - lead)).forEach((piece, i) => {
         const head: Span[] = [];
+        // Numbers, signs and the indent are drawing: a copy takes the code alone.
         if (i) {
-          head.push({ text: " ".repeat(lead - 2) });
+          head.push(decor({ text: " ".repeat(lead - 2) }));
+          joined(piece[0], "none");
         } else {
-          if (num) head.push({ text: num, style: { fg: "textMute" } });
-          head.push({ text: `${line.kind} `, style: { fg: role } });
+          if (num) head.push(decor({ text: num, style: { fg: "textMute" } }));
+          head.push(decor({ text: `${line.kind} `, style: { fg: role } }));
         }
         out.push([...head, { text: `${glyphs.codeRule} `, style: { fg: "border" } }, ...piece]);
       });

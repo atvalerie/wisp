@@ -1,3 +1,4 @@
+import { carry, type Join, joined } from "./copy-marks.ts";
 import type { Line, Span, Style } from "./grid.ts";
 import { cellWidth, graphemes, width } from "./text.ts";
 
@@ -126,14 +127,20 @@ export function wrap(spans: Span[], max: number, first: Line = [], rest: Line = 
   let used = width(first.map((s) => s.text).join(""));
   const indent = width(rest.map((s) => s.text).join(""));
   let blank = true;
-  const newline = () => {
+  // How the next line goes on from this one, for a copy to join them again.
+  let going: Join | undefined;
+  const newline = (how: Join) => {
     lines.push(line);
     line = [...rest];
     used = indent;
     blank = true;
+    going = how;
   };
   const add = (text: string, style: Style | undefined) => {
-    line.push({ text, style });
+    const span = { text, style };
+    if (blank && going) joined(span, going);
+    going = undefined;
+    line.push(span);
     used += width(text);
     blank = false;
   };
@@ -143,18 +150,18 @@ export function wrap(spans: Span[], max: number, first: Line = [], rest: Line = 
       const w = width(piece);
       if (piece.startsWith(" ")) {
         if (blank) continue;
-        if (used + w > max) newline();
+        if (used + w > max) newline("space");
         else add(piece, span.style);
         continue;
       }
-      if (used + w > max && !blank) newline();
+      if (used + w > max && !blank) newline(line.at(-1)?.text.endsWith(" ") ? "space" : "none");
       if (used + w <= max) {
         add(piece, span.style);
         continue;
       }
       for (const g of graphemes(piece)) {
         const gw = cellWidth(g);
-        if (used + gw > max && !blank) newline();
+        if (used + gw > max && !blank) newline("none");
         add(g, span.style);
       }
     }
@@ -165,7 +172,7 @@ export function wrap(spans: Span[], max: number, first: Line = [], rest: Line = 
 
 export function trimEnd(line: Line): Line {
   const last = line.at(-1);
-  if (last?.text.endsWith(" ")) return [...line.slice(0, -1), { ...last, text: last.text.trimEnd() }];
+  if (last?.text.endsWith(" ")) return [...line.slice(0, -1), carry(last, { ...last, text: last.text.trimEnd() })];
   return line;
 }
 

@@ -32,7 +32,7 @@ import { guestList, Pools } from "./pools.ts";
 import type { PushSession } from "./push.ts";
 import { forOwn, ownProfiles } from "./reach.ts";
 import type { RemoteLayer } from "./remote-layer.ts";
-import { Session, type SessionHooks, WispError } from "./session.ts";
+import { removeSessionFiles, Session, type SessionHooks, WispError } from "./session.ts";
 import { sessionMessages } from "./session-messages.ts";
 import { coreSettings } from "./settings.ts";
 import { Shares } from "./shares.ts";
@@ -55,6 +55,9 @@ export type { CoreInside, RemoteLayer } from "./remote-layer.ts";
 export type Core = { stop(): Promise<void>; stopped: Promise<void> };
 
 export class AlreadyRunning extends Error {}
+
+/** How long a session nobody prompted is kept (kb/blank-sessions.md). */
+const BLANK_KEPT_MS = 24 * 60 * 60_000;
 
 export async function startCore(options: CoreOptions): Promise<Core> {
   const { data, socket: path, note } = options;
@@ -324,6 +327,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     const id = file.slice(0, -".jsonl".length);
     sessions.set(id, Session.open(id, hooks));
   }
+  forgetBlanks();
   ledger = new UsageLedger(data, () => sessions.values(), note);
   // Warmed now, so a first frame need not wait for it.
   settings.baselineOf(settings.defaultProfile());
@@ -401,6 +405,19 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       standingPushed();
     },
   });
+  /** Sessions opened and left without a prompt for a day go at start (kb/blank-sessions.md). */
+  function forgetBlanks() {
+    const before = Date.now() - BLANK_KEPT_MS;
+    let gone = 0;
+    for (const [id, session] of sessions) {
+      if (!session.blank || session.info().updatedAt > before) continue;
+      if (shares.list().some((s) => s.session === id)) continue;
+      sessions.delete(id);
+      void session.close().then(() => removeSessionFiles(data, id));
+      gone++;
+    }
+    if (gone) note(`${gone} blank sessions removed`);
+  }
   note(`core ${build} listening on ${path}, data in ${data}, ${sessions.size} sessions`);
 
   function onLine(peer: StreamPeer, line: string) {

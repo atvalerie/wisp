@@ -7,6 +7,13 @@
 - Idle compaction in /settings: a Claude session left with a large context compacts shortly before its prompt cache expires, so coming back later doesn't pay to cache it all again. It's off by default
 - Agents can message other sessions. The first message between two sessions asks you, and "Always allow" links them. Each message shows dim in both sessions, and after 6 without you prompting either session they wait for you (alt+r or "let through" sends them on). /settings changes the 6
 - /id copies the open session's id, and a session's right-click menu has "copy id"
+- Agents list the sessions in their own folder unless they ask for all, and can't message a guest's session
+- Sessions that were never prompted are hidden on the web page too, and removed when the core starts after a day
+- Copying from the transcript keeps the text as written: wrapped lines join again, code blocks lose the `│`, and a whole message copies its markdown
+- Claude Code and Codex can run on Fireworks through Nexus, several profiles at once and beside your own sign-ins. `[profiles.NAME] gateway = "nexus"` with an optional `agent`, `model` and `home` makes one. It needs `nexus` installed and signed in, and its model list is Nexus's
+- /settings adds Claude or Codex on Nexus and runs `nexus login`
+- A turn's end line shows its real generation speed, output tokens over the time they streamed, and Nexus profiles no longer show Claude Code's made-up cost
+- ask_agent can ask a Nexus account even from the same program, so Claude can hand work to Claude on DeepSeek
 
 ## 2026.12.6 (2026-12-24)
 

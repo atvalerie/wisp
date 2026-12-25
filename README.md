@@ -53,6 +53,18 @@ agent = "codex"      # dir = "~/.codex-work" for a second account
 profile = "codex"    # what new sessions start on
 ```
 
+To run an agent on Fireworks through [Nexus](https://docs.fireworks.ai/nexus/llm-gateways), sign in
+with `nexus login` and add a profile. wisp keeps its folder, so your own `~/.claude` and `~/.codex`
+stay as they are:
+
+```toml
+[profiles.fast]
+gateway = "nexus"
+agent = "codex"      # Claude Code without it
+model = "deepseek-v4p1-flash-1017-ultrafast"   # auto without it
+# home = "~/nexus-work" for a second Nexus account
+```
+
 To get a single file with no Bun needed:
 
 ```sh

@@ -4,7 +4,8 @@ date: 2026-12-22
 ---
 # An agent can have the other agent do a task as its subagent
 
-`ask_agent` runs Codex for Claude, or Claude for Codex, on a profile of that agent in the session's folder.
+`ask_agent` runs Codex for Claude, Claude for Codex, or any gateway profile (kb/nexus-gateway.md), whose
+models are another provider's even on the same program, in the session's folder.
 It is another driver whose events carry a `subagent`, so its work, questions and end show as any subagent's.
 Its mode is the asking agent's, or dontAsk under plan. The result ends with an id that `continue`
 takes while the session is open. It asks the person first in every mode but yolo, and dontAsk refuses it.

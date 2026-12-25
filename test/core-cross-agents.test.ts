@@ -5,6 +5,7 @@ import type { query as sdkQuery } from "@anthropic-ai/claude-agent-sdk";
 import { ASK_AGENT, agentGuard } from "../src/core/agent-tools.ts";
 import { claudeDriver } from "../src/core/claude.ts";
 import { codexDriver } from "../src/core/codex.ts";
+import { CrossAgents } from "../src/core/cross-agents.ts";
 import type { Driver, DriverContext } from "../src/core/driver.ts";
 import { fakeCodex, until } from "./support/codex.ts";
 import { fakeDriver } from "./support/fake.ts";
@@ -216,4 +217,31 @@ test("Claude asks Codex through its tool, and its own subagents cannot", async (
   const guard = (more: object) => agentGuard({ ...input, ...more } as never, undefined, { signal: signal() });
   expect(await guard({})).toEqual({});
   expect(await guard({ agent_id: "x" })).toMatchObject({ hookSpecificOutput: { permissionDecision: "deny" } });
+});
+
+test("a gateway account of the same program can be asked, the agent's own accounts cannot", async () => {
+  const profiles = [
+    { id: "default", backend: "claude", available: true },
+    { id: "work", backend: "claude", available: true },
+    { id: "fw", backend: "claude", gateway: "nexus", available: true },
+  ];
+  const cross = new CrossAgents({
+    backend: "claude",
+    emit() {},
+    refused: () => undefined,
+    profiles: () => profiles,
+    backendAt: () => "claude",
+    atLimit: () => false,
+    folders: () => undefined,
+    makeDriver: () => {
+      throw new Error("not started here");
+    },
+    limits() {},
+    limited() {},
+  });
+  expect(cross.refused()).toBeUndefined();
+  const o = { call: undefined, mode: "default", signal: signal() };
+  expect((await cross.run({ agent: "work", prompt: "x" }, o)).text).toBe(
+    "No other agent is named work. These can be asked: fw.",
+  );
 });

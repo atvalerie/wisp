@@ -21,23 +21,41 @@ export function sessionMessages(around: Around, cap: () => number) {
   /** Messages between each pair since a person last prompted either. In memory only. */
   const counts = new Map<string, number>();
 
-  /** A guest's session reaches only what its guest sees, and the owner's reach every session. */
+  const guestDevice = (device: string | undefined) => !!device && around.hooks.deviceReach?.(device) === "own";
+
+  /**
+   * A guest's session reaches only what its guest sees. The owner's reach their own: not one a
+   * guest started or that runs on a guest's computer, unless the two are linked already.
+   */
   function reaches(from: Session, to: Session): boolean {
-    const device = from.starter;
-    if (!device || around.hooks.deviceReach?.(device) !== "own") return true;
-    return seesSession(around, to.id, device);
+    if (from.linkedWith(to.id)) return true;
+    if (guestDevice(from.starter)) return seesSession(around, to.id, from.starter!);
+    return !guestDevice(to.starter) && !guestDevice(to.workerDevice) && !to.guests;
   }
 
   function reachable(self: Session): Session[] {
     return [...around.sessions.values()].filter((s) => s !== self && reaches(self, s));
   }
 
+  /** In the same folder on the same computer. */
+  const beside = (a: Session, b: Session) => {
+    const x = a.info();
+    const y = b.info();
+    return x.cwd === y.cwd && (x.worker ?? "") === (y.worker ?? "");
+  };
+
   function forSession(self: Session): SessionMessages {
     return {
-      list() {
-        const shown = reachable(self).filter((s) => !s.info().archived);
-        if (!shown.length) return "No other session this one can message.";
-        return shown.map((s) => describe(s, self.linkedWith(s.id))).join("\n");
+      list(all) {
+        const open = reachable(self).filter((s) => !s.info().archived && !s.blank);
+        const shown = all ? open : open.filter((s) => beside(self, s) || self.linkedWith(s.id));
+        const more = all ? 0 : open.length - shown.length;
+        const rest = more ? `\n${more} more elsewhere: all: true lists them.` : "";
+        if (!shown.length) return all || !more ? "No other session this one can message." : rest.trim();
+        const lines = shown
+          .sort((a, b) => Number(b.busy) - Number(a.busy) || b.info().updatedAt - a.info().updatedAt)
+          .map((s) => describe(s, self.linkedWith(s.id)));
+        return lines.join("\n") + rest;
       },
       prepare(to) {
         const all = reachable(self);

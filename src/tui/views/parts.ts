@@ -120,3 +120,9 @@ export function readableModel(id: string): string {
   const version = parts.filter((p) => /^\d+$/.test(p)).join(".");
   return [...words, version].filter(Boolean).join(" ");
 }
+
+/** Measured generation speed as `142 tok/s`, or undefined when the turn had none (kb/tokens-per-second.md). */
+export function speed(streamed: { tokens: number; ms: number } | undefined): string | undefined {
+  if (!streamed || streamed.ms <= 0) return undefined;
+  return `${Math.round((streamed.tokens * 1000) / streamed.ms)} tok/s`;
+}

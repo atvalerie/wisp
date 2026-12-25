@@ -1,5 +1,6 @@
 import type { Item } from "../../client/transcript.ts";
 import type { AskQuestion, QuestionAnswer } from "../../protocol.ts";
+import { decor } from "../copy-marks.ts";
 import type { Line, Span } from "../grid.ts";
 import { wrap } from "../inline.ts";
 import { fit } from "../kitty.ts";
@@ -109,7 +110,7 @@ export function answerRows(asks: AskQuestion[], answers: QuestionAnswer[], width
 /** An open question: a `warn` block with the title and the keys that answer it. */
 export function questionBlock(item: Question, ctx: Ctx, inner: number, push: Push, tool?: string) {
   const { glyphs, keys, strings } = ctx.settings;
-  const rule: Span = { text: `${glyphs.ruleVertical} `, style: { fg: "warn" } };
+  const rule: Span = decor({ text: `${glyphs.ruleVertical} `, style: { fg: "warn" } });
   // The agent's own questions are answered in the panel over the prompt: no keys here.
   const titles = item.questions?.map((q) => q.question) ?? [item.title];
   for (const said of titles) {

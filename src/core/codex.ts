@@ -7,7 +7,7 @@ import { codexAsked } from "./codex-asked.ts";
 import { ALLOW, REJECT } from "./codex-asks.ts";
 import { carryThread } from "./codex-carry.ts";
 import { codexEnv, codexHome } from "./codex-env.ts";
-import { CodexEvents } from "./codex-events.ts";
+import { CodexEvents, finished } from "./codex-events.ts";
 import { codexWindows } from "./codex-limits.ts";
 import { type CodexLink, openLink, type StartTransport } from "./codex-link.ts";
 import { modeOf, policyOf } from "./codex-modes.ts";
@@ -25,6 +25,7 @@ import { mcpSpecs, toolSpec } from "./codex-tools.ts";
 import { COMPACT, type CodexConfig, type ThreadOpened, type Turn, type TurnError } from "./codex-types.ts";
 import { EPHEMERAL, LOCAL_ITEMS, workerThread } from "./codex-worker.ts";
 import type { AgentChoice, Driver, DriverContext, McpAsk } from "./driver.ts";
+import { gatewayLoginMessage, gatewayModels } from "./gateway.ts";
 import { BYPASS, modesFor } from "./permission-modes.ts";
 import { DEFAULT_PROFILE, type ProfileSpec } from "./profiles.ts";
 
@@ -58,6 +59,7 @@ const IMPLEMENT = "The plan is approved. Implement it now.";
 class NeedsLogin extends Error {}
 
 function loginMessage(profile: ProfileSpec): string {
+  if (profile.gateway) return gatewayLoginMessage(profile);
   const whose = profile.id === DEFAULT_PROFILE || !profile.dir ? "" : ` for the profile ${profile.id}`;
   return `Codex is not signed in${whose}. Run \`${codexSignIn(profile.dir)}\` in a terminal, then send the prompt again.`;
 }
@@ -353,7 +355,7 @@ export function codexDriver(ctx: DriverContext, options: CodexOptions): Driver {
     turn = false;
     turnId = undefined;
     stopWhy = undefined;
-    ctx.emit({ type: "turn_ended", reason, message, usage: events.usage });
+    ctx.emit({ type: "turn_ended", reason, message, usage: finished(events) });
   }
 
   /** Given prompts no userMessage item showed taken go back to the queue. */
@@ -473,7 +475,15 @@ export function codexDriver(ctx: DriverContext, options: CodexOptions): Driver {
       if (wanted === BYPASS) throw new Error("yolo is off on this core");
       throw new Error(`mode must be one of ${modes.map((m) => m.id).join(" ")}`);
     }
-    if (model !== undefined || effort) {
+    const spec = profile();
+    if (spec.gateway && (model !== undefined || effort)) {
+      const rows = await gatewayModels(spec);
+      if (model !== undefined && !rows.some((m) => m.id === model)) {
+        throw new Error(`Nexus does not offer the model ${model}`);
+      }
+      const efforts = rows[0]?.efforts ?? [];
+      if (effort && !efforts.includes(effort)) throw new Error(`effort must be one of ${efforts.join(" ")}`);
+    } else if (model !== undefined || effort) {
       const { models } = await lists();
       if (model !== undefined && !models.some((m) => m.model === model)) {
         throw new Error(`Codex does not offer the model ${model}`);
@@ -566,7 +576,9 @@ export function codexDriver(ctx: DriverContext, options: CodexOptions): Driver {
     async options() {
       const { models, skills } = await lists();
       const commands = away ? [] : skills.map((s) => ({ name: s.name, description: s.description }));
-      return { models: models.map(codexModel), modes, commands: [COMPACT, ...commands] };
+      const spec = profile();
+      const rows = spec.gateway ? await gatewayModels(spec) : models.map(codexModel);
+      return { models: rows, modes, commands: [COMPACT, ...commands] };
     },
     mcp(ask: McpAsk) {
       const thread = run?.thread?.thread.id;

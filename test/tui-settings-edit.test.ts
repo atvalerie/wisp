@@ -155,6 +155,32 @@ test("the first Codex account uses Codex's own folder, a later one its own", asy
   expect(await key("enter")).toEqual([{ kind: "signIn", profile: "work2", dir: "~/.codex-work2" }]);
 });
 
+test("Claude and Codex on Nexus are added from settings, and the offer runs nexus login", async () => {
+  const { on, key, state, backend } = await screen(120, 22);
+  on("account.addNexus");
+  await key("enter");
+  await typeText(state, backend, "fw");
+  expect(shot(state).text).toContain("on Nexus");
+  let effects = await key("enter");
+  expect(sent(effects)).toEqual([{ table: "profiles.fw", key: "gateway", value: "nexus" }]);
+  taken(state, effects);
+  expect(state.profiles.at(-1)).toEqual({ id: "fw", backend: "claude", gateway: "nexus", available: false });
+  expect(shot(state).text.split("\n").at(-1)).toStartWith(" enter - sign in with nexus login");
+  expect(await key("enter")).toEqual([{ kind: "signIn", profile: "fw" }]);
+  on("account.addNexusCodex");
+  await key("enter");
+  await typeText(state, backend, "fwc");
+  effects = await key("enter");
+  expect(sent(effects)).toEqual([
+    { table: "profiles.fwc", key: "gateway", value: "nexus" },
+    { table: "profiles.fwc", key: "agent", value: "codex" },
+  ]);
+  taken(state, effects);
+  expect(state.profiles.filter((p) => p.id === "fwc")).toEqual([
+    { id: "fwc", backend: "codex", gateway: "nexus", available: false },
+  ]);
+});
+
 test("a profile's label is renamed in place, a profile is removed after y, and one not signed in opens Claude Code", async () => {
   const { on, key, state, backend } = await screen();
   on("profile.work");

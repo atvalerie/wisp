@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import type { Account, CoreInfo, CoreMessage, Profile } from "../protocol.ts";
 import { type CoreConfig, LIMITS_EVERY, MESSAGE_CAP } from "./config.ts";
 import type { AgentChoice, Baseline } from "./driver.ts";
+import { gatewayModel, placeGateways } from "./gateway.ts";
 import { backendOf, DEFAULT_PROFILE, type ProfileSpec, profileList } from "./profiles.ts";
 import type { Session, SessionHooks } from "./session.ts";
 
@@ -47,8 +48,13 @@ export type Settings = ReturnType<typeof coreSettings>;
 /** `[agent]` and `[profiles]` in force, with what the backend said of each profile. */
 export function coreSettings(options: SettingsOptions, around: Around) {
   const { note, broadcast } = around;
-  const withDefault = (given: ProfileSpec[]) =>
-    given.some((p) => p.id === DEFAULT_PROFILE) ? given : [{ id: DEFAULT_PROFILE }, ...given];
+  const withDefault = (given: ProfileSpec[]) => {
+    const all = given.some((p) => p.id === DEFAULT_PROFILE) ? given : [{ id: DEFAULT_PROFILE }, ...given];
+    // wisp keeps a gateway profile's folder, written each time the config is put in force.
+    const placed = placeGateways(all, around.data);
+    for (const problem of placed.problems) note(problem);
+    return placed.specs;
+  };
   let settings: {
     defaults: AgentChoice;
     switchOnLimit: boolean;
@@ -84,6 +90,13 @@ export function coreSettings(options: SettingsOptions, around: Around) {
     order: settings.switchOrder ?? specs.map((p) => p.id),
     switchOnLimit: settings.switchOnLimit,
     limited: new Map(),
+    defaultModel(id) {
+      const known = baselines.get(id)?.model;
+      if (known) return known;
+      const spec = named.get(id);
+      if (spec?.gateway) return gatewayModel(spec, []);
+      return backendOf(spec) === "claude" ? "default" : undefined;
+    },
   };
 
   function baselineOf(profile: string): Baseline | undefined {
@@ -167,11 +180,12 @@ export function coreSettings(options: SettingsOptions, around: Around) {
     if (!ask) return list;
     await Promise.all(
       list.map(async (p) => {
-        if (!p.available) {
+        const spec = specs.find((s) => s.id === p.id)!;
+        // A gateway signed out is asked again: signing in makes it available.
+        if (!p.available && !spec.gateway) {
           accounts.delete(p.id);
           return;
         }
-        const spec = specs.find((s) => s.id === p.id)!;
         const timeout = new Promise<"late">((done) => {
           setTimeout(() => done("late"), ACCOUNT_WAIT_MS).unref?.();
         });
@@ -194,7 +208,7 @@ export function coreSettings(options: SettingsOptions, around: Around) {
         }
       }),
     );
-    return withKnown(list);
+    return withKnown(profileList(specs));
   }
 
   /** Pushes the profiles and `core_info` as they stand, then again once accounts answered. */
@@ -214,7 +228,7 @@ export function coreSettings(options: SettingsOptions, around: Around) {
 
   /** Puts a changed config in force: new sessions take it, running ones keep their choices. */
   function apply(config: CoreConfig) {
-    const place = (s: ProfileSpec) => `${backendOf(s)} ${s.dir ?? ""}`;
+    const place = (s: ProfileSpec) => `${backendOf(s)} ${s.dir ?? ""} ${JSON.stringify(s.gateway ?? null)}`;
     const before = new Map(specs.map((s) => [s.id, place(s)]));
     const remoteBefore = JSON.stringify(settings.remote);
     settings = {

@@ -78,3 +78,57 @@ test("a click without a drag still expands the tool call and copies nothing", ()
   expect(state.selection).toBeUndefined();
   expect(shot(state).text).toContain("▼ Read src/main.ts");
 });
+
+function wrapped() {
+  const state = testState(70, 30);
+  opened(state, session("s1", `${HOME}/Projects/wisp`, "tidy up", 1));
+  const long = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen";
+  feed(state, "s1", [
+    { type: "prompt", agent: "a1", text: `please ${long}` },
+    {
+      type: "message",
+      agent: "a1",
+      id: "m1",
+      text: `A **bold** start. ${long}\n\n\`\`\`ts\nconst a = 1;\nconst b = 2;\n\`\`\`\n\nThe end.`,
+    },
+    { type: "turn_ended", agent: "a1", reason: "completed" },
+  ]);
+  return state;
+}
+
+const pick = (state: State, from: [number, number], to: [number, number]) => {
+  press(state, from[0], from[1]);
+  drag(state, to[0], to[1]);
+  const effects = release(state, to[0], to[1]);
+  return (effects[0] as { text: string } | undefined)?.text;
+};
+
+test("a wrapped paragraph copies as one line, and a code block without its rule", () => {
+  const state = wrapped();
+  const rows = shot(state).grid.rows();
+  const start = rowOf(state, "A bold start");
+  const ends = rows.findIndex((r, i) => i > start && r.includes("sixteen"));
+  expect(ends).toBeGreaterThan(start);
+  const text = pick(state, [colOf(state, "bold start"), start], [rows[ends]!.indexOf("sixteen") + 6, ends]);
+  expect(text).toBe(
+    "bold start. one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen",
+  );
+  const a = rowOf(state, "const a");
+  const b = rowOf(state, "const b");
+  expect(pick(state, [geometry(state).pane.x, a], [colOf(state, "const b") + 11, b])).toBe(
+    "const a = 1;\nconst b = 2;",
+  );
+});
+
+test("a message picked whole copies its markdown, and a prompt copies without its head", () => {
+  const state = wrapped();
+  const g = geometry(state);
+  const first = rowOf(state, "A bold start");
+  const last = rowOf(state, "The end.");
+  const text = pick(state, [g.pane.x, first], [g.pane.x + g.pane.width - 1, last]);
+  expect(text).toStartWith("A **bold** start. one two");
+  expect(text).toContain("```ts\nconst a = 1;\nconst b = 2;\n```");
+  expect(text).toEndWith("The end.");
+  const p = rowOf(state, "please one");
+  expect(pick(state, [colOf(state, "please"), p], [colOf(state, "please") + 10, p])).toBe("please one");
+});

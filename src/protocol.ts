@@ -258,6 +258,8 @@ export type Usage = {
   cacheWrite: number;
   costUsd?: number;
   durationMs: number;
+  /** Output tokens over the time they streamed, summed over the main agent's requests (kb/tokens-per-second.md). */
+  streamed?: { tokens: number; ms: number };
 };
 
 /**
@@ -990,6 +992,10 @@ export type Profile = {
   available: boolean;
   reason?: string;
   account?: Account;
+  /** The provider the agent is pointed at instead of its own, as `nexus`. */
+  gateway?: string;
+  /** What to run to sign in, when it is not the agent's own sign-in: the gateway's. */
+  signIn?: string[];
 };
 
 /** As the backend reports it. Private to the owner: sent only on the local socket, never logged. */

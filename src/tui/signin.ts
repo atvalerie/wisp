@@ -57,3 +57,17 @@ export function signInPlan(
   if (!program || !here) return { byHand: command };
   return { run: codex ? [program, "login"] : [program] };
 }
+
+/** A gateway's own sign-in (`nexus login`), run here on the same terms as the agent's. */
+export function gatewaySignInPlan(
+  info: CoreInfo | undefined,
+  configPath: string,
+  which: (name: string) => string | null,
+  argv: string[],
+  exists: (path: string) => boolean = existsSync,
+): { run: string[] } | { byHand: string } {
+  const program = argv[0] ? which(argv[0]) : null;
+  const here = !!info?.configExists && info.config === resolve(configPath) && exists(configPath);
+  if (!program || !here) return { byHand: argv.join(" ") };
+  return { run: [program, ...argv.slice(1)] };
+}

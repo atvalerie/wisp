@@ -1,9 +1,12 @@
+import { copyRange } from "./copy-marks.ts";
 import { copyOut } from "./menu.ts";
 import { scroll } from "./navigate.ts";
 import { shut } from "./pairings.ts";
 import { type Cell, type Effect, openView, type Selection, type State } from "./state.ts";
+import { findMessage, promptText } from "./targets.ts";
 import { cellWidth, graphemes } from "./text.ts";
 import { type Geometry, geometry, transcriptWindow } from "./views/frame.ts";
+import type { Row } from "./views/transcript.ts";
 
 /** Whether the transcript is drawn in the pane, so there is text to pick. */
 const shown = (state: State, g: Geometry) => !!openView(state) && !shut(state) && !g.side?.full;
@@ -61,20 +64,76 @@ export function selectedCols(sel: Selection, row: number, width: number): { from
   return { from: row === a.row ? a.col : 0, to: row === b.row ? b.col + 1 : width };
 }
 
-/** The picked text, a line per row with its trailing spaces cut. */
+/**
+ * The picked text as it was written (kb/tui-selection.md): a message or prompt picked whole is its
+ * own text, markdown and all. Elsewhere the drawing is left out and wrapped lines are joined again.
+ */
 export function selectedText(state: State): string {
   const sel = state.selection;
   if (!sel) return "";
   const g = geometry(state);
   const { rows } = transcriptWindow(state, g);
   const [a, b] = ordered(sel);
-  const lines: string[] = [];
+  let out = "";
+  let started = false;
+  let flowing = false;
   for (let row = Math.max(0, a.row); row <= b.row && row < rows.length; row++) {
+    const whole = wholeItem(state, rows, row, a, b);
+    if (whole) {
+      out += (started ? "\n" : "") + whole.text;
+      started = true;
+      flowing = false;
+      row = whole.last;
+      continue;
+    }
+    const line = rows[row]!.line;
+    const range = copyRange(line);
     const cols = selectedCols(sel, row, g.pane.width)!;
-    const text = rows[row]!.line.map((s) => s.text).join("");
-    lines.push(cells(text, cols.from, cols.to).trimEnd());
+    const text = cells(plainOf(line), Math.max(cols.from, range.from), Math.min(cols.to, range.to)).trimEnd();
+    // A row of drawing alone, a rule or a code block's language, is left out.
+    if (!text && plainOf(line).trim() && range.to <= range.from) continue;
+    const goesOn = flowing && range.join !== undefined && cols.from <= range.from;
+    if (goesOn) out += (range.join === "space" && text ? " " : "") + text;
+    else out += (started ? "\n" : "") + text;
+    started = true;
+    flowing = true;
   }
-  return lines.join("\n");
+  return out;
+}
+
+const plainOf = (line: Row["line"]) => line.map((s) => s.text).join("");
+
+/** What a row belongs to that can be copied whole: a message, or a prompt. */
+function itemOf(row: Row | undefined): string | undefined {
+  const m = row?.menu;
+  if (m?.kind === "message") return `m ${m.id}`;
+  if (m?.kind === "prompt") return `p ${m.seq}`;
+  return undefined;
+}
+
+/**
+ * The text of the message or prompt that starts at `row`, when the selection holds all of it, and
+ * its last row. Blank rows inside it carry no menu, so they are crossed to find its ends.
+ */
+function wholeItem(state: State, rows: Row[], row: number, a: Cell, b: Cell) {
+  const id = itemOf(rows[row]);
+  if (!id) return undefined;
+  const blank = (r: number) => !plainOf(rows[r]!.line).trim();
+  const same = (r: number) => itemOf(rows[r]) === id;
+  // Its first row: back over its own rows and the blank ones inside it.
+  let first = row;
+  for (let r = row - 1; r >= 0 && (same(r) || blank(r)); r--) if (same(r)) first = r;
+  if (first !== row) return undefined;
+  let last = row;
+  for (let r = row + 1; r < rows.length && (same(r) || blank(r)); r++) if (same(r)) last = r;
+  const start = copyRange(rows[first]!.line);
+  const end = copyRange(rows[last]!.line);
+  const fromTop = a.row < first || (a.row === first && a.col <= start.from);
+  const toEnd = b.row > last || (b.row === last && b.col >= end.to - 1);
+  if (!fromTop || !toEnd) return undefined;
+  const view = openView(state);
+  const text = id.startsWith("m ") ? findMessage(view, id.slice(2))?.text : promptText(view, Number(id.slice(2)));
+  return text === undefined ? undefined : { text: text.trimEnd(), last };
 }
 
 function ordered(sel: Selection): [Cell, Cell] {

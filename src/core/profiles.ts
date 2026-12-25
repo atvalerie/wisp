@@ -4,13 +4,22 @@ import { join } from "node:path";
 import { signInCommand } from "../claude-program.ts";
 import { codexSignIn } from "../codex-program.ts";
 import type { Profile } from "../protocol.ts";
+import { gatewayProblem, gatewaySignIn } from "./gateway.ts";
 
 /**
  * A config folder of an agent the owner signed into themselves (`CLAUDE_CONFIG_DIR=<dir> claude`).
  * Without `dir`, as `default` is, the agent keeps whatever the core's environment gives it.
  * `agent`: which one runs on it, Claude Code when absent (kb/profile-agent.md).
  */
-export type ProfileSpec = { id: string; dir?: string; label?: string; agent?: Backend };
+export type ProfileSpec = { id: string; dir?: string; label?: string; agent?: Backend; gateway?: Gateway };
+
+/**
+ * An agent pointed at another provider's API through a folder wisp writes itself (kb/nexus-gateway.md).
+ * `model`: the provider's model id. `home`: a Nexus home of another account, passed as `--home`.
+ */
+export type Gateway = { kind: "nexus"; model: string; home?: string };
+
+export const GATEWAYS = ["nexus"] as const;
 
 /** The agents wisp runs, by the name `[profiles.<name>] agent` and `agent_added` give them. */
 export const BACKENDS = ["claude", "codex"] as const;
@@ -42,29 +51,41 @@ export function readProfiles(
     problems.push("profiles should be a table");
   } else {
     for (const [id, value] of Object.entries((table ?? {}) as Record<string, unknown>)) {
-      const { dir, label, agent } =
+      const { dir, label, agent, gateway, model, home } =
         typeof value === "object" && value !== null
-          ? (value as { dir?: unknown; label?: unknown; agent?: unknown })
+          ? (value as {
+              dir?: unknown;
+              label?: unknown;
+              agent?: unknown;
+              gateway?: unknown;
+              model?: unknown;
+              home?: unknown;
+            })
           : {};
       let named: { label?: string } | undefined = {};
       if (label !== undefined) named = typeof label === "string" && label ? { label } : undefined;
       if (!named) problems.push(`profiles.${id}.label should be text`);
       if (id === DEFAULT_PROFILE) {
-        if (dir !== undefined || agent !== undefined) {
+        if ([dir, agent, gateway, model, home].some((v) => v !== undefined)) {
           problems.push("profiles.default takes only a label: it is Claude Code with its own folder");
         }
         Object.assign(profiles[0]!, named ?? {});
       } else if (agent !== undefined && !isBackend(agent)) {
         problems.push(`profiles.${id}.agent should be one of ${BACKENDS.join(" ")}`);
+      } else if (gateway !== undefined) {
+        const read = readGateway(id, { dir, gateway, model, home, agent }, env);
+        if (typeof read === "string") problems.push(read);
+        else profiles.push({ id, ...named, ...(agent === "codex" ? { agent } : {}), gateway: read });
+      } else if (model !== undefined || home !== undefined) {
+        problems.push(`profiles.${id} takes model and home only with a gateway`);
       } else if (agent === "codex" && dir === undefined) {
         profiles.push({ id, agent, ...named });
       } else if (typeof dir !== "string" || !dir) {
         problems.push(`profiles.${id} needs dir, a path`);
       } else {
-        const home = dir === "~" || dir.startsWith("~/");
         profiles.push({
           id,
-          dir: home ? join(env.HOME || homedir(), dir.slice(1)) : dir,
+          dir: expandHome(dir, env),
           ...named,
           ...(agent === "codex" ? { agent } : {}),
         });
@@ -87,10 +108,40 @@ export function readProfiles(
   return out;
 }
 
-/** The profiles as a face sees them. A folder that does not exist makes its profile unavailable. */
+const expandHome = (dir: string, env: Record<string, string | undefined>) =>
+  dir === "~" || dir.startsWith("~/") ? join(env.HOME || homedir(), dir.slice(1)) : dir;
+
+/** A gateway profile's table, or why it cannot be used. */
+function readGateway(
+  id: string,
+  t: { dir: unknown; gateway: unknown; model: unknown; home: unknown; agent: unknown },
+  env: Record<string, string | undefined>,
+): Gateway | string {
+  if (!GATEWAYS.includes(t.gateway as Gateway["kind"]))
+    return `profiles.${id}.gateway should be one of ${GATEWAYS.join(" ")}`;
+  if (t.dir !== undefined) return `profiles.${id} takes no dir with a gateway: wisp keeps its folder`;
+  if (t.model !== undefined && (typeof t.model !== "string" || !t.model))
+    return `profiles.${id}.model should be a model id`;
+  if (t.home !== undefined && (typeof t.home !== "string" || !t.home)) return `profiles.${id}.home should be a path`;
+  const model = (t.model as string | undefined) ?? "auto";
+  // Codex's Responses requests break MiniMax's chat template (Nexus refuses the pair too).
+  if (t.agent === "codex" && /^minimax-/.test(model)) return `profiles.${id}.model ${model} does not work with Codex`;
+  return { kind: "nexus", model, ...(t.home ? { home: expandHome(t.home as string, env) } : {}) };
+}
+
+/**
+ * The profiles as a face sees them. A folder that does not exist makes its profile unavailable, and a
+ * gateway profile is unavailable while its gateway is missing or signed out.
+ */
 export function profileList(specs: ProfileSpec[]): Profile[] {
-  return specs.map(({ id, dir, label, agent }) => {
+  return specs.map((spec) => {
+    const { id, dir, label, agent, gateway } = spec;
     const named = { ...(label ? { label } : {}), ...(agent && agent !== "claude" ? { backend: agent } : {}) };
+    if (gateway) {
+      const problem = gatewayProblem(spec);
+      const about = { id, ...(dir ? { dir } : {}), ...named, gateway: gateway.kind, signIn: gatewaySignIn(spec) };
+      return problem ? { ...about, available: false, reason: problem } : { ...about, available: true };
+    }
     if (!dir) return { id, ...named, available: true };
     if (isDir(dir)) return { id, dir, ...named, available: true };
     return {

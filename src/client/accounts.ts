@@ -8,6 +8,15 @@ export const agentName = (backend: string) => AGENT_NAMES[backend] ?? "Claude";
 /** The agent a profile runs on, by its id. */
 export const backendOf = (profile: Profile | undefined) => profile?.backend ?? "claude";
 
+const GATEWAY_NAMES: Record<string, string> = { nexus: "Nexus" };
+
+/** What a profile is beside Claude Code on its own sign-in, as "Codex" or "Claude on Nexus". Empty when that. */
+export function accountKind(profile: Profile): string {
+  const backend = backendOf(profile);
+  if (!profile.gateway) return AGENT_NAMES[backend] ?? "";
+  return `${agentName(backend)} on ${GATEWAY_NAMES[profile.gateway] ?? profile.gateway}`;
+}
+
 /** The agents a prompt may start with the name of, as `@codex`, for the list over an `@` word at its start. */
 export function mentionable(profiles: Profile[], query: string): { id: string; label: string; description: string }[] {
   const backends = [...new Set(profiles.filter((p) => p.available).map(backendOf))];

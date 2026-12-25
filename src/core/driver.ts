@@ -240,8 +240,8 @@ export type PreparedMessage = {
 
 /** What `sessions` and `message_session` reach of the core (kb/session-messages.md). */
 export type SessionMessages = {
-  /** The sessions this one may message, as text for the agent. */
-  list(): string;
+  /** The sessions this one may message, as text for the agent: those beside it, or `all`. */
+  list(all?: boolean): string;
   /** The session `to` names by id or exact title, or why it cannot be messaged. */
   prepare(to: string): PreparedMessage | { refused: string };
 };

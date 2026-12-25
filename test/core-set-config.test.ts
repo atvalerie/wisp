@@ -81,8 +81,12 @@ test("a remote device may set [agent] and labels, never folders, [remote] or rem
     { table: "remote", key: "listen", value: "0.0.0.0:7000" },
     { table: "remote", key: "showEmail", value: true },
     { table: "profiles.work", drop: true },
+    { table: "profiles.fw", key: "gateway", value: "nexus" },
   ] as const)
     expect(editProblem(edit, remote)?.code).toBe("local_only");
+  const here = { ...remote, local: true };
+  expect(editProblem({ table: "profiles.fw", key: "gateway", value: "nexus" }, here)).toBeUndefined();
+  expect(editProblem({ table: "profiles.fw", key: "gateway", value: "other" }, here)?.code).toBe("bad_request");
   expect(
     editProblem({ table: "remote", key: "listen", value: "[::1]:7000" }, { ...remote, local: true }),
   ).toBeUndefined();

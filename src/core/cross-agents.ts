@@ -103,7 +103,8 @@ export class CrossAgents implements SessionAgents {
     const { around } = this;
     const ids = around
       .profiles()
-      .filter((p) => p.available && around.backendAt(p.id) !== around.backend)
+      // A gateway account runs other models, so it is another agent even on the same program.
+      .filter((p) => p.available && (around.backendAt(p.id) !== around.backend || p.gateway !== undefined))
       .map((p) => p.id);
     return [...ids.filter((id) => !around.atLimit(id)), ...ids.filter((id) => around.atLimit(id))];
   }

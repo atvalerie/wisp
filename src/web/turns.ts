@@ -4,7 +4,7 @@ import { plainLine } from "../client/plain.ts";
 import { type Item, inner, type Subagent, type Turn } from "../client/transcript.ts";
 import type { Profile } from "../protocol.ts";
 import { DEFAULTS } from "../tui/defaults.ts";
-import { cost, seconds, tokens } from "../tui/views/parts.ts";
+import { cost, seconds, speed, tokens } from "../tui/views/parts.ts";
 import { summaryGroups } from "../tui/views/subagent.ts";
 import { choiceText, consequence } from "./ask-card.ts";
 import { questionsForm } from "./ask-form.ts";
@@ -320,6 +320,7 @@ export function turnEl(turn: Turn, ctx: TurnContext): HTMLElement {
           spent && h("span", { text: seconds(u!.durationMs) }),
           spent &&
             h("span", { text: `${tokens(u!.input + u!.cacheRead + u!.cacheWrite)} in  ${tokens(u!.output)} out` }),
+          spent && speed(u!.streamed) && h("span", { text: speed(u!.streamed)! }),
           spent && u!.costUsd !== undefined && h("span", { text: cost(u!.costUsd) }),
           account && h("span", { text: account }),
         )

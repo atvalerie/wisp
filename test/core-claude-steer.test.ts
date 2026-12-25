@@ -212,3 +212,28 @@ test("a prompt given and not yet taken is taken back from Claude Code's queue by
   expect(await driver.withdraw!("q1")).toBe(false);
   await driver.stop();
 });
+
+test("Claude Code's speed is the main request's output tokens over their streaming time", async () => {
+  const event = (e: object) => ({ type: "stream_event", parent_tool_use_id: null, event: e, ...S });
+  const delta = (text: string) => event({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text } });
+  const { driver, out } = driverWith(() => [
+    init,
+    requestStart("m1"),
+    () => Bun.sleep(200),
+    delta("Hel"),
+    () => Bun.sleep(320),
+    delta("lo"),
+    event({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 65 } }),
+    event({ type: "message_stop" }),
+    assistant("m1", [{ type: "text", text: "Hello" }]),
+    result(undefined),
+  ]);
+  driver.prompt("go");
+  await until(() => out.some((o) => o.type === "turn_ended"));
+  const ended = out.find((o) => o.type === "turn_ended") as { usage: { streamed?: { tokens: number; ms: number } } };
+  expect(ended.usage.streamed!.tokens).toBe(64);
+  // The wait before the first token is not in it.
+  expect(ended.usage.streamed!.ms).toBeGreaterThanOrEqual(300);
+  expect(ended.usage.streamed!.ms).toBeLessThan(500);
+  await driver.stop();
+});

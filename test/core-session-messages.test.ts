@@ -1,4 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
+import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Update } from "../src/client/connection.ts";
 import { type MessageToolsAround, messageDecision, messageGuard, messageTools } from "../src/core/message-tools.ts";
 import type { Session } from "../src/core/session.ts";
@@ -60,6 +62,22 @@ test("a message to an idle session starts a turn there, marked as the other agen
   expect(messages(a).prepare("nope")).toEqual({
     refused: "No session nope that this one can message. sessions lists them.",
   });
+});
+
+test("sessions lists those in this folder and linked ones by default, all of them with all, and never a blank one", async () => {
+  const { c, a, b, messages } = await two();
+  const away = join(dir.path, "away");
+  mkdirSync(away);
+  const { session: far } = await c.request({ type: "create_session", cwd: away, title: "far" });
+  await c.request({ type: "attach", session: far.id, from: 0 });
+  await c.request({ type: "prompt", session: far.id, text: "hello" });
+  await ends(c, far.id, 1);
+  // Opened and never prompted: not listed anywhere.
+  await c.request({ type: "create_session", cwd: dir.path });
+  expect(messages(a).list()).toBe(`${b}: hv   ${dir.path}   claude   idle\n1 more elsewhere: all: true lists them.`);
+  const all = messages(a).list(true).split("\n");
+  expect(all).toHaveLength(2);
+  expect(all.some((line) => line.startsWith(`${far.id}: far   ${away}`))).toBe(true);
 });
 
 test("a message to a working session goes in after its current tool call, as a person's queued prompt does", async () => {
@@ -142,6 +160,8 @@ function stub(id: string, starter?: string): Session {
     starter,
     workerDevice: starter,
     busy: false,
+    blank: false,
+    guests: !!starter,
     pool: undefined,
     info: () => ({ id, cwd: "/w", title: id, createdAt: 0, updatedAt: 0, agents: [] }),
     origin: () => ({ cwd: "/w", by: { kind: "core" }, ...(starter ? { worker: { device: starter } } : {}) }),
@@ -164,7 +184,8 @@ test("a guest's session reaches only what its guest sees, never the owner's own"
   expect(hub.forSession(guest).prepare("own1")).toEqual({
     refused: "No session own1 that this one can message. sessions lists them.",
   });
-  expect(hub.forSession(owner).list()).toStartWith("g1: g1");
+  // The owner's session leaves a guest's alone too, unless the two were linked.
+  expect(hub.forSession(owner).list()).toBe("No other session this one can message.");
 });
 
 function around(mode: string, answer: boolean | "always", linked = false) {
@@ -225,4 +246,36 @@ test("a subagent cannot message another session", async () => {
   const run = (extra: object) => messageGuard({ ...input, ...extra } as unknown as Input, undefined, { signal });
   expect(await run({})).toEqual({});
   expect(await run({ agent_id: "sub1" })).toMatchObject({ hookSpecificOutput: { permissionDecision: "deny" } });
+});
+
+test("a session left blank for a day is removed when the core starts, and a prompted one stays", async () => {
+  dir = tempDir();
+  fake = await startFake(dir.path);
+  const c = await fake.client();
+  const { session: blank } = await c.request({ type: "create_session", cwd: dir.path });
+  const { session: fresh } = await c.request({ type: "create_session", cwd: dir.path });
+  const { session: used } = await c.request({ type: "create_session", cwd: dir.path });
+  await c.request({ type: "attach", session: used.id, from: 0 });
+  await c.request({ type: "prompt", session: used.id, text: "hello" });
+  await ends(c, used.id, 1);
+  await fake.core.stop();
+  // A day and a minute ago, as the log's events say: the blank one and the used one.
+  const log = (id: string) => join(dir.path, "data", "sessions", `${id}.jsonl`);
+  const old = Date.now() - 24 * 60 * 60_000 - 60_000;
+  for (const id of [blank.id, used.id]) {
+    const lines = readFileSync(log(id), "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => ({ ...JSON.parse(l), at: old }));
+    writeFileSync(log(id), `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`);
+    utimesSync(log(id), old / 1000, old / 1000);
+  }
+  fake = await startFake(dir.path);
+  const again = await fake.client();
+  const ids = (await again.request({ type: "list_sessions" })).sessions.map((s) => s.id);
+  expect(ids).not.toContain(blank.id);
+  expect(ids).toContain(fresh.id);
+  expect(ids).toContain(used.id);
+  await Bun.sleep(50);
+  expect(existsSync(log(blank.id))).toBe(false);
 });

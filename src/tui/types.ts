@@ -288,5 +288,6 @@ export type SettingsView = {
   /** The profile whose removal waits for y or n. */
   confirm?: string;
   /** A profile just added, offered to sign in. */
-  offer?: { profile: string; dir: string };
+  /** `gateway`: the sign-in is the gateway's own, as `nexus login`, and `dir` is unused. */
+  offer?: { profile: string; dir: string; gateway?: boolean };
 };

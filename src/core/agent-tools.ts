@@ -31,7 +31,7 @@ export function agentTools(around: AgentToolsAround): SdkMcpToolDefinition<any>[
   return [
     tool(
       "ask_agent",
-      "Have a different coding agent do a task as your subagent, in this session's folder: Codex when you are Claude, Claude when you are Codex. Use it when the person asks for that agent, or for a second opinion from another model. It works until it is done, and the result is its final reply. agent: claude, codex, or the name of an account the person set up. prompt: everything it needs, since it sees nothing of this conversation. model: only when the person named one. continue: the id an earlier result gave, to go on with that agent where it stopped.",
+      "Have a different coding agent do a task as your subagent, in this session's folder: Codex when you are Claude, Claude when you are Codex, or an account on another provider such as Nexus, whatever its program. Use it when the person asks for that agent, or for a second opinion from another model. It works until it is done, and the result is its final reply. agent: claude, codex, or the name of an account the person set up. prompt: everything it needs, since it sees nothing of this conversation. model: only when the person named one. continue: the id an earlier result gave, to go on with that agent where it stopped.",
       {
         agent: z.string(),
         prompt: z.string(),

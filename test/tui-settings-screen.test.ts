@@ -87,7 +87,7 @@ test("enter on a switch writes the one key to the config file and applies it, or
 });
 
 test("the wheel scrolls, a click selects, a right-click copies a value", async () => {
-  const { state, backend } = await opened(110, 22);
+  const { state, backend } = await opened(110, 24);
   infoArrived(state, structuredClone(INFO));
   await send(state, backend, { type: "mouse", button: "wheelDown", release: false, x: 10, y: 5 });
   expect(state.settingsView!.top).toBe(3);

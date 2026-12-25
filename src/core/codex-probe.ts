@@ -98,7 +98,8 @@ export function codexLists(profile: ProfileSpec, cwd: string, o: ProbeOptions): 
   const known = kept.get(key);
   if (known) return known;
   const asked = withLink(profile, o, async (link) => ({
-    models: await askModels(link),
+    // A gateway's models are Nexus's, and Codex would run the key export to list its own.
+    models: profile.gateway ? [] : await askModels(link),
     skills: await askSkills(link, cwd).catch(() => []),
   }));
   kept.set(key, asked);

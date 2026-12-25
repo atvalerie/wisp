@@ -11,7 +11,7 @@ import { editLine } from "./rename.ts";
 import { load } from "./settings.ts";
 import { applySettings, type Effect, notice, type State } from "./state.ts";
 import type { SettingRow } from "./views/settings.ts";
-import { ADD_CODEX, newFolder } from "./views/settings-account.ts";
+import { ADD_CODEX, ADD_NEXUS, ADD_NEXUS_CODEX, addKind, newFolder } from "./views/settings-account.ts";
 import { LISTEN_DEFAULT } from "./views/settings-remote.ts";
 
 const NAME = /^[A-Za-z0-9-]+$/;
@@ -69,7 +69,13 @@ export function choose(state: State, row: SettingRow, effects: Effect[]) {
     case "add":
       view.offer = undefined;
       view.input = {
-        id: act.backend === "codex" ? ADD_CODEX : "account.add",
+        id: act.gateway
+          ? act.backend === "codex"
+            ? ADD_NEXUS_CODEX
+            : ADD_NEXUS
+          : act.backend === "codex"
+            ? ADD_CODEX
+            : "account.add",
         kind: "name",
         editor: { text: "", cursor: 0 },
       };
@@ -163,11 +169,20 @@ export function inputKey(state: State, key: Key, actions: Action[], effects: Eff
   if (!NAME.test(text)) return notice(state, "a name takes letters, digits and dashes", "warn");
   if (state.profiles.some((p) => p.id === text)) return notice(state, `there is a profile named ${text}`, "warn");
   view.input = undefined;
-  const codex = input.id === ADD_CODEX;
+  const { codex, gateway } = addKind(input.id);
+  const table = `profiles.${text}`;
+  if (gateway) {
+    // The core writes the folder: only the gateway's own sign-in is left to offer.
+    view.offer = { profile: text, dir: "", gateway: true };
+    view.selected = "account.offer";
+    const edits: ConfigEdit[] = [{ table, key: "gateway", value: "nexus" }];
+    if (codex) edits.push({ table, key: "agent", value: "codex" });
+    effects.push({ kind: "setConfig", edits });
+    return;
+  }
   const dir = newFolder(state, codex, text);
   if (dir) view.offer = { profile: text, dir };
   view.selected = dir ? "account.offer" : `profile.${text}`;
-  const table = `profiles.${text}`;
   const edits: ConfigEdit[] = codex ? [{ table, key: "agent", value: "codex" }] : [];
   if (dir) edits.push({ table, key: "dir", value: dir });
   effects.push({ kind: "setConfig", edits });
@@ -199,6 +214,13 @@ export function configTaken(state: State, edit: ConfigEdit) {
   if ("drop" in edit) {
     state.profiles = state.profiles.filter((p) => p.id !== id);
     if (info) info.defaults.switchOrder = info.defaults.switchOrder.filter((p) => p !== id);
+  } else if ("value" in edit && edit.key === "gateway") {
+    // A gateway profile is unavailable until the core finds Nexus signed in.
+    const added = { id, backend: "claude", gateway: String(edit.value), available: false };
+    state.profiles = at === -1 ? [...state.profiles, added] : state.profiles.map((p, i) => (i === at ? added : p));
+  } else if ("value" in edit && edit.key === "agent" && at !== -1) {
+    // A gateway profile added in the same change: only its agent changes.
+    state.profiles = state.profiles.map((p, i) => (i === at ? { ...p, backend: String(edit.value) } : p));
   } else if ("value" in edit && edit.key === "agent") {
     // The first edit of an account being added: it runs on the agent's own folder until one is named.
     state.profiles = [...state.profiles, { id, backend: String(edit.value), available: true }];

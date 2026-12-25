@@ -23,7 +23,7 @@ import { loadRemembered, saveRemembered } from "./remember.ts";
 import { loadSizes, saveSizes } from "./resize.ts";
 import { load, watchConfig } from "./settings.ts";
 import { runWrite } from "./settings-edit.ts";
-import { inHome, launchEnv, signInPlan } from "./signin.ts";
+import { gatewaySignInPlan, inHome, launchEnv, signInPlan } from "./signin.ts";
 import {
   applySettings,
   busySubagents,
@@ -166,6 +166,10 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
    * in with its own /login or `codex login`. wisp passes it the folder and nothing else, and reads nothing it prints.
    */
   async function signIn(effect: Extract<Effect, { kind: "signIn" }>) {
+    const profile = state.profiles.find((p) => p.id === effect.profile);
+    // Just added, the core may not have told its sign-in yet: Nexus's own is `nexus login`.
+    const gateway = profile?.signIn ?? (profile?.gateway === "nexus" ? ["nexus", "login"] : undefined);
+    if (gateway) return gatewaySignIn(effect.profile, gateway);
     const backend = backendOf(state.profiles.find((p) => p.id === effect.profile));
     const codex = backend === "codex";
     const program = () => (codex ? codexProgram() : claudeProgram()) ?? null;
@@ -185,6 +189,22 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
       returned();
     }
     void link.run({ kind: "refreshProfile", profile: effect.profile });
+  }
+
+  /** The gateway's own sign-in in the foreground, with this terminal's environment as it is. */
+  async function gatewaySignIn(profile: string, argv: string[]) {
+    const plan = gatewaySignInPlan(state.settingsView?.info, opts.configPath, Bun.which, argv);
+    if ("byHand" in plan) {
+      if (state.settingsView) state.settingsView.hint = plan.byHand;
+      return changed();
+    }
+    leaveScreen();
+    try {
+      await Bun.spawn(plan.run, { stdio: ["inherit", "inherit", "inherit"] }).exited;
+    } finally {
+      returned();
+    }
+    void link.run({ kind: "refreshProfile", profile });
   }
 
   function apply(input: Input) {

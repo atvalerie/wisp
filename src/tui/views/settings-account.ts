@@ -1,7 +1,7 @@
 import { signInCommand } from "../../claude-program.ts";
 import { codexSignIn } from "../../codex-program.ts";
 import type { Profile } from "../../protocol.ts";
-import { AGENT_NAMES, backendOf, profileLabel } from "../accounts.ts";
+import { accountKind, backendOf, profileLabel } from "../accounts.ts";
 import type { Line, Span } from "../grid.ts";
 import { openAgent, type State } from "../state.ts";
 import { truncate, width } from "../text.ts";
@@ -9,6 +9,17 @@ import { LABEL, type SettingRow } from "./settings.ts";
 import { limitGroups } from "./status.ts";
 
 export const ADD_CODEX = "account.addCodex";
+/** Claude Code, then Codex, on Fireworks through Nexus: a folder the core writes (kb/nexus-gateway.md). */
+export const ADD_NEXUS = "account.addNexus";
+export const ADD_NEXUS_CODEX = "account.addNexusCodex";
+
+/** What an add row makes: the agent, and the gateway it goes through, if any. */
+export function addKind(id: string): { codex: boolean; gateway: boolean } {
+  return {
+    codex: id === ADD_CODEX || id === ADD_NEXUS_CODEX,
+    gateway: id === ADD_NEXUS || id === ADD_NEXUS_CODEX,
+  };
+}
 
 /** Where a new account's sign-in goes. The first of Codex uses Codex's own folder, so one signed in already works. */
 export function newFolder(state: State, codex: boolean, name: string): string | undefined {
@@ -23,39 +34,44 @@ export function accountRows(state: State): SettingRow[] {
   const input = view.input?.kind === "name" ? view.input : undefined;
   if (input) {
     const name = input.editor.text;
-    const codex = input.id === ADD_CODEX;
+    const { codex, gateway } = addKind(input.id);
     const prompt = "  name ".padEnd(LABEL);
+    const where = gateway ? "on Nexus" : `folder ${newFolder(state, codex, name || "<name>") ?? "~/.codex"}`;
     rows.push({
       id: input.id,
-      act: { kind: "add", backend: codex ? "codex" : "claude" },
+      act: { kind: "add", backend: codex ? "codex" : "claude", ...(gateway ? { gateway: "nexus" as const } : {}) },
       field: {
         editor: input.editor,
-        after: [
-          { text: `   folder ${newFolder(state, codex, name || "<name>") ?? "~/.codex"}`, style: { fg: "textMute" } },
-        ],
+        after: [{ text: `   ${where}`, style: { fg: "textMute" } }],
       },
       line: [{ text: prompt, style: { fg: "textDim" } }],
     });
   } else if (state.local) {
     for (const [id, backend, name] of [
-      ["account.add", "claude", "Claude"],
-      [ADD_CODEX, "codex", "Codex"],
+      ["account.add", "claude", "add a Claude account"],
+      [ADD_CODEX, "codex", "add a Codex account"],
+      [ADD_NEXUS, "claude", "add Claude on Nexus"],
+      [ADD_NEXUS_CODEX, "codex", "add Codex on Nexus"],
     ] as const) {
+      const gateway = addKind(id).gateway ? { gateway: "nexus" as const } : {};
       rows.push({
         id,
-        act: { kind: "add", backend },
-        line: [{ text: `  ${state.settings.glyphs.plus} add a ${name} account`, style: { fg: "text" } }],
+        act: { kind: "add", backend, ...gateway },
+        line: [{ text: `  ${state.settings.glyphs.plus} ${name}`, style: { fg: "text" } }],
         hint: "enter - name it",
       });
     }
   }
   if (view.offer) {
-    const codex = backendOf(state.profiles.find((p) => p.id === view.offer!.profile)) === "codex";
+    const profile = state.profiles.find((p) => p.id === view.offer!.profile);
+    const codex = backendOf(profile) === "codex";
+    let hint = codex ? "enter - sign in with codex login" : "enter - open, then /login and exit";
+    if (view.offer.gateway) hint = "enter - sign in with nexus login";
     rows.push({
       id: "account.offer",
-      act: { kind: "signIn", profile: view.offer.profile, dir: view.offer.dir },
-      line: [{ text: `  sign in to ${view.offer.dir}`, style: { fg: "text" } }],
-      hint: codex ? "enter - sign in with codex login" : "enter - open, then /login and exit",
+      act: { kind: "signIn", profile: view.offer.profile, ...(view.offer.gateway ? {} : { dir: view.offer.dir }) },
+      line: [{ text: `  sign in to ${view.offer.gateway ? "Nexus" : view.offer.dir}`, style: { fg: "text" } }],
+      hint,
     });
   }
   return rows;
@@ -74,7 +90,7 @@ function profileRows(state: State, p: Profile): SettingRow[] {
   if (view.confirm === p.id) {
     add(`remove ${profileLabel(state.profiles, p.id)} from the config? its folder stays   y/n`, "warn");
   } else if (a) {
-    add(AGENT_NAMES[backendOf(p)], "text");
+    add(accountKind(p), "text");
     add(a.plan, "text");
     if (layout.showEmail) add(a.email, "textDim");
     // A personal account's organization is named after its email, so it is shown only with it.
@@ -82,8 +98,8 @@ function profileRows(state: State, p: Profile): SettingRow[] {
       add(a.organization, "textDim");
     }
   } else {
-    copy = backendOf(p) === "codex" ? codexSignIn(p.dir) : signInCommand(p.dir);
-    add(AGENT_NAMES[backendOf(p)], "text");
+    copy = p.signIn ? p.signIn.join(" ") : backendOf(p) === "codex" ? codexSignIn(p.dir) : signInCommand(p.dir);
+    add(accountKind(p), "text");
     add("not signed in", "warn");
     add(copy, "textDim");
   }

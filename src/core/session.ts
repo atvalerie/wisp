@@ -94,6 +94,8 @@ export type SessionHooks = {
     switchOnLimit: boolean;
     /** Profiles known to be at their limit, with when they reset (null when not said). Shared by the core. */
     limited: Map<string, number | null>;
+    /** The model a profile runs when none is chosen, when known. */
+    defaultModel?(id: string): string | undefined;
   };
   defaults?: AgentChoice;
   /** What a device may touch now, for a worker session's strictness. */
@@ -165,6 +167,8 @@ export class Session {
   private titledBy: "none" | "person" | "core" | "agent" = "none";
   private closed = false;
   private archived = false;
+  /** Someone prompted it once, a person or another session. */
+  private prompted = false;
   private pooled: string | undefined;
   private linked = false;
   /** Sessions this one messages, and is messaged by, without asking (kb/session-messages.md). */
@@ -225,8 +229,9 @@ export class Session {
     const backend = session.backendAt(listed ?? profile);
     session.record(CORE, { type: "agent_added", agent: "a1", backend });
     // A model and an effort are one agent's own words, so another agent does not start with them.
-    const liked = session.backendAt(profile) === backend ? like : {};
-    const given = session.backendAt(defaults.profile) === backend ? defaults : {};
+    const words = session.wordsAt(listed ?? profile);
+    const liked = session.wordsAt(profile) === words ? like : {};
+    const given = session.wordsAt(defaults.profile) === words ? defaults : {};
     const model = liked.model || given.model;
     const effort = liked.effort || given.effort;
     if (model) session.record(who("model"), { type: "agent_model", agent: "a1", model });
@@ -273,6 +278,12 @@ export class Session {
     return backendOf(this.hooks.profiles?.spec(profile ?? DEFAULT_PROFILE));
   }
 
+  /** Whose model names a profile takes: its agent's, or a gateway's for that agent (kb/nexus-gateway.md). */
+  private wordsAt(profile: string | undefined): string {
+    const gateway = this.hooks.profiles?.spec(profile ?? DEFAULT_PROFILE)?.gateway?.kind;
+    return gateway ? `${this.backendAt(profile)} ${gateway}` : this.backendAt(profile);
+  }
+
   /** The profile of the agent prompts go to. */
   profileOf(): string {
     return this.agents.get(this.current)?.profile ?? "default";
@@ -311,6 +322,11 @@ export class Session {
       if (agent.mode !== "bypassPermissions" && agent.chosen.mode !== "bypassPermissions") continue;
       this.record(CORE, { type: "agent_mode", agent: agent.id, mode: "default" });
     }
+  }
+
+  /** Never prompted, titled, shared or given notes: opened and left (kb/blank-sessions.md). */
+  get blank(): boolean {
+    return !this.prompted && !this.title && !this.pooled && !this.linked && this.notes.list().length === 0;
   }
 
   /** The device whose worker this session's tools run on, undefined for a session on the core's machine. */
@@ -1058,10 +1074,22 @@ export class Session {
     }
     agent.behind = undefined;
     agent.driver ??= this.startDriver(agent);
+    // A model chosen on the profile left is another provider's name: the new one's own default replaces it.
+    const crossing =
+      change.profile !== undefined &&
+      change.model === undefined &&
+      agent.chosen.model !== undefined &&
+      this.wordsAt(change.profile) !== this.wordsAt(agent.profile);
     const applied = await agent.driver.configure(change).catch((error) => {
       throw new WispError("bad_request", error instanceof Error ? error.message : String(error));
     });
     if (this.closed) return;
+    const model = crossing ? this.hooks.profiles?.defaultModel?.(change.profile!) : undefined;
+    if (model) {
+      const set = await agent.driver.configure({ model }).catch(() => undefined);
+      if (this.closed) return;
+      if (set?.model !== undefined) applied.model = set.model;
+    }
     if (applied.model !== undefined && applied.model !== agent.chosen.model) {
       this.record(by, { type: "agent_model", agent: agent.id, model: applied.model });
     }
@@ -1092,7 +1120,7 @@ export class Session {
       this.record(by, { type: "agent_added", agent: id, backend });
       this.record(by, { type: "agent_profile", agent: id, profile });
       const defaults = this.hooks.defaults ?? {};
-      const given = this.backendAt(defaults.profile) === backend ? defaults : {};
+      const given = this.wordsAt(defaults.profile) === this.wordsAt(profile) ? defaults : {};
       if (given.model) this.record(CORE, { type: "agent_model", agent: id, model: given.model });
       if (given.effort) this.record(CORE, { type: "agent_effort", agent: id, effort: given.effort });
     }
@@ -1192,6 +1220,9 @@ export class Session {
         usable.has(id) &&
         // A limit never brings another agent in (kb/profile-agent.md).
         this.backendAt(id) === agent.backend &&
+        // Nor moves a turn onto or off a gateway, which has no plan windows and bills elsewhere (kb/nexus-gateway.md).
+        !profiles.spec(id)?.gateway &&
+        this.wordsAt(id) === this.wordsAt(agent.profile) &&
         !this.atLimit(id) &&
         !over(id),
     );
@@ -1600,6 +1631,13 @@ export class Session {
       case "session_archived":
         this.archived = event.archived;
         break;
+      case "prompt":
+      case "prompt_queued": {
+        this.prompted = true;
+        const agent = this.agents.get(event.agent);
+        if (agent) trackAgent(agent, event);
+        break;
+      }
       case "session_pooled":
         this.pooled = event.pool;
         break;

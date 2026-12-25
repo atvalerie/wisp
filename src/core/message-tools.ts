@@ -42,9 +42,9 @@ export function messageTools(around: MessageToolsAround): SdkMcpToolDefinition<a
   return [
     tool(
       "sessions",
-      "List the other wisp sessions this one can message with message_session: id, title, folder, agent, and whether it is working.",
-      {},
-      async () => said(around.messages.list()),
+      "List the other wisp sessions this one can message with message_session: id, title, folder, agent, and whether it is working. By default those in this session's folder and those linked to it. all: every one it can reach.",
+      { all: z.boolean().optional() },
+      async (input) => said(around.messages.list(input.all === true)),
       { annotations: { readOnlyHint: true } },
     ),
     tool(

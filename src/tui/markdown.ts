@@ -1,3 +1,4 @@
+import { decor, joined } from "./copy-marks.ts";
 import type { Line, Span, Style } from "./grid.ts";
 import { highlight } from "./highlight.ts";
 import { chop, inline, plain, trimEnd, wrap } from "./inline.ts";
@@ -186,7 +187,9 @@ export function preformatted(text: string, max: number, base: Style = {}): Line[
     .flatMap((line) => {
       const indent = line.slice(0, Math.min(line.length - line.trimStart().length, Math.max(0, max - 8)));
       const lead: Line = indent ? [{ text: indent, style: base }] : [];
-      return wrap([{ text: line.trimStart(), style: base }], Math.max(max, 4), lead);
+      // The indent repeated on a wrapped line is drawing: the copy has it once.
+      const again: Line = indent ? [decor({ text: indent, style: base })] : [];
+      return wrap([{ text: line.trimStart(), style: base }], Math.max(max, 4), lead, again);
     });
 }
 
@@ -248,7 +251,7 @@ function renderBlock(
       block.items.forEach((item, n) => {
         const marker = item.marker ? item.marker.replace(/^\d+/, String(start + n)) : g.bullet;
         const head: Span = { text: `${marker} `, style: { fg: "textMute" } };
-        const indent: Span = { text: " ".repeat(width(head.text)) };
+        const indent: Span = decor({ text: " ".repeat(width(head.text)) });
         const body = render(item.blocks, max - width(head.text), g, base, true, codes);
         const lines: Line[] = body.length ? body : [[]];
         lines.forEach((line, k) => {
@@ -297,11 +300,14 @@ export function codeBlock(
   fg = "text",
 ): Line[] {
   const rule: Span = { text: `${g.codeRule} `, style: { fg: "border" } };
-  const out: Line[] = lang ? [[rule, { text: lang, style: { fg: "textMute" } }]] : [];
+  const out: Line[] = lang ? [[rule, decor({ text: lang, style: { fg: "textMute" } })]] : [];
   const body = lines.length ? lines : [""];
   const coloured = highlight(body, lang, fg) ?? body.map((text) => [{ text, style: { fg } }]);
   for (const line of coloured) {
-    for (const piece of chopSpans(line, max - width(rule.text))) out.push([rule, ...piece]);
+    chopSpans(line, max - width(rule.text)).forEach((piece, i) => {
+      if (i) joined(piece[0], "none");
+      out.push([rule, ...piece]);
+    });
   }
   return out;
 }

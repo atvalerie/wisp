@@ -50,10 +50,12 @@ import { START_THREAD, THREAD_TOOLS, threadGuard, threadTools } from "./claude-t
 import { lentText, shownTool, WorkerChanges, workerDecision, workerOptions } from "./claude-worker.ts";
 import { mcpNames } from "./claude-worker-mcp.ts";
 import type { AgentChoice, Baseline, Driver, DriverContext, McpAsk } from "./driver.ts";
+import { gatewayLoginMessage, gatewayModels } from "./gateway.ts";
 import { MESSAGE_TOOLS, messageGuard, messageTools } from "./message-tools.ts";
 import { BYPASS, modesFor } from "./permission-modes.ts";
 import { carryConversation, DEFAULT_PROFILE, type ProfileSpec } from "./profiles.ts";
 import { ASK_TOOL, QUESTION_CHOICES, questionsFrom, toolAnswers } from "./questions.ts";
+import { addStreamed, StreamRate, withStreamed } from "./stream-rate.ts";
 
 export { fileChange, toolTitle } from "./claude-results.ts";
 
@@ -74,6 +76,7 @@ export type ClaudeOptions = {
 const EFFORTS: EffortLevel[] = ["low", "medium", "high", "xhigh", "max"];
 
 function loginMessage(profile: ProfileSpec): string {
+  if (profile.gateway) return gatewayLoginMessage(profile);
   if (!profile.dir) {
     return "Claude Code is not signed in. Run `claude` in a terminal, sign in with /login, then send the prompt again.";
   }
@@ -322,6 +325,9 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   let goOnTimer: ReturnType<typeof setTimeout> | undefined;
   /** What the turn spent before it went on. */
   let spentBefore: Usage | undefined;
+  const rate = new StreamRate();
+  /** The main request's output tokens as its last `message_delta` gave them. */
+  let streamedOutput = 0;
   const chosen: AgentChoice = { ...ctx.chosen };
   // On another computer yolo is wisp's own: that computer's tools run unasked (workerDecision), while
   // Claude Code here keeps its default mode. Who may set it there is the handler's (kb/yolo.md).
@@ -697,6 +703,12 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         return;
       case "stream_event": {
         const e = m.event;
+        if (!parent) {
+          if (e.type === "message_start") rate.reset();
+          if (e.type === "content_block_delta") rate.delta();
+          if (e.type === "message_delta") streamedOutput = e.usage.output_tokens;
+          if (e.type === "message_stop") rate.ended(streamedOutput);
+        }
         if (e.type === "message_start") {
           streaming.set(parent ?? "", e.message.id);
           // Claude Code takes queued prompts between a tool round and the next request (kb/claude-steer.md).
@@ -843,8 +855,10 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           output: m.usage.output_tokens,
           cacheRead: m.usage.cache_read_input_tokens,
           cacheWrite: m.usage.cache_creation_input_tokens,
-          costUsd: cost,
+          // Claude Code prices a gateway's model at Anthropic's rates: no cost is better than that one.
+          ...(profile().gateway ? {} : { costUsd: cost }),
           durationMs: m.duration_ms,
+          ...withStreamed(rate.take()),
         };
         blocks.clear();
         spent.clear();
@@ -972,7 +986,10 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
       throw new Error(`mode must be one of ${modes.map((m) => m.id).join(" ")}`);
     }
     if (model !== undefined && !run) {
-      const known = (await lists()).models;
+      const spec = profile();
+      const known = spec.gateway
+        ? (await gatewayModels(spec)).map((m) => ({ value: m.id, resolvedModel: m.id }))
+        : (await lists()).models;
       if (!known.some((m) => m.value === model || m.resolvedModel === model)) {
         throw new Error(`Claude Code does not offer the model ${model}`);
       }
@@ -1127,8 +1144,10 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     async options() {
       const { models, commands } = await lists();
       const marks = readCatalog(configDir());
+      // Claude Code lists Anthropic's models, which a gateway may not serve.
+      const spec = profile();
       return {
-        models: models.map((m) => modelOption(m, marks)),
+        models: spec.gateway ? await gatewayModels(spec) : models.map((m) => modelOption(m, marks)),
         modes,
         commands: commands.map(command),
       };
@@ -1165,6 +1184,7 @@ function addUsage(a: Usage, b: Usage): Usage {
     cacheWrite: a.cacheWrite + b.cacheWrite,
     ...(a.costUsd !== undefined || b.costUsd !== undefined ? { costUsd: (a.costUsd ?? 0) + (b.costUsd ?? 0) } : {}),
     durationMs: a.durationMs + b.durationMs,
+    ...withStreamed(addStreamed(a.streamed, b.streamed)),
   };
 }
 

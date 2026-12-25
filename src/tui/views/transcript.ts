@@ -3,6 +3,7 @@ import { compactedHow, linkedText, peerHead, rewoundText } from "../../client/la
 import type { Item, Subagent, Transcript, Turn } from "../../client/transcript.ts";
 import { sizeText } from "../../files/names.ts";
 import type { Actor, PeerSession } from "../../protocol.ts";
+import { decor } from "../copy-marks.ts";
 import type { Line, Span } from "../grid.ts";
 import { wrap } from "../inline.ts";
 import type { Box } from "../kitty.ts";
@@ -11,7 +12,7 @@ import type { Settings } from "../settings.ts";
 import type { Graphics, Landmark } from "../state.ts";
 import type { Target } from "../targets.ts";
 import { clean, width as textWidth, truncate } from "../text.ts";
-import { cost, pill, seconds, spinner, tokens } from "./parts.ts";
+import { cost, pill, seconds, speed, spinner, tokens } from "./parts.ts";
 import { promptPictures } from "./prompt-pictures.ts";
 import { gap, type Kind, kindOf } from "./spacing.ts";
 import { subagentRows } from "./subagent.ts";
@@ -144,7 +145,9 @@ function promptRows(
     ...(to ? [{ text: ` to ${to}`, style: { fg: "textMute" } }] : []),
   ];
   const indent = textWidth(head.map((s) => s.text).join("")) + 1;
-  const lines = paragraphs(prompt.text, width, [...head, { text: " " }], [{ text: " ".repeat(indent) }]);
+  // The head and the indent under it are drawing: a copy takes the prompt as typed.
+  const first = [...head, { text: " " }].map(decor);
+  const lines = paragraphs(prompt.text, width, first, [decor({ text: " ".repeat(indent) })]);
   return lines.map((line) => ({ line, menu }));
 }
 
@@ -281,6 +284,8 @@ function endLine(turn: Turn, width: number, glyphs: Settings["glyphs"], account?
     parts.push({ text: seconds(u.durationMs), style: { fg: "textMute" } });
     const text = `${tokens(u.input + u.cacheRead + u.cacheWrite)} in  ${tokens(u.output)} out`;
     parts.push({ text, style: { fg: "textMute" } });
+    const rate = speed(u.streamed);
+    if (rate) parts.push({ text: rate, style: { fg: "textMute" } });
     if (u.costUsd !== undefined) parts.push({ text: cost(u.costUsd), style: { fg: "textMute" } });
   }
   if (account) parts.push({ text: account, style: { fg: "textMute" } });
@@ -349,7 +354,8 @@ function itemRows(item: Item, ctx: Ctx, width: number, prefix: Span[], rows: Row
         { target: item.id },
       );
       if (open) {
-        for (const line of markdown(item.text, inner - 2, glyphs, { fg: "textMute" })) push([{ text: "  " }, ...line]);
+        for (const line of markdown(item.text, inner - 2, glyphs, { fg: "textMute" }))
+          push([decor({ text: "  " }), ...line]);
       }
       return;
     }

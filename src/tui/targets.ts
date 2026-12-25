@@ -50,7 +50,7 @@ export function findTurn(view: SessionView | undefined, seq: number): Turn | und
 }
 
 /** A prompt's text by its event: one that started a turn, or one the agent took during it. */
-function promptText(view: SessionView | undefined, seq: number): string | undefined {
+export function promptText(view: SessionView | undefined, seq: number): string | undefined {
   const turn = findTurn(view, seq);
   if (turn) return turn.prompt;
   for (const t of view?.transcript.turns ?? []) {
