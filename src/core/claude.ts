@@ -49,8 +49,8 @@ import { ClaudeSubagents } from "./claude-subagents.ts";
 import { START_THREAD, THREAD_TOOLS, threadGuard, threadTools } from "./claude-threads.ts";
 import { lentText, shownTool, WorkerChanges, workerDecision, workerOptions } from "./claude-worker.ts";
 import { mcpNames } from "./claude-worker-mcp.ts";
-
 import type { AgentChoice, Baseline, Driver, DriverContext, McpAsk } from "./driver.ts";
+import { MESSAGE_TOOLS, messageGuard, messageTools } from "./message-tools.ts";
 import { BYPASS, modesFor } from "./permission-modes.ts";
 import { carryConversation, DEFAULT_PROFILE, type ProfileSpec } from "./profiles.ts";
 import { ASK_TOOL, QUESTION_CHOICES, questionsFrom, toolAnswers } from "./questions.ts";
@@ -291,6 +291,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   const workerChanges = new WorkerChanges();
   /** `send_file`, `fetch_file`, `start_thread` and `ask_agent` calls not yet run, by their input: a handler is not told its call id. */
   const sends = new Map<string, CallId[]>();
+  /** The life of the prompt cache the main thread last wrote, as last told. */
+  let cacheLife: number | undefined;
   /** The mode Claude Code last reported, else the one chosen. */
   let modeNow: string | undefined;
   /** The folders the agent was last told its worker lends (kb/add-dir.md). */
@@ -349,13 +351,13 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         if (!sends.get(key)?.length) sends.delete(key);
         return call;
       },
-      ask: (call, title, signal) =>
+      ask: (call, title, signal, always) =>
         new Promise((resolve) => {
           const ask = crypto.randomUUID();
           if (call) asked.add(call);
           const settle = (choice: string | null) => {
             asks.delete(ask);
-            resolve(choice === "allow");
+            resolve(choice === "allow_always" ? "always" : choice === "allow");
           };
           asks.set(ask, settle);
           signal?.addEventListener("abort", () => settle(null), { once: true });
@@ -365,7 +367,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
             ask,
             call: call ?? ask,
             title,
-            choices: CHOICES.filter((c) => c.kind !== "allow_always"),
+            choices: always ? CHOICES : CHOICES.filter((c) => c.kind !== "allow_always"),
             ...(subagent ? { subagent } : {}),
           });
         }),
@@ -435,6 +437,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
       ...(ctx.files ? fileTools({ files: ctx.files, ...toolsAround() }) : []),
       ...(ctx.threads ? threadTools({ threads: ctx.threads, ...toolsAround() }) : []),
       ...(ctx.agents ? agentTools({ agents: ctx.agents, ...toolsAround() }) : []),
+      ...(ctx.messages ? messageTools({ messages: ctx.messages, ...toolsAround() }) : []),
     ];
     const { append, ...hands } = ctx.worker
       ? workerOptions(
@@ -449,7 +452,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           ...(own.length
             ? {
                 mcpServers: { wisp: wispServer(own) },
-                hooks: { PreToolUse: [{ hooks: [fetchGuard, threadGuard, agentGuard] }] },
+                hooks: { PreToolUse: [{ hooks: [fetchGuard, threadGuard, agentGuard, messageGuard] }] },
               }
             : {}),
         };
@@ -494,7 +497,12 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           const questions = name === ASK_TOOL ? questionsFrom(input) : undefined;
           if (questions) return askQuestions(input, questions, signal, toolUseID, agentID);
           // A send or a thread asks for itself, in every mode (claude-files.ts, claude-threads.ts).
-          if (FILE_TOOLS.includes(name) || THREAD_TOOLS.includes(name) || name === ASK_AGENT) {
+          if (
+            FILE_TOOLS.includes(name) ||
+            THREAD_TOOLS.includes(name) ||
+            MESSAGE_TOOLS.includes(name) ||
+            name === ASK_AGENT
+          ) {
             return Promise.resolve({ behavior: "allow" as const });
           }
           const decided = ctx.worker ? workerDecision(name, chosen.mode, startedNames) : "ask";
@@ -756,6 +764,11 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           }
         }
         if (m.message.usage) spend(m.message.id, m.message.usage);
+        const ttl = parent ? undefined : cacheTtl(m.message.usage?.cache_creation);
+        if (ttl && ttl !== cacheLife) {
+          cacheLife = ttl;
+          ctx.emit({ type: "cache_ttl", ms: ttl });
+        }
         for (const block of m.message.content) {
           const index = blocks.get(m.message.id) ?? 0;
           blocks.set(m.message.id, index + 1);
@@ -1208,6 +1221,15 @@ function command(c: SlashCommand): Command {
   return c.argumentHint
     ? { name: c.name, description: c.description, argumentHint: c.argumentHint }
     : { name: c.name, description: c.description };
+}
+
+/** How long the cache a request wrote lives, from which of its two lives it wrote. Undefined: it wrote none. */
+export function cacheTtl(
+  written: { ephemeral_1h_input_tokens?: number; ephemeral_5m_input_tokens?: number } | null | undefined,
+): number | undefined {
+  if (written?.ephemeral_1h_input_tokens) return 60 * 60_000;
+  if (written?.ephemeral_5m_input_tokens) return 5 * 60_000;
+  return undefined;
 }
 
 /** The context one request filled: what it read, cached or not, and what it wrote. */

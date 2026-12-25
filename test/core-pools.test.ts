@@ -147,9 +147,9 @@ test("a pool's invite pairs a guest into the pool, made only at the core's machi
   expect((await ask(owner, { type: "list_pools" })).pools[0].members).toEqual([ann.id, id]);
   expect(await listed(cat)).toEqual([mine]);
   expect(await until(() => cat.seen.some((m) => m.type === "my_pools" && m.pools[0]?.name === "friends"))).toBe(true);
-  expect(
-    await until(() => ann.d.seen.some((m) => m.type === "my_pools" && m.pools[0]?.people.includes("cat"))),
-  ).toBe(true);
+  expect(await until(() => ann.d.seen.some((m) => m.type === "my_pools" && m.pools[0]?.people.includes("cat")))).toBe(
+    true,
+  );
 });
 
 test("pools are checked and kept, and a revoked device leaves them", () => {

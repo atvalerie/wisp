@@ -1,7 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Account, CoreInfo, CoreMessage, Profile } from "../protocol.ts";
-import { type CoreConfig, LIMITS_EVERY } from "./config.ts";
+import { type CoreConfig, LIMITS_EVERY, MESSAGE_CAP } from "./config.ts";
 import type { AgentChoice, Baseline } from "./driver.ts";
 import { backendOf, DEFAULT_PROFILE, type ProfileSpec, profileList } from "./profiles.ts";
 import type { Session, SessionHooks } from "./session.ts";
@@ -15,6 +15,8 @@ export type SettingsOptions = {
   switchOnLimit?: boolean;
   switchOrder?: string[];
   limitsEvery?: number;
+  idleCompact?: number;
+  messageCap?: number;
   remote?: CoreConfig["remote"];
   files?: CoreConfig["files"];
   account?(profile: ProfileSpec): Promise<Account | undefined>;
@@ -52,13 +54,17 @@ export function coreSettings(options: SettingsOptions, around: Around) {
     switchOnLimit: boolean;
     switchOrder?: string[];
     limitsEvery: number;
+    idleCompact?: number;
+    messageCap: number;
     remote: CoreConfig["remote"];
     files: CoreConfig["files"];
   } = {
     defaults: options.defaults ?? {},
     switchOnLimit: options.switchOnLimit ?? false,
     limitsEvery: options.limitsEvery ?? LIMITS_EVERY,
+    messageCap: options.messageCap ?? MESSAGE_CAP,
     ...(options.switchOrder ? { switchOrder: options.switchOrder } : {}),
+    ...(options.idleCompact ? { idleCompact: options.idleCompact } : {}),
     remote: options.remote ?? {},
     files: options.files ?? {},
   };
@@ -126,7 +132,7 @@ export function coreSettings(options: SettingsOptions, around: Around) {
   }
 
   function coreInfo(profiles: Profile[]): { type: "core_info" } & CoreInfo {
-    const { defaults, switchOnLimit } = settings;
+    const { defaults, switchOnLimit, idleCompact, messageCap } = settings;
     const remote = around.remoteInfo?.();
     const limits = around.limits?.();
     const workers = around.workers?.();
@@ -139,7 +145,13 @@ export function coreSettings(options: SettingsOptions, around: Around) {
       ...(options.config ? { config: resolve(options.config), configExists: existsSync(options.config) } : {}),
       allowBypass: options.flags?.allowBypass ?? false,
       keepApiKey: options.flags?.keepApiKey ?? false,
-      defaults: { ...defaults, switchOnLimit, switchOrder: profilesHook.order },
+      defaults: {
+        ...defaults,
+        switchOnLimit,
+        switchOrder: profilesHook.order,
+        messageCap,
+        ...(idleCompact ? { idleCompact } : {}),
+      },
       profiles,
       ...(remote ? { remote } : {}),
       ...(workers?.length ? { workers } : {}),
@@ -210,6 +222,8 @@ export function coreSettings(options: SettingsOptions, around: Around) {
       switchOnLimit: config.switchOnLimit,
       ...(config.switchOrder ? { switchOrder: config.switchOrder } : {}),
       limitsEvery: config.limitsEvery,
+      ...(config.idleCompact ? { idleCompact: config.idleCompact } : {}),
+      messageCap: config.messageCap ?? MESSAGE_CAP,
       remote: config.remote,
       files: config.files,
     };
@@ -293,6 +307,9 @@ export function coreSettings(options: SettingsOptions, around: Around) {
       return settings.files;
     },
     limitsEvery: () => settings.limitsEvery,
+    /** The context at which an idle session compacts, undefined when off (kb/idle-compact.md). */
+    idleCompact: () => settings.idleCompact,
+    messageCap: () => settings.messageCap,
     /** Known to need a sign-in: its folder is missing, or its account said it is not signed in. */
     needsLogin: (id: string) => !profileList(specs).find((p) => p.id === id)?.available || signedOut.has(id),
     defaultProfile,

@@ -72,6 +72,8 @@ export type DriverOutput =
    * in it, for a rewind to go back to (kb/rewind.md). Sent just before `turn_ended`.
    */
   | { type: "conversation_point"; conversation: string; at: string }
+  /** How long the prompt cache the last request wrote lives, as the backend reports it (kb/idle-compact.md). Not stored. */
+  | { type: "cache_ttl"; ms: number }
   /** A title the backend made up for the conversation. The session decides whether to use it. */
   | { type: "title"; title: string }
   /** The account's usage limits as the backend reports them: every window it knows, not stored. */
@@ -120,6 +122,8 @@ export type DriverContext = {
   files?: SessionFiles;
   /** Threads the agent starts beside this session (threads.ts). */
   threads?: SessionThreads;
+  /** Other sessions the agent may message (session-messages.ts). */
+  messages?: SessionMessages;
   /** Other agents this one can have do a task (cross-agents.ts). */
   agents?: SessionAgents;
   /** Another agent of the session runs this one for a task, so what the session leaves behind is not this one's to stop. */
@@ -222,4 +226,22 @@ export type SessionThreads = {
   start(prompt: string, title?: string): { ok: boolean; text: string };
   /** One thread this session started, or all of them, as text for the agent. */
   read(thread?: string): string;
+};
+
+/** A message to another session, checked and ready to send (kb/session-messages.md). */
+export type PreparedMessage = {
+  /** What the person approves: `message session "hv"`. */
+  title: string;
+  /** The two sessions are linked, so nobody is asked. */
+  linked: boolean;
+  /** `always`: link the two sessions first. Always resolves: a failure is text the agent reads. */
+  send(text: string, always: boolean): { ok: boolean; text: string };
+};
+
+/** What `sessions` and `message_session` reach of the core (kb/session-messages.md). */
+export type SessionMessages = {
+  /** The sessions this one may message, as text for the agent. */
+  list(): string;
+  /** The session `to` names by id or exact title, or why it cannot be messaged. */
+  prepare(to: string): PreparedMessage | { refused: string };
 };

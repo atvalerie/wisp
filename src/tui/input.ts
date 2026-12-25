@@ -13,7 +13,7 @@ import { chord, type Input, type Key, key } from "./keys.ts";
 import { lendsPicked, removeLentFolder, startAddFolder } from "./lend-folders.ts";
 import { formPaste } from "./mcp-form.ts";
 import { syncMention } from "./mentions.ts";
-import { copy, menuKey } from "./menu.ts";
+import { copy, copyId, menuKey } from "./menu.ts";
 import { onMouse } from "./mouse.ts";
 import { edit, lastParent, lastTool, onLastLine, open, scroll, scrollHelp, toggle, vertical } from "./navigate.ts";
 import { noteAction, noteEditKey } from "./note.ts";
@@ -164,6 +164,10 @@ export function act(state: State, action: Action, target: Target, effects: Effec
       return;
     case "rename":
       if (target.kind === "session") startRename(state, target.session);
+      return;
+    case "copyId":
+      if (target.kind === "session") copyId(state, target.session, effects);
+      else notice(state, "no session open");
       return;
   }
   perform(state, action, key(""), effects);
@@ -333,6 +337,7 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
     case "copyOutput":
     case "copyText":
     case "copyCode":
+    case "copyId":
     case "rename":
       if (typing && state.editor.text) return false;
       act(state, action, current(state, action), effects);

@@ -48,6 +48,17 @@ test("the agent's defaults open the same pickers, which write [agent] and leave 
   expect(sent(await key("enter"))).toEqual([{ table: "agent", key: "mode", value: "plan" }]);
 });
 
+test("idle compaction steps from off through the context it compacts from", async () => {
+  const { state, on, key } = await screen();
+  on("agent.idleCompact");
+  let effects = await key("enter");
+  expect(sent(effects)).toEqual([{ table: "agent", key: "idleCompact", value: 50_000 }]);
+  taken(state, effects);
+  expect(shot(state).text).toContain("idle compaction   from 50k");
+  effects = await key("enter");
+  expect(sent(effects)).toEqual([{ table: "agent", key: "idleCompact", value: 100_000 }]);
+});
+
 test("switch on limit toggles, and the switch order moves in place and is written as the list", async () => {
   const { state, on, key } = await screen();
   on("agent.switchOnLimit");

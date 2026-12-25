@@ -119,8 +119,8 @@ test("delete asks in its sidebar row, y deletes and any other key keeps the sess
   const state = sidebarState();
   expect(rowOf(state, "s2")).toBe(-1);
   click(state, 3, rowOf(state, "s0"), "right");
-  expect(state.menu!.items.map((i) => i.label)).toEqual(["open", "rename", "archive", "delete"]);
-  state.menu!.selected = 3;
+  expect(state.menu!.items.map((i) => i.label)).toEqual(["open", "rename", "copy id", "archive", "delete"]);
+  state.menu!.selected = 4;
   k(state, "enter");
   expect(shot(state).line(rowOf(state, "s0"))).toContain("delete? y/n");
   expect(shot(state).grid.roleOf("delete? y/n")).toBe("warn");
@@ -142,7 +142,7 @@ test("archived sessions show dimmed on request with unarchive, and a deleted ope
   expect(rowOf(state, "s2")).toBeGreaterThan(-1);
   expect(shot(state).grid.roleOf("put away")).toBe("textMute");
   click(state, 3, rowOf(state, "s2"), "right");
-  expect(state.menu!.items.map((i) => i.label)).toEqual(["open", "rename", "unarchive", "delete"]);
+  expect(state.menu!.items.map((i) => i.label)).toEqual(["open", "rename", "copy id", "unarchive", "delete"]);
   k(state, "escape");
   removeSession(state, "s1");
   expect(state.open).toBe("s0");

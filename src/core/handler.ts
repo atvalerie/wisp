@@ -234,7 +234,7 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
         .then(() => done);
     case "run_queue":
       need(optionalString(r.agent), "agent must be a string");
-      find(ctx, r.session).runQueue(r.agent);
+      find(ctx, r.session).runQueue(r.agent, by);
       return done;
     case "list_files": {
       need(typeof r.query === "string", "list_files needs a query");

@@ -161,7 +161,7 @@ export const DEFAULTS = {
     image: ["openFile", "copyPath"],
     message: ["copyText", "copyCode"],
     prompt: ["copyText"],
-    session: ["openSession", "rename", "archive", "unarchive", "deleteSession"],
+    session: ["openSession", "rename", "copyId", "archive", "unarchive", "deleteSession"],
     queued: ["editQueued", "removeQueued"],
     setting: ["copyText"],
     elsewhere: ["newSession", "toggleSidebar", "help"],
@@ -276,6 +276,7 @@ export const DEFAULTS = {
     openSession: [] as string[],
     openFile: [] as string[],
     copyPath: [] as string[],
+    copyId: [] as string[],
   },
 };
 
@@ -440,4 +441,5 @@ export const DESCRIPTIONS: Record<Action, string> = {
   openSession: "open the session",
   openFile: "open the image",
   copyPath: "copy the image path",
+  copyId: "copy the session id",
 };

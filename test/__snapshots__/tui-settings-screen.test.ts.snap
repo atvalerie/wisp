@@ -17,8 +17,10 @@ exports[`the screen: accounts by label with plan and meters, the open profile ma
    mode              default
    profile           Ann
    switch on limit   on
+   idle compaction   off
    switch order      1  Ann
                      2  acc 2
+   session messages  6, then held
 
  Interface
    sidebarShown      on
@@ -42,8 +44,6 @@ exports[`the screen: accounts by label with plan and meters, the open profile ma
 
  Keys
    keys              /keys
-
- About
  enter - switch   r - rename   escape - back                                                           ↓ more"
 `;
 
@@ -61,8 +61,10 @@ exports[`elsewhere: the core's listener has its place, and what needs the core's
    mode              default
    profile           Ann
    switch on limit   on
+   idle compaction   off
    switch order      1  Ann
                      2  acc 2
+   session messages  6, then held
 
  Remote
    remote access     on, but not listening on 0.0.0.0:7420
@@ -89,7 +91,5 @@ exports[`elsewhere: the core's listener has its place, and what needs the core's
    promptMaxLines    10
    promptPadding     0
    panelMaxRows      8
-   queueMaxRows      4
-   wheelLines        3
  enter - switch   r - rename   escape - back                                                           ↓ more"
 `;

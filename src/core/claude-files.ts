@@ -32,8 +32,11 @@ export type FileToolsAround = {
   files: SessionFiles;
   /** The permission mode in force now. */
   mode(): string | undefined;
-  /** Asks the person about the call, true when allowed. */
-  ask(call: CallId | undefined, title: string, signal?: AbortSignal): Promise<boolean>;
+  /**
+   * Asks the person about the call, true when allowed. `always` offers "Always allow" too, and
+   * resolves `"always"` when it is chosen.
+   */
+  ask(call: CallId | undefined, title: string, signal?: AbortSignal, always?: boolean): Promise<boolean | "always">;
   /** Aborts when the person cancels the turn. */
   stopped(): AbortSignal;
   /** The tool call these arguments came with, once the transcript has it. */

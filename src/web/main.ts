@@ -333,6 +333,7 @@ async function boot(fromHash: ReturnType<typeof takeHash>, target: ReturnType<ty
     ask: (el) =>
       link.request({ type: "answer", session: state.open!, ask: el.dataset.ask!, choice: el.dataset.choice! }),
     unqueue: (el) => link.request({ type: "unqueue", session: state.open!, queued: el.dataset.unqueue! }),
+    letThrough: () => link.request({ type: "run_queue", session: state.open! }),
     cancel: () => link.request({ type: "cancel", session: state.open! }),
     send: async () => {
       const text = prompt.value;
@@ -353,7 +354,7 @@ async function boot(fromHash: ReturnType<typeof takeHash>, target: ReturnType<ty
         "[data-introduce-back],[data-offer],[data-place],[data-note-hide],[data-note-show],[data-new-folder]," +
         "[data-new-folder-cancel],[data-drawer],[data-copy],[data-complete],[data-refresh-limits],[data-delete]," +
         "[data-retitle-start],[data-slash],[data-create-here],[data-show-call],[data-file-answer],[data-copy-path]," +
-        "[data-note-new],[data-note-agent],[data-note-delete]",
+        "[data-note-new],[data-note-agent],[data-note-delete],[data-let-through]",
     );
     if (!el) return;
     const name = Object.keys(actions).find((k) => k in el.dataset);

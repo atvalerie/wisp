@@ -61,14 +61,32 @@ export type EventBody =
   | { type: "agent_fresh"; agent: AgentId; reason: string }
   /**
    * A turn starts. By a person: what they sent, `queued` when it waited. By the agent: the backend
-   * started a turn on its own, and `text` says why.
+   * started a turn on its own, and `text` says why, or with `from`, another session's agent sent
+   * `text` (kb/session-messages.md).
    */
-  | { type: "prompt"; agent: AgentId; text: string; queued?: QueuedId; images?: Image[] }
-  /** A prompt sent during a turn waits in the agent's queue. */
-  | { type: "prompt_queued"; agent: AgentId; queued: QueuedId; text: string; images?: Image[] }
+  | { type: "prompt"; agent: AgentId; text: string; queued?: QueuedId; images?: Image[]; from?: PeerSession }
+  /**
+   * A prompt sent during a turn waits in the agent's queue. `held`: a message from another session
+   * past the cap, which waits for a person (kb/session-message-cap.md).
+   */
+  | {
+      type: "prompt_queued";
+      agent: AgentId;
+      queued: QueuedId;
+      text: string;
+      images?: Image[];
+      from?: PeerSession;
+      held?: true;
+    }
   | { type: "prompt_unqueued"; agent: AgentId; queued: QueuedId }
+  /** A held message was let through: it waits as any queued prompt now. */
+  | { type: "prompt_released"; agent: AgentId; queued: QueuedId }
   /** The agent took a queued prompt into its running turn, between tool calls (kb/prompt-steer.md). */
-  | { type: "prompt_taken"; agent: AgentId; queued: QueuedId; text: string; images?: Image[] }
+  | { type: "prompt_taken"; agent: AgentId; queued: QueuedId; text: string; images?: Image[]; from?: PeerSession }
+  /** By the agent: it sent `text` to another session. `held`: past the cap, so it waits there. */
+  | { type: "peer_sent"; agent: AgentId; to: PeerSession; text: string; held?: true }
+  /** The two sessions message each other without asking from now on, recorded in both. */
+  | { type: "peers_linked"; peer: PeerSession }
   /** The session left the default listing (`archived`) or came back to it. */
   | { type: "session_archived"; archived: boolean }
   /** Shared with a pool's members (kb/pools.md), or with no pool, back to its own people only. */
@@ -159,8 +177,8 @@ export type EventBody =
     }
   /** Recorded after a turn when the backend tells. `compactAt`: where the backend compacts on its own. */
   | { type: "agent_context"; agent: AgentId; usedTokens: number; windowTokens: number; compactAt?: number }
-  /** On its own (`auto`) or because it was asked to. */
-  | { type: "compacted"; agent: AgentId; auto: boolean; tokensBefore: number; tokensAfter?: number }
+  /** On its own (`auto`) or because it was asked to. `idle`: the core asked, before the cache expired (kb/idle-compact.md). */
+  | { type: "compacted"; agent: AgentId; auto: boolean; tokensBefore: number; tokensAfter?: number; idle?: true }
   /** `choice` is null when the question was withdrawn: the turn was cancelled or the agent died. */
   /** `answers`: with the choice `answer`, one per question of the ask, in its order. */
   | { type: "answered"; agent: AgentId; ask: AskId; choice: string | null; answers?: QuestionAnswer[] }
@@ -996,6 +1014,10 @@ export type CoreInfo = {
     profile?: string;
     switchOnLimit: boolean;
     switchOrder: string[];
+    /** The context, in tokens, at which an idle session compacts before its cache expires. Absent: off. */
+    idleCompact?: number;
+    /** Messages between two sessions before they wait for a person (kb/session-message-cap.md). */
+    messageCap?: number;
   };
   profiles: Profile[];
   /** Local connections and approvers only. */
@@ -1069,6 +1091,9 @@ export type SessionInfo = {
 };
 
 export type QueuedId = string;
+
+/** Another session, as a message between sessions names it: its title when it was sent. */
+export type PeerSession = { session: SessionId; title: string };
 
 /** `path` is relative to the session's folder, with `/` between parts. */
 export type FileEntry = { path: string; dir: boolean };

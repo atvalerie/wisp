@@ -32,8 +32,8 @@ export function agentDefaults(path: string, allowBypass: boolean): { defaults: A
   if (typeof table !== "object" || table === null || Array.isArray(table)) {
     return { defaults, problems: ["agent should be a table"] };
   }
-  // switchOnLimit and switchOrder are read with the profiles, limitsEvery by readConfig and
-  // subagentSummaries by promptAppend. Only their problems are named here.
+  // switchOnLimit and switchOrder are read with the profiles, limitsEvery, idleCompact and messageCap by
+  // readConfig and subagentSummaries by promptAppend. Only their problems are named here.
   for (const [key, value] of Object.entries(table)) {
     if (key === "switchOnLimit" || key === "switchOrder") continue;
     if (key === "limitsEvery") {
@@ -41,8 +41,18 @@ export function agentDefaults(path: string, allowBypass: boolean): { defaults: A
       if (problem) problems.push(problem);
       continue;
     }
+    if (key === "messageCap") {
+      const problem = messageCapProblem(value);
+      if (problem) problems.push(problem);
+      continue;
+    }
     if (key === "subagentSummaries") {
       if (typeof value !== "boolean") problems.push("agent.subagentSummaries should be true or false");
+      continue;
+    }
+    if (key === "idleCompact") {
+      const problem = idleCompactProblem(value);
+      if (problem) problems.push(problem);
       continue;
     }
     if (key !== "model" && key !== "effort" && key !== "mode" && key !== "profile") {
@@ -65,6 +75,10 @@ export type CoreConfig = {
   switchOrder?: string[];
   /** `[agent] limitsEvery`: minutes between asks for every profile's limits, 0 for none. */
   limitsEvery: number;
+  /** `[agent] idleCompact`: the context in tokens at which an idle session compacts. Absent: off. */
+  idleCompact?: number;
+  /** `[agent] messageCap`: messages between two sessions before they wait for a person. */
+  messageCap?: number;
   /** `[remote]`: the encrypted listener, off without `listen`. */
   remote: RemoteConfig;
   files: FilesConfig;
@@ -126,6 +140,7 @@ export function readConfig(
   }
   const remote = readRemote(path, problems);
   const files = readFiles(path, problems);
+  const idleCompact = readIdleCompact(path);
   return {
     ok: true,
     config: {
@@ -133,7 +148,9 @@ export function readConfig(
       profiles,
       switchOnLimit,
       limitsEvery: readLimitsEvery(path),
+      messageCap: readMessageCap(path),
       ...(switchOrder ? { switchOrder } : {}),
+      ...(idleCompact ? { idleCompact } : {}),
       remote,
       files,
       problems: [...problems, ...more],
@@ -155,6 +172,41 @@ function readLimitsEvery(path: string): number {
   const config = Bun.TOML.parse(readFileSync(path, "utf8")) as { agent?: { limitsEvery?: unknown } };
   const value = config.agent?.limitsEvery;
   return limitsEveryProblem(value) ? LIMITS_EVERY : (value as number);
+}
+
+/** The context an `[agent] idleCompact = true` compacts at: half a 200k window (kb/idle-compact.md). */
+export const IDLE_COMPACT_AT = 100_000;
+
+/** Why `[agent] idleCompact` cannot be used: true, false, or a context size of at least 10k tokens. */
+export function idleCompactProblem(value: unknown): string | undefined {
+  if (typeof value === "boolean") return undefined;
+  if (typeof value === "number" && Number.isInteger(value) && value >= 10_000) return undefined;
+  return "agent.idleCompact should be true, false or a number of tokens of at least 10000";
+}
+
+/** `[agent] idleCompact` as tokens, or undefined when it is off or cannot be used. */
+function readIdleCompact(path: string): number | undefined {
+  if (!existsSync(path)) return undefined;
+  const config = Bun.TOML.parse(readFileSync(path, "utf8")) as { agent?: { idleCompact?: unknown } };
+  const value = config.agent?.idleCompact;
+  if (idleCompactProblem(value) || value === false) return undefined;
+  return value === true ? IDLE_COMPACT_AT : (value as number);
+}
+
+export const MESSAGE_CAP = 6;
+
+/** Why `[agent] messageCap` cannot be used: a whole number of messages, 0 to hold every one. */
+export function messageCapProblem(value: unknown): string | undefined {
+  if (typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 1000) return undefined;
+  return "agent.messageCap should be a whole number of messages";
+}
+
+/** `[agent] messageCap`, or the default when it is missing or cannot be used (agentDefaults names why). */
+function readMessageCap(path: string): number {
+  if (!existsSync(path)) return MESSAGE_CAP;
+  const config = Bun.TOML.parse(readFileSync(path, "utf8")) as { agent?: { messageCap?: unknown } };
+  const value = config.agent?.messageCap;
+  return messageCapProblem(value) ? MESSAGE_CAP : (value as number);
 }
 
 /** The relay of a config that names none. WISP_RELAY=off turns it off, as every test does. */

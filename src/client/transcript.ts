@@ -137,8 +137,22 @@ export class Transcript {
       case "prompt_queued":
         this.#queue(e.agent, (q) => [
           ...q,
-          { queued: e.queued, seq: e.seq, text: e.text, ...(e.images?.length ? { images: e.images } : {}) },
+          {
+            queued: e.queued,
+            seq: e.seq,
+            text: e.text,
+            ...(e.images?.length ? { images: e.images } : {}),
+            ...(e.from ? { from: e.from } : {}),
+            ...(e.held ? { held: true as const } : {}),
+          },
         ]);
+        return;
+      case "prompt_released":
+        this.#queue(e.agent, (q) => q.map((p) => (p.queued === e.queued ? released(p) : p)));
+        return;
+      // Lines between items, not part of a turn: landmarks.ts.
+      case "peer_sent":
+      case "peers_linked":
         return;
       case "prompt_unqueued":
         this.#queue(e.agent, (q) => q.filter((p) => p.queued !== e.queued));
@@ -147,7 +161,8 @@ export class Transcript {
         this.#queue(e.agent, (q) => q.filter((p) => p.queued !== e.queued));
         const turn = this.#open(e.agent);
         const images = e.images?.length ? { images: e.images } : {};
-        turn?.items.push({ kind: "prompt", seq: e.seq, by: e.by, text: e.text, ...images });
+        const from = e.from ? { from: e.from } : {};
+        turn?.items.push({ kind: "prompt", seq: e.seq, by: e.by, text: e.text, ...images, ...from });
         return;
       }
       case "session_archived":
@@ -165,6 +180,7 @@ export class Transcript {
           by: e.by,
           prompt: e.text,
           ...(e.images?.length ? { images: e.images } : {}),
+          ...(e.from ? { from: e.from } : {}),
           items: [],
           cancelRequested: false,
         });
@@ -410,4 +426,10 @@ function addUsage(a: Usage, b: Usage): Usage {
     costUsd: (a.costUsd ?? 0) + (b.costUsd ?? 0),
     durationMs: a.durationMs + b.durationMs,
   };
+}
+
+/** A queued prompt that no longer waits for a person. */
+function released<T extends { held?: true }>(prompt: T): Omit<T, "held"> {
+  const { held: _, ...rest } = prompt;
+  return rest;
 }

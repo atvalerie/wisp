@@ -22,6 +22,10 @@ export type CoreOptions = {
   switchOrder?: string[];
   /** `[agent] limitsEvery`, in minutes. */
   limitsEvery?: number;
+  /** `[agent] idleCompact`, in tokens of context. Absent: off. */
+  idleCompact?: number;
+  /** `[agent] messageCap`: messages between two sessions before they wait for a person. */
+  messageCap?: number;
   usage?(profile: ProfileSpec): Promise<UsageAnswer>;
   limitsClock?: Clock;
   /** `[remote]`: the encrypted listener for devices elsewhere. Off without `listen`, as the relay is without `relay`. */

@@ -7,7 +7,7 @@ import type { Grid, Line } from "../grid.ts";
 import { isOwn } from "../reach.ts";
 import type { State } from "../state.ts";
 import { width } from "../text.ts";
-import { home } from "./parts.ts";
+import { home, tokens } from "./parts.ts";
 import { accountRows } from "./settings-account.ts";
 import { remoteRows } from "./settings-remote.ts";
 
@@ -56,6 +56,9 @@ export const NUMBERS = [
   "imageMaxRows",
   "summaryWidth",
 ] as const;
+
+/** What enter steps `[agent] idleCompact` through: off, then the context it compacts from (kb/idle-compact.md). */
+const IDLE_COMPACT = [false, 50_000, 100_000, 200_000] as const;
 
 export const LABEL = 20;
 function shown(v: unknown): string {
@@ -153,11 +156,24 @@ function coreRows(state: State, info: NonNullable<NonNullable<State["settingsVie
     now: d.switchOnLimit,
   };
   rows.push(row("agent.switchOnLimit", "switch on limit", shown(d.switchOnLimit), switchOnLimit));
+  const idle: SettingAct = {
+    kind: "set",
+    table: "agent",
+    key: "idleCompact",
+    values: IDLE_COMPACT,
+    now: d.idleCompact ?? false,
+  };
+  const idleText = d.idleCompact ? `from ${tokens(d.idleCompact)}` : "off";
+  rows.push(row("agent.idleCompact", "idle compaction", idleText, idle));
   const { moveUp, moveDown } = state.settings.keys;
   const moveHint = `${moveUp[0] ?? ""} and ${moveDown[0] ?? ""} move it`;
   d.switchOrder.forEach((id, i) => {
     rows.push(row(`order.${id}`, i ? "" : "switch order", `${i + 1}  ${label(id)}`, { kind: "order", id }, moveHint));
   });
+  // Messages between two sessions before the rest wait for a person (kb/session-message-cap.md).
+  const cap = d.messageCap ?? 6;
+  const messageCap: SettingAct = { kind: "set", table: "agent", key: "messageCap", values: [6, 12, 24, 3], now: cap };
+  rows.push(row("agent.messageCap", "session messages", `${cap}, then held`, messageCap));
   rows.push(...remoteRows(state));
 }
 

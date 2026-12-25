@@ -13,6 +13,7 @@ import type {
   LimitWindow,
   McpServerInfo,
   McpToolInfo,
+  PeerSession,
   Profile,
   QueuedId,
   Result,
@@ -36,9 +37,11 @@ import type {
   DriverOutput,
   McpAsk,
   SessionFiles,
+  SessionMessages,
   SessionThreads,
 } from "./driver.ts";
 import { type Log, openLog } from "./log.ts";
+import { peerText } from "./peer-text.ts";
 import { type Backend, backendOf, DEFAULT_PROFILE, type ProfileSpec } from "./profiles.ts";
 import { checkAnswers } from "./questions.ts";
 import {
@@ -118,6 +121,8 @@ export type SessionHooks = {
   files?(from: SendFrom): SessionFiles;
   /** The threads the session's agent may start and read (threads.ts). */
   threads?(parent: Session): SessionThreads;
+  /** The other sessions the session's agent may message (session-messages.ts). */
+  messages?(session: Session): SessionMessages;
   /** The folders a device's worker lends beside its root now (kb/add-dir.md). */
   workerFolders?(device: string): string[];
   /** The tools of a device's worker's own MCP servers now (kb/worker-mcp.md). */
@@ -162,6 +167,8 @@ export class Session {
   private archived = false;
   private pooled: string | undefined;
   private linked = false;
+  /** Sessions this one messages, and is messaged by, without asking (kb/session-messages.md). */
+  private readonly peers = new Set<SessionId>();
   private readonly changedFiles = new Set<string>();
   private added = 0;
   private removed = 0;
@@ -446,10 +453,10 @@ export class Session {
     const driver = agent.driver;
     if (!agent.turn || !driver?.steer || !agent.calls.size || agent.asks.size) return;
     for (const prompt of agent.queue) {
-      if (agent.handed.has(prompt.queued)) continue;
+      if (agent.handed.has(prompt.queued) || prompt.held) continue;
       // The queue keeps its order: what waits for the end holds back what came after it.
-      if (this.limitedBy(prompt.by) || isCommand(prompt.text)) return;
-      if (!driver.steer(prompt.queued, this.told(agent, prompt.text), prompt.images)) return;
+      if (this.limitedBy(prompt.by) || (!prompt.from && isCommand(prompt.text))) return;
+      if (!driver.steer(prompt.queued, this.told(agent, prompt.text, prompt.from), prompt.images)) return;
       agent.handed.add(prompt.queued);
     }
   }
@@ -459,13 +466,13 @@ export class Session {
     agent.handed.delete(queued);
     const prompt = agent.queue.find((p) => p.queued === queued);
     if (!prompt) return;
-    const { by, text, images } = prompt;
-    const shown = images?.length ? { images } : {};
+    const { by, text, images, from } = prompt;
+    const shown = { ...(images?.length ? { images } : {}), ...(from ? { from } : {}) };
     if (agent.turn) {
       this.record(by, { type: "prompt_taken", agent: agent.id, queued, text, ...shown });
       return;
     }
-    agent.last = { by, text, queued, images };
+    agent.last = { by, text, queued, images, ...(from ? { from } : {}) };
     agent.turnBy = by;
     agent.turnTokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
     this.record(by, { type: "prompt", agent: agent.id, text, queued, ...shown });
@@ -477,19 +484,89 @@ export class Session {
       .filter((agent) => agentId === undefined || agent.id === agentId)
       .flatMap((agent) =>
         agent.queue
-          .filter((p) => !agent.handed.has(p.queued))
+          .filter((p) => !agent.handed.has(p.queued) && !p.held)
           .slice(0, 1)
           .map((prompt) => ({ agent, prompt })),
       )
       .sort((a, b) => a.prompt.seq - b.prompt.seq)[0];
   }
 
-  /** Starts the next queued prompt if no turn runs. A turn that ends any way but completed holds the queue. */
-  runQueue(agentId: AgentId | undefined): void {
+  /**
+   * Starts the next queued prompt if no turn runs. A turn that ends any way but completed holds the
+   * queue. A person's `by` lets held messages through first.
+   */
+  runQueue(agentId: AgentId | undefined, by?: Actor): void {
+    if (by) this.letThrough(by);
     const next = this.nextQueued(agentId === undefined ? undefined : this.agent(agentId).id);
     if (this.busy || !next) return;
-    const { by, text, images, queued } = next.prompt;
-    this.start(next.agent, by, text, images, queued);
+    const { by: sender, text, images, queued, from } = next.prompt;
+    this.start(next.agent, sender, text, images, queued, false, from);
+  }
+
+  /** Whether this session and `peer` message each other without asking. */
+  linkedWith(peer: SessionId): boolean {
+    return this.peers.has(peer);
+  }
+
+  /** Records that this session and `peer` message each other without asking from now on. */
+  linkPeer(peer: PeerSession): void {
+    if (!this.closed && !this.peers.has(peer.session)) this.record(CORE, { type: "peers_linked", peer });
+  }
+
+  /** Records that the agent sent `text` to `to`. */
+  peerSent(to: PeerSession, text: string, held: boolean): void {
+    if (this.closed) return;
+    const agent = this.current;
+    this.record({ kind: "agent", agent }, { type: "peer_sent", agent, to, text, ...(held ? { held: true } : {}) });
+  }
+
+  /**
+   * A message from another session's agent: a turn of its own when none runs, else queued as a
+   * person's prompt is. `held` waits for a person (kb/session-message-cap.md). Throws as `send` does.
+   */
+  deliver(from: PeerSession, text: string, held: boolean): "prompted" | "queued" | "held" {
+    if (this.closed) throw new WispError("bad_request", "the session is closed");
+    const agent = this.agent(undefined);
+    const by: Actor = { kind: "agent", agent: agent.id };
+    if (!held && !this.busy) {
+      this.start(agent, by, text, undefined, undefined, false, from);
+      return "prompted";
+    }
+    const queued = crypto.randomUUID().slice(0, 8);
+    this.record(by, { type: "prompt_queued", agent: agent.id, queued, text, from, ...(held ? { held: true } : {}) });
+    if (held) return "held";
+    this.handOver(agent);
+    return "queued";
+  }
+
+  /** Lets held messages through, those from `from` or all, then runs or hands over what waits. */
+  letThrough(by: Actor, from?: SessionId): void {
+    if (this.closed) return;
+    const held = [...this.agents.values()].flatMap((agent) =>
+      agent.queue.filter((p) => p.held && (from === undefined || p.from?.session === from)).map((p) => ({ agent, p })),
+    );
+    for (const { agent, p } of held) this.record(by, { type: "prompt_released", agent: agent.id, queued: p.queued });
+    if (!held.length) return;
+    if (this.busy) for (const agent of this.agents.values()) this.handOver(agent);
+    else this.release();
+  }
+
+  /** The core compacts an agent's conversation while nobody uses the session (kb/idle-compact.md). */
+  compactIdle(agentId: AgentId): void {
+    const agent = this.agent(agentId);
+    if (this.closed || this.busy) return;
+    agent.idleCompact = true;
+    try {
+      this.start(agent, CORE, "/compact");
+    } catch (error) {
+      agent.idleCompact = undefined;
+      this.hooks.note(`${this.id} ${agent.id} idle compaction not started: ${(error as Error).message}`);
+    }
+  }
+
+  /** Started by a guest, or on a guest's computer: what it spends is settled for the guest's own turns. */
+  get guests(): boolean {
+    return this.sendFrom().guest || (!!this.starter && !!this.hooks.deviceLimited?.(this.starter));
   }
 
   archive(by: Actor, archived: boolean): void {
@@ -532,7 +609,15 @@ export class Session {
     return this.rewinding || [...this.agents.values()].some((a) => a.turn);
   }
 
-  private start(agent: Agent, by: Actor, text: string, images?: Image[], queued?: QueuedId, retry = false): number {
+  private start(
+    agent: Agent,
+    by: Actor,
+    text: string,
+    images?: Image[],
+    queued?: QueuedId,
+    retry = false,
+    from?: PeerSession,
+  ): number {
     const list = retry ? undefined : this.guestList();
     const outside = !!list && !list.includes(agent.profile ?? "default");
     let wanted = outside ? this.listedStart(agent) : undefined;
@@ -556,26 +641,28 @@ export class Session {
       this.record(CORE, { type: "agent_profile", agent: agent.id, profile: wanted, reason });
     }
     if (!retry) agent.tried = new Set([agent.profile ?? "default"]);
-    agent.last = { by, text, queued, images };
+    agent.last = { by, text, queued, images, ...(from ? { from } : {}) };
     agent.turnBy = by;
     agent.turnTokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
     agent.limitHit = false;
-    const told = this.told(agent, text);
+    const told = this.told(agent, text, from);
     const event = this.record(by, {
       type: "prompt",
       agent: agent.id,
       text,
       ...(queued ? { queued } : {}),
       ...(images?.length ? { images } : {}),
+      ...(from ? { from } : {}),
     });
-    const title = titleFrom(addressed(text)?.rest ?? text);
+    const title = from ? "" : titleFrom(addressed(text)?.rest ?? text);
     if (this.titledBy === "none" && title) this.record(CORE, { type: "session_titled", title });
     const behind =
       agent.behind && agent.driver ? { mode: agent.chosen.mode, folders: agent.chosen.folders ?? [] } : undefined;
     agent.driver ??= this.startDriver(agent);
     agent.behind = undefined;
     // The log keeps the prompt as typed: the notes go to the agent only (kb/notes-to-agent.md).
-    const notes = this.notes.takeForAgent(agent.id);
+    // A command must stand first, so the notes wait for the next prompt.
+    const notes = isCommand(text) ? [] : this.notes.takeForAgent(agent.id);
     const given = notes.length ? notesBlock(notes) + told : told;
     const go = () => {
       if (moving) void this.moveThenPrompt(agent, wanted!, given, images, reason);
@@ -814,7 +901,7 @@ export class Session {
       if (this.closed || this.busy || !next) return;
       const { agent, prompt } = next;
       try {
-        this.start(agent, prompt.by, prompt.text, prompt.images, prompt.queued);
+        this.start(agent, prompt.by, prompt.text, prompt.images, prompt.queued, false, prompt.from);
       } catch (error) {
         // A guest over a limit: the prompt stays queued until it is run again or taken back.
         this.hooks.note(`${this.id} ${agent.id} queue held: ${(error as Error).message}`);
@@ -1056,8 +1143,12 @@ export class Session {
     return usable.find((id) => !this.atLimit(id)) ?? usable[0];
   }
 
-  /** The text a driver gets: without the name it starts with, after what the agent missed. */
-  private told(agent: Agent, text: string): string {
+  /**
+   * The text a driver gets: without the name it starts with, after what the agent missed. Another
+   * session's message says whose it is, and waits for a person's prompt to carry what was missed.
+   */
+  private told(agent: Agent, text: string, from?: PeerSession): string {
+    if (from) return peerText(from, text);
     const named = addressed(text);
     const own = named?.backend === agent.backend ? named.rest : text;
     if (this.agents.size < 2 || isCommand(text)) return own;
@@ -1123,7 +1214,7 @@ export class Session {
     if (this.closed) return;
     this.record(CORE, { type: "agent_profile", agent: agent.id, profile, reason: `${from} reached its limit` });
     const last = agent.last;
-    if (last && !agent.turn) this.start(agent, last.by, last.text, last.images, undefined, true);
+    if (last && !agent.turn) this.start(agent, last.by, last.text, last.images, undefined, true, last.from);
   }
 
   private allOut(): string {
@@ -1189,6 +1280,7 @@ export class Session {
       ...(offered ? { agents: agent.others } : {}),
       ...(this.hooks.files ? { files: this.hooks.files(this.sendFrom()) } : {}),
       ...(this.hooks.threads ? { threads: this.hooks.threads(this) } : {}),
+      ...(this.hooks.messages ? { messages: this.hooks.messages(this) } : {}),
     });
   }
 
@@ -1214,8 +1306,7 @@ export class Session {
       emit: (out) => this.fromDriver(agent, out),
       refused: () => {
         // Whose account pays, and how much, is settled for the session's own agent only.
-        const guest = this.sendFrom().guest || (this.starter && this.hooks.deviceLimited?.(this.starter));
-        return guest ? "No other agent can be asked in a guest's session." : undefined;
+        return this.guests ? "No other agent can be asked in a guest's session." : undefined;
       },
       profiles: () => this.hooks.profiles?.list() ?? [],
       backendAt: (profile) => this.backendAt(profile),
@@ -1296,6 +1387,10 @@ export class Session {
         agent.limitHit = true;
         this.hooks.limited?.(this);
       }
+      return;
+    }
+    if (out.type === "cache_ttl") {
+      agent.cacheTtl = out.ms;
       return;
     }
     if (out.type === "conversation_point") {
@@ -1394,6 +1489,7 @@ export class Session {
       return;
     }
     if (out.type === "agent_mode" && out.mode === agent.mode) return;
+    if (out.type === "compacted" && agent.idleCompact) out = { ...out, idle: true };
     if (out.type === "agent_context") {
       const shape = `${out.usedTokens} ${out.windowTokens} ${out.compactAt ?? ""}`;
       if (shape === agent.context) return;
@@ -1413,6 +1509,7 @@ export class Session {
       );
     }
     agent.partial.clear();
+    agent.idleCompact = undefined;
     this.closeAsks(agent);
     const event = this.record(by, { ...end, agent: agent.id, profile: agent.profile ?? "default" });
     if (agent.point) this.rewinds.point(agent.id, event.seq, agent.point);
@@ -1496,6 +1593,9 @@ export class Session {
         break;
       case "agent_addressed":
         this.current = event.agent;
+        break;
+      case "peers_linked":
+        this.peers.add(event.peer.session);
         break;
       case "session_archived":
         this.archived = event.archived;

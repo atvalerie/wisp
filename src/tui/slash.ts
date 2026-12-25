@@ -33,4 +33,5 @@ export const WISP_COMMANDS: { name: string; description: string; action: Action 
   { name: "/archive", description: "archive the session", action: "archive" },
   { name: "/archived", description: "archived on or off", action: "toggleArchived" },
   { name: "/delete", description: "delete the session", action: "deleteSession" },
+  { name: "/id", description: "copy the session id", action: "copyId" },
 ];

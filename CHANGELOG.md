@@ -4,6 +4,9 @@
 
 - /rewind goes back to before one of the session's prompts: the conversation of both agents and the folder's files, saved before each prompt. "Undo the last rewind" brings it all back, and you're asked first when files changed by hand would be overwritten
 - A pool's page on /devices makes an invite: whoever joins with it pairs and lands in that pool
+- Idle compaction in /settings: a Claude session left with a large context compacts shortly before its prompt cache expires, so coming back later doesn't pay to cache it all again. It's off by default
+- Agents can message other sessions. The first message between two sessions asks you, and "Always allow" links them. Each message shows dim in both sessions, and after 6 without you prompting either session they wait for you (alt+r or "let through" sends them on). /settings changes the 6
+- /id copies the open session's id, and a session's right-click menu has "copy id"
 
 ## 2026.12.6 (2026-12-24)
 

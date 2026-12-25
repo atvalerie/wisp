@@ -80,7 +80,8 @@ export const LIMITS: LimitWindow[] = [
  * `denied` has a tool call refused by a rule. `titled X` answers and then suggests the title X.
  * `planned` asks to leave plan mode with `PLAN` as Claude Code does: approved, it switches to
  * `default` and carries on. Rejected, it stays in plan. `compact` compacts as `/compact` does.
- * `heavy` fails on its profile's limit when the profile's name starts with `full`, else says
+ * `cached N SIZE` fills SIZE tokens of context (150k) and says its cache lives N ms (300).
+ * `/compact` is `compact`. `heavy` fails on its profile's limit when the profile's name starts with `full`, else says
  * which profile it ran on. Moving to a profile named `empty...` cannot carry the conversation.
  * `spend N` reports N million input tokens spent while running, then waits for cancel.
  * `growing` reports its context twice during the turn, the first size twice over.
@@ -129,8 +130,10 @@ export function fakeDriver(ctx: DriverContext): Driver & {
   };
 
   async function play(given: string, n: number) {
-    // The script word follows the notes a session gives its agent.
-    const text = given.replace(/^<session-notes>[\s\S]*?<\/session-notes>\n\n/, "");
+    // The script word follows the notes a session gives its agent, or the head of another session's message.
+    const text = given
+      .replace(/^<session-notes>[\s\S]*?<\/session-notes>\n\n/, "")
+      .replace(/^\[wisp: a message from session [^\n]*\]\n\n/, "");
     await tick();
     if (!started) {
       started = true;
@@ -376,7 +379,18 @@ export function fakeDriver(ctx: DriverContext): Driver & {
         }
         return end("completed");
       }
+      case "cached":
+        // A turn that filled 150k of context and wrote a cache that lives N ms.
+        emit({
+          type: "agent_context",
+          usedTokens: Number(text.trim().split(/\s+/)[2] ?? 150_000),
+          windowTokens: 200_000,
+        });
+        emit({ type: "cache_ttl", ms: Number(arg ?? 300) });
+        emit({ type: "message", id: `m${n}`, text: "Cached." });
+        return end("completed");
       case "compact":
+      case "/compact":
         emit({ type: "compacted", auto: false, tokensBefore: 25652, tokensAfter: 7099 });
         onCancel = undefined;
         emit({ type: "turn_ended", reason: "completed", usage: USAGE });

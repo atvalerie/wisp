@@ -122,6 +122,8 @@ async function core(args: ReturnType<typeof parse>) {
       switchOnLimit: config.switchOnLimit,
       switchOrder: config.switchOrder,
       limitsEvery: config.limitsEvery,
+      ...(config.idleCompact ? { idleCompact: config.idleCompact } : {}),
+      messageCap: config.messageCap,
       remote: config.remote,
       files: config.files,
       reload: () => readConfig(path, allowBypass),

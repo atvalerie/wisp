@@ -12,7 +12,16 @@ export class Drafts {
   private readonly open = new Map<SessionId, Map<Peer, Open>>();
   private readonly keys = new WeakMap<Peer, string>();
 
-  constructor(private readonly peers: () => Iterable<Peer>) {}
+  constructor(
+    private readonly peers: () => Iterable<Peer>,
+    /** Someone's draft in `session` has text now. */
+    private readonly typing?: (session: SessionId) => void,
+  ) {}
+
+  /** Someone attached has a draft open in `session`. */
+  has(session: SessionId): boolean {
+    return this.open.has(session);
+  }
 
   /** `peer`'s draft for `session` is `text` now. An empty text ends it. */
   set(peer: Peer, session: SessionId, text: unknown): void {
@@ -31,6 +40,7 @@ export class Drafts {
     else held.delete(peer);
     if (held.size) this.open.set(session, held);
     else this.open.delete(session);
+    if (text) this.typing?.(session);
     for (const other of this.peers()) {
       if (other === peer || other.dead || !other.attached.has(session)) continue;
       other.send({ type: "draft", session, ...draft });

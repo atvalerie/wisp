@@ -8,6 +8,7 @@ import type {
   Choice,
   Event,
   Image,
+  PeerSession,
   QueuedId,
   SubagentId,
 } from "../protocol.ts";
@@ -31,7 +32,7 @@ export type Agent = {
   turn: boolean;
   profile?: string;
   /** The prompt of the running or last turn, to run it again under another profile. */
-  last?: { by: Actor; text: string; queued?: QueuedId; images?: Image[] };
+  last?: { by: Actor; text: string; queued?: QueuedId; images?: Image[]; from?: PeerSession };
   /** Profiles this prompt has tried. */
   tried: Set<string>;
   /** Who started the running or last turn, and what it has spent so far. */
@@ -43,8 +44,19 @@ export type Agent = {
   limitHit: boolean;
   /** The last context recorded, to skip a repeat. */
   context?: string;
-  /** Prompts sent during a turn, oldest first, with who sent them. */
-  queue: { queued: QueuedId; seq: number; text: string; by: Actor; images?: Image[] }[];
+  /**
+   * Prompts sent during a turn, oldest first, with who sent them. `from`: another session's
+   * message, `held` while it waits for a person (kb/session-message-cap.md).
+   */
+  queue: {
+    queued: QueuedId;
+    seq: number;
+    text: string;
+    by: Actor;
+    images?: Image[];
+    from?: PeerSession;
+    held?: true;
+  }[];
   /** Queued prompts given to the running turn that the agent has not taken yet (kb/prompt-steer.md). */
   handed: Set<QueuedId>;
   /** The running turn's own tool calls that have no result yet: a subagent's are not counted. */
@@ -62,6 +74,10 @@ export type Agent = {
   driver?: Driver;
   /** Where its conversation stood as the running turn ended, until `turn_ended` is recorded. */
   point?: ConversationPoint;
+  /** How long the prompt cache its backend last wrote lives, in ms, when the backend said. */
+  cacheTtl?: number;
+  /** The running turn is the core's own compaction of an idle session (kb/idle-compact.md). */
+  idleCompact?: boolean;
   /** The other agents it has had work for it. */
   others?: CrossAgents;
 };
@@ -149,7 +165,12 @@ export function trackAgent(agent: Agent, event: Event): void {
         text: event.text,
         by: event.by,
         ...(event.images ? { images: event.images } : {}),
+        ...(event.from ? { from: event.from } : {}),
+        ...(event.held ? { held: true as const } : {}),
       });
+      break;
+    case "prompt_released":
+      for (const p of agent.queue) if (p.queued === event.queued) delete p.held;
       break;
     case "prompt_unqueued": {
       agent.queue = agent.queue.filter((p) => p.queued !== event.queued);

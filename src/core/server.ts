@@ -20,6 +20,7 @@ import { GuestAccounts } from "./guest-accounts.ts";
 import { GuestLimits, turnRefusal } from "./guest-limits.ts";
 import { guestPlan } from "./guest-plan.ts";
 import { coreInfoFor, type HandlerContext, handle, profilesFor } from "./handler.ts";
+import { IdleCompaction } from "./idle-compact.ts";
 import { coreLimits } from "./limits.ts";
 import { Links } from "./links.ts";
 import { lockFile } from "./lock.ts";
@@ -32,6 +33,7 @@ import type { PushSession } from "./push.ts";
 import { forOwn, ownProfiles } from "./reach.ts";
 import type { RemoteLayer } from "./remote-layer.ts";
 import { Session, type SessionHooks, WispError } from "./session.ts";
+import { sessionMessages } from "./session-messages.ts";
 import { coreSettings } from "./settings.ts";
 import { Shares } from "./shares.ts";
 import { answers, claimSocket } from "./socket.ts";
@@ -63,7 +65,10 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   const opened = new Set<StreamPeer>();
   const sessions = new Map<SessionId, Session>();
   const notes = new Notes(data);
-  const drafts = new Drafts(() => peers);
+  const drafts = new Drafts(
+    () => peers,
+    (session) => idle.typing(session),
+  );
   const guestAccounts = new GuestAccounts(data);
   const guestLimits = new GuestLimits(data);
   const pools = new Pools(data);
@@ -86,6 +91,13 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     remoteInfo: () => remote?.info(),
     limits: () => limits.all(),
     workers: () => workers.list(),
+  });
+  const idle = new IdleCompaction({
+    threshold: () => settings.idleCompact(),
+    sessions,
+    drafting: (session) => drafts.has(session),
+    present: (device) => workers.peerOf(device) !== undefined,
+    note,
   });
   const workers = new Workers({
     mayWork: (peer) => remote?.mayWork(peer) ?? false,
@@ -183,6 +195,8 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     changed: (session) => broadcast({ type: "session", session: session.info() }),
     recorded(session, event) {
       ledger?.recorded(session, event);
+      idle.recorded(session, event);
+      messages.recorded(session, event);
       // Only what may become a push: the rest costs one comparison.
       const pushable =
         event.type === "asked" ||
@@ -202,6 +216,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     files: (from) => transfers.forSession(from),
     // `context` is made below, before any session's driver starts.
     threads: (parent) => threadsFor(context, parent),
+    messages: (session) => messages.forSession(session),
     // The reach of a device by id: the pairing looks only at the id.
     deviceReach: (device) => reachOf({ local: false, device: { id: device, name: "" } } as Peer),
     deviceLimited: (device) => (remote?.limited().some((d) => d.id === device) ?? false) || visitor(device),
@@ -283,6 +298,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       }
     },
   };
+  const messages = sessionMessages(context, settings.messageCap);
   /** A device with no stored entry: it came in only by a link. */
   const visitorOnly = (device: string) => remote?.deviceName(device) === undefined;
   const sight: SightDeps = {
@@ -570,6 +586,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       note("core shutting down");
       limits.stop();
       workers.stop();
+      idle.stop();
       await remote?.stop();
       await Promise.all([...sessions.values()].map((s) => s.close()));
       for (const peer of new Set<Peer>([...peers, ...opened])) peer.close();

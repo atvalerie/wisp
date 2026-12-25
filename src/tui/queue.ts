@@ -4,7 +4,7 @@ import type { Line } from "./grid.ts";
 import { type Effect, openView, running, type State } from "./state.ts";
 import { clean, width as textWidth, truncate } from "./text.ts";
 
-export type Queued = { queued: string; text: string; images?: unknown[] };
+export type Queued = { queued: string; text: string; images?: unknown[]; from?: { title: string }; held?: true };
 
 /** What a queue row does when clicked: run the held queue, or take that prompt back. */
 export type QueueTarget = { kind: "run" } | { kind: "chips" } | ({ kind: "queued" } & Queued);
@@ -14,9 +14,10 @@ export function queueOf(state: State): Queued[] {
   return agents.flatMap((a) => a.queue).sort((a, b) => a.seq - b.seq);
 }
 
-/** The queue waits for a person: no turn runs, so a cancel or a failure stopped it. */
+/** The queue waits for a person: no turn runs, so a cancel or a failure stopped it, or a message is held. */
 export function held(state: State): boolean {
-  return queueOf(state).length > 0 && !running(openView(state));
+  const queue = queueOf(state);
+  return queue.some((q) => q.held) || (queue.length > 0 && !running(openView(state)));
 }
 
 /** The rows over the prompt box: a held row, then the queued prompts oldest first, then the picture chips. */
@@ -40,7 +41,8 @@ export function queueRows(state: State, width: number): { line: Line; target?: Q
   for (const item of shown) {
     const n = item.images?.length ?? 0;
     const pictures = n ? `[${n} picture${n === 1 ? "" : "s"}] ` : "";
-    const lead = `${glyphs.queued} ${pictures}`;
+    const peer = item.from ? `${item.held ? "held " : ""}from "${clean(item.from.title)}"   ` : "";
+    const lead = `${glyphs.queued} ${peer}${pictures}`;
     const hint = item === queue.at(-1) ? `   ${keys.up[0] ?? ""} - take back` : "";
     const space = Math.max(1, width - textWidth(lead) - textWidth(hint));
     const text = truncate(clean(item.text).replace(/\s*\n\s*/g, " "), space, glyphs.ellipsis);

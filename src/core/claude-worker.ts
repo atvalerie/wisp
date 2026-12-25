@@ -16,6 +16,7 @@ import { fileChange } from "./claude-results.ts";
 import { threadGuard } from "./claude-threads.ts";
 import { mcpNames, workerMcpServers } from "./claude-worker-mcp.ts";
 import type { DriverContext } from "./driver.ts";
+import { messageGuard } from "./message-tools.ts";
 import { GUEST, workerSystemPrompt } from "./worker-prompt.ts";
 
 type Worker = NonNullable<DriverContext["worker"]>;
@@ -302,7 +303,9 @@ export function workerOptions(
     strictMcpConfig: true,
     agents: workerAgents(worker, cwd),
     hooks: {
-      PreToolUse: [{ hooks: [mcp.length ? guardOf(mcpNames(mcp)) : guard, fetchGuard, threadGuard, agentGuard] }],
+      PreToolUse: [
+        { hooks: [mcp.length ? guardOf(mcpNames(mcp)) : guard, fetchGuard, threadGuard, agentGuard, messageGuard] },
+      ],
     },
     planModeInstructions: PLAN_INSTRUCTIONS,
     systemPrompt: { type: "custom", prompt: workerSystemPrompt(workerPrompt(worker, cwd), append, guest) },

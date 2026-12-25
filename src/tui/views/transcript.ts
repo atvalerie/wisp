@@ -1,8 +1,8 @@
 import { agentName } from "../../client/accounts.ts";
-import { rewoundText } from "../../client/landmarks.ts";
+import { compactedHow, linkedText, peerHead, rewoundText } from "../../client/landmarks.ts";
 import type { Item, Subagent, Transcript, Turn } from "../../client/transcript.ts";
 import { sizeText } from "../../files/names.ts";
-import type { Actor } from "../../protocol.ts";
+import type { Actor, PeerSession } from "../../protocol.ts";
 import type { Line, Span } from "../grid.ts";
 import { wrap } from "../inline.ts";
 import type { Box } from "../kitty.ts";
@@ -64,7 +64,7 @@ export function transcriptRows(t: Transcript, ctx: Ctx, width: number): Row[] {
   const rows: Row[] = [];
   // Before the first turn: a rewind to the first prompt leaves only its own line.
   const leading = (ctx.marks ?? []).filter((c) => c.turn === -1);
-  for (const c of leading) rows.push({ line: markLine(c, width, ctx.settings.glyphs) });
+  for (const c of leading) rows.push(...markRows(c, width, ctx.settings.glyphs));
   if (leading.length && t.turns.length) rows.push({ line: [] });
   t.turns.forEach((turn, n) => {
     if (n > 0) rows.push({ line: [] });
@@ -86,7 +86,7 @@ function turnRows(turn: Turn, ctx: Ctx, width: number, rows: Row[]) {
   const to = ctx.speaker?.(turn);
   rows.push(
     ...memo(turn, `${width} ${to ?? ""}`, ctx.settings, () =>
-      promptRows({ seq: turn.seq, by: turn.by, text: turn.prompt }, width, glyphs, to),
+      promptRows({ seq: turn.seq, by: turn.by, text: turn.prompt, from: turn.from }, width, glyphs, to),
     ),
     ...promptPictures(turn, ctx, width),
   );
@@ -101,7 +101,7 @@ function turnRows(turn: Turn, ctx: Ctx, width: number, rows: Row[]) {
   for (const c of (ctx.marks ?? []).filter((c) => c.turn === turn.seq)) {
     previous = itemsRows(shown(turn.items.slice(from, c.at)), turnCtx, width, [], rows, previous);
     if (gap(previous, "block")) rows.push({ line: [] });
-    rows.push({ line: markLine(c, width, glyphs) });
+    rows.push(...markRows(c, width, glyphs));
     previous = "block";
     from = c.at;
   }
@@ -123,13 +123,15 @@ function turnRows(turn: Turn, ctx: Ctx, width: number, rows: Row[]) {
 
 /** A person's prompt under their name and device, and the agent it went to when two have had turns. One the agent started itself shows why, quietly. */
 function promptRows(
-  prompt: { seq: number; by: Actor; text: string },
+  prompt: { seq: number; by: Actor; text: string; from?: PeerSession | undefined },
   width: number,
   glyphs: Settings["glyphs"],
   to: string | undefined,
 ): Row[] {
   const { by } = prompt;
   const menu = { kind: "prompt" as const, seq: prompt.seq };
+  if (prompt.from)
+    return peerRows(peerHead("from", prompt.from.title), prompt.text, width).map((line) => ({ line, menu }));
   if (by.kind === "agent") {
     // One row: what woke the agent is often a whole shell command. The menu copies it in full.
     const text = truncate(clean(prompt.text).replace(/\s+/g, " ").trim(), width, "…");
@@ -153,6 +155,20 @@ function paragraphs(text: string, width: number, first: Line, rest: Line): Line[
     .flatMap((part, i) => wrap([{ text: part }], width, i ? rest : first, rest));
 }
 
+/** A message between sessions: a quiet head saying which way and which session, its text dim under it. */
+function peerRows(head: string, text: string, width: number): Line[] {
+  const said = clean(text)
+    .split("\n")
+    .flatMap((part) => wrap([{ text: part, style: { fg: "textDim" } }], width));
+  return [[{ text: truncate(clean(head), width, "…"), style: { fg: "textMute" } }], ...said];
+}
+
+/** A landmark's rows: a message this session sent, or a rule with what happened. */
+function markRows(c: Landmark, width: number, glyphs: Settings["glyphs"]): Row[] {
+  if (c.kind === "sent") return peerRows(peerHead("to", c.title, c.held), c.text, width).map((line) => ({ line }));
+  return [{ line: markLine(c, width, glyphs) }];
+}
+
 /** A rule with what happened in it: a compaction, a profile the core moved to, or lost context. */
 function markLine(c: Landmark, width: number, glyphs: Settings["glyphs"]): Line {
   const said = markText(c);
@@ -169,11 +185,13 @@ function markText(c: Landmark): string {
     const sizes = c.tokensAfter
       ? `${tokens(c.tokensBefore)} to ${tokens(c.tokensAfter)}`
       : `from ${tokens(c.tokensBefore)}`;
-    return `compacted ${c.auto ? "automatically" : "on request"}  ${sizes}`;
+    return `compacted ${compactedHow(c)}  ${sizes}`;
   }
   if (c.kind === "profile") return `profile ${c.profile}   ${clean(c.reason)}`;
   if (c.kind === "file") return `${clean(c.from)} sent ${clean(c.name)}   ${sizeText(c.bytes)}   ${clean(c.path)}`;
   if (c.kind === "rewound") return clean(rewoundText(c));
+  if (c.kind === "linked") return clean(linkedText(c.title));
+  if (c.kind === "sent") return clean(peerHead("to", c.title, c.held));
   return `context not carried over   ${clean(c.reason)}`;
 }
 

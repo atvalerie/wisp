@@ -18,6 +18,7 @@ import {
   workerTools,
 } from "../src/core/claude-worker.ts";
 import type { DriverContext, DriverOutput } from "../src/core/driver.ts";
+import { messageGuard } from "../src/core/message-tools.ts";
 import { SUBAGENT_SUMMARIES } from "../src/core/prompt-append.ts";
 import { tempDir } from "./support/harness.ts";
 
@@ -131,7 +132,7 @@ test("a worker session starts Claude Code with no local file or shell tool, for 
     expect(a.prompt).toContain("Use the wisp tools for everything");
   }
   // A hook refuses any other tool in every mode, subagents included.
-  expect(o.hooks.PreToolUse[0].hooks).toEqual([guard, fetchGuard, threadGuard, agentGuard]);
+  expect(o.hooks.PreToolUse[0].hooks).toEqual([guard, fetchGuard, threadGuard, agentGuard, messageGuard]);
   expect(o.planModeInstructions).toBe(PLAN_INSTRUCTIONS);
   expect(o.strictMcpConfig).toBe(true);
   expect(Object.keys(o.mcpServers)).toEqual(["wisp"]);

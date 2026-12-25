@@ -503,6 +503,13 @@ pre.out,
 .taken {
   margin: 10px 0;
 }
+.peer {
+  margin-bottom: 8px;
+}
+.peer-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .taken .prompt {
   margin-bottom: 0;
 }

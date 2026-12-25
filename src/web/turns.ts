@@ -1,5 +1,5 @@
 import { responseNamer } from "../client/accounts.ts";
-import { type Landmark, rewoundText } from "../client/landmarks.ts";
+import { compactedHow, type Landmark, linkedText, peerHead, rewoundText } from "../client/landmarks.ts";
 import { plainLine } from "../client/plain.ts";
 import { type Item, inner, type Subagent, type Turn } from "../client/transcript.ts";
 import type { Profile } from "../protocol.ts";
@@ -203,6 +203,7 @@ function itemEl(item: Item, ctx: TurnContext, ended = false): HTMLElement {
   if (item.kind === "question") return question(item, ctx);
   // A prompt the agent took between tool calls, where it took it.
   if (item.kind === "prompt") {
+    if (item.from) return h("div", { class: "taken" }, peerEl(peerHead("from", item.from.title), item.text));
     const device = item.by.kind === "user" ? item.by.device?.name : undefined;
     return h(
       "div",
@@ -231,7 +232,18 @@ function itemEl(item: Item, ctx: TurnContext, ended = false): HTMLElement {
   return el;
 }
 
+/** A message between sessions: a quiet head, its text dim under it. */
+function peerEl(head: string, text: string): HTMLElement {
+  return h(
+    "div",
+    { class: "peer" },
+    h("div", { class: "c-textMute", text: head }),
+    h("div", { class: "c-textDim peer-text", text }),
+  );
+}
+
 function mark(m: Landmark | FileMark, profiles: Profile[]): HTMLElement {
+  if (m.kind === "sent") return peerEl(peerHead("to", m.title, m.held), m.text);
   if (m.kind === "file")
     return h(
       "div",
@@ -241,7 +253,7 @@ function mark(m: Landmark | FileMark, profiles: Profile[]): HTMLElement {
   const label = (id: string) => responseNamer(profiles, "always")!(id) ?? id;
   let text: string;
   if (m.kind === "compacted") {
-    const how = m.auto ? "automatically" : "on request";
+    const how = compactedHow(m);
     const size = m.tokensAfter
       ? `${tokens(m.tokensBefore)} to ${tokens(m.tokensAfter)}`
       : `from ${tokens(m.tokensBefore)}`;
@@ -250,6 +262,8 @@ function mark(m: Landmark | FileMark, profiles: Profile[]): HTMLElement {
     text = `profile ${label(m.profile)}   ${m.reason}`;
   } else if (m.kind === "rewound") {
     text = rewoundText(m);
+  } else if (m.kind === "linked") {
+    text = linkedText(m.title);
   } else {
     text = `context not carried over   ${m.reason}`;
   }
@@ -289,7 +303,9 @@ export function turnEl(turn: Turn, ctx: TurnContext): HTMLElement {
   return h(
     "section",
     { class: "turn" },
-    promptEl(by, device, to, turn.prompt, turn.by.kind === "agent"),
+    turn.from
+      ? peerEl(peerHead("from", turn.from.title), turn.prompt)
+      : promptEl(by, device, to, turn.prompt, turn.by.kind === "agent"),
     pictureEls(turn),
     items,
     end

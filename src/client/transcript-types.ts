@@ -9,6 +9,7 @@ import type {
   EndReason,
   FileChange,
   Image,
+  PeerSession,
   QuestionAnswer,
   QueuedId,
   SubagentId,
@@ -43,8 +44,11 @@ export type Item =
       answers?: QuestionAnswer[];
     }
   | Subagent
-  /** A queued prompt the agent took during the turn, where it took it. `seq` is its `prompt_taken`. */
-  | { kind: "prompt"; seq: number; by: Actor; text: string; images?: Image[] };
+  /**
+   * A queued prompt the agent took during the turn, where it took it. `seq` is its `prompt_taken`.
+   * `from`: another session's agent sent it.
+   */
+  | { kind: "prompt"; seq: number; by: Actor; text: string; images?: Image[]; from?: PeerSession };
 
 /** `known`: a `subagent_started` came, so `description` is its own. */
 export type Subagent = {
@@ -84,6 +88,8 @@ export type Turn = {
   by: Actor;
   prompt: string;
   images?: Image[];
+  /** Another session's agent sent the prompt (kb/session-messages.md). */
+  from?: PeerSession;
   items: Item[];
   cancelRequested: boolean;
   ended?: { reason: EndReason; message?: string; usage?: Usage };
@@ -112,6 +118,6 @@ export type AgentView = {
   context?: { usedTokens: number; windowTokens: number; compactAt?: number };
   compacted?: { seq: number; auto: boolean; tokensBefore: number; tokensAfter?: number };
   usage: Usage;
-  /** Prompts waiting for the running turn to end, oldest first. */
-  queue: { queued: QueuedId; seq: number; text: string; images?: Image[] }[];
+  /** Prompts waiting for the running turn to end, oldest first. `held`: a message waiting for a person. */
+  queue: { queued: QueuedId; seq: number; text: string; images?: Image[]; from?: PeerSession; held?: true }[];
 };

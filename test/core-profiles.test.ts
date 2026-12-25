@@ -286,7 +286,13 @@ test("core_info gives what a settings screen shows, read only", async () => {
     configExists: false,
     allowBypass: true,
     keepApiKey: false,
-    defaults: { model: "fake-2", profile: "work", switchOnLimit: true, switchOrder: ["default", "work"] },
+    defaults: {
+      model: "fake-2",
+      profile: "work",
+      switchOnLimit: true,
+      switchOrder: ["default", "work"],
+      messageCap: 6,
+    },
     profiles: [
       { id: "default", available: true },
       { id: "work", dir: join(dir.path, "profiles", "work"), available: true, account: { plan: "pro" } },

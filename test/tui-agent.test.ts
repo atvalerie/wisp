@@ -116,6 +116,22 @@ test("a compaction is a quiet line where it happened, with its trigger and sizes
   expect(s.grid.roleOf("compacted")).toBe("textMute");
 });
 
+test("a compaction the core ran while the session sat idle says so", () => {
+  const state = testState(80, 12, { layout: { sidebarShown: false } });
+  opened(state, session("s1", `${HOME}/x`, "x", 1));
+  feed(state, "s1", [
+    { type: "prompt", agent: "a1", text: "build it" },
+    { type: "turn_ended", agent: "a1", reason: "completed", usage },
+    { type: "prompt", agent: "a1", text: "/compact" },
+    { type: "compacted", agent: "a1", auto: false, tokensBefore: 152_000, tokensAfter: 9_000, idle: true },
+    { type: "turn_ended", agent: "a1", reason: "completed", usage },
+  ]);
+  const rows = shot(state)
+    .grid.rows()
+    .map((r) => r.trimEnd());
+  expect(rows.some((r) => r.includes("compacted while idle  152k to 9k"))).toBe(true);
+});
+
 test("a turn the agent started itself reads as a quiet line, not as a person's prompt", () => {
   const state = testState(80, 12, { layout: { sidebarShown: false } });
   opened(state, session("s1", `${HOME}/x`, "x", 1));

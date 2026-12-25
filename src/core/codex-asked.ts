@@ -10,6 +10,7 @@ import { ALLOW, ALWAYS, approvalOf, choiceIn, declined, REJECT, userInput } from
 import type { CodexEvents } from "./codex-events.ts";
 import { contentItems, fullName, runTool, say, type WispTool } from "./codex-tools.ts";
 import type { DriverContext } from "./driver.ts";
+import { messageTools } from "./message-tools.ts";
 import { ASK_TOOL, QUESTION_CHOICES } from "./questions.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: each message has its own shape, read where it is handled
@@ -17,7 +18,7 @@ type Params = any;
 type Settle = (choice: string | null, answers?: QuestionAnswer[]) => void;
 
 /** Tools a subagent of Codex's own is refused: each spends an account or reaches another computer. */
-const MAIN_ONLY = ["fetch_file", "start_thread", "ask_agent"];
+const MAIN_ONLY = ["fetch_file", "start_thread", "ask_agent", "message_session"];
 
 export type AskedAround = {
   events: CodexEvents;
@@ -44,14 +45,21 @@ export function codexAsked(ctx: DriverContext, around: AskedAround) {
       mode,
       stopped: () => stopTools.signal,
       callOf: () => call,
-      ask: async (_, title, signal) =>
-        (await put({ call, title, choices: [ALLOW, REJECT] }, thread, signal)) === "allow",
+      ask: async (_, title, signal, always) => {
+        const choice = await put(
+          { call, title, choices: always ? [ALLOW, ALWAYS, REJECT] : [ALLOW, REJECT] },
+          thread,
+          signal,
+        );
+        return choice === "allow_always" ? "always" : choice === "allow";
+      },
     };
     return [
       ...(ctx.worker ? workerTools(ctx.worker, (tool, input, change) => events.changes.add(tool, input, change)) : []),
       ...(ctx.files ? fileTools({ files: ctx.files, ...own }) : []),
       ...(ctx.threads ? threadTools({ threads: ctx.threads, ...own }) : []),
       ...(ctx.agents ? agentTools({ agents: ctx.agents, ...own }) : []),
+      ...(ctx.messages ? messageTools({ messages: ctx.messages, ...own }) : []),
     ];
   }
 

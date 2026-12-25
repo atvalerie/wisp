@@ -62,7 +62,13 @@ function promptText(view: SessionView | undefined, seq: number): string | undefi
 /** What a key press acts on when there is no pointer: the last tool call, message or code block. */
 export function current(state: State, action: Action): Target {
   const view = openView(state);
-  if (action === "rename" || action === "archive" || action === "unarchive" || action === "deleteSession") {
+  if (
+    action === "rename" ||
+    action === "archive" ||
+    action === "unarchive" ||
+    action === "deleteSession" ||
+    action === "copyId"
+  ) {
     return state.open ? { kind: "session", session: state.open } : { kind: "elsewhere" };
   }
   let tool: Tool | undefined;
@@ -113,5 +119,6 @@ export function copyText(state: State, action: Action, target: Target): string |
   if (target.kind === "prompt" && action === "copyText") return promptText(view, target.seq);
   if (target.kind === "image" && action === "copyPath") return target.path;
   if (target.kind === "setting" && action === "copyText") return target.text;
+  if (target.kind === "session" && action === "copyId") return target.session;
   return undefined;
 }

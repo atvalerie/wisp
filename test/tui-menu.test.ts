@@ -135,7 +135,7 @@ test("rename from a session's menu or F2: edited in its row. Enter saves, escape
   const state = withTool();
   const y = rowOf(state, "tidy");
   handle(state, click(3, y, "right"));
-  expect(state.menu?.items.map((i) => i.label)).toEqual(["open", "rename", "archive", "delete"]);
+  expect(state.menu?.items.map((i) => i.label)).toEqual(["open", "rename", "copy id", "archive", "delete"]);
   handle(state, typeText("r"));
   expect(state.renaming?.editor.text).toBe("tidy");
   for (const c of " up") handle(state, typeText(c));

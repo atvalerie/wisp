@@ -1,5 +1,5 @@
 import { type ConfigEdit, MAX_CONFIG_EDITS } from "../protocol.ts";
-import { limitsEveryProblem, REMOTE_KEYS, remoteProblem } from "./config.ts";
+import { idleCompactProblem, limitsEveryProblem, messageCapProblem, REMOTE_KEYS, remoteProblem } from "./config.ts";
 import { BACKENDS, DEFAULT_PROFILE, isBackend } from "./profiles.ts";
 
 /** What a `set_config` may change, by whom: a client elsewhere may set `[agent]` and profile labels only. */
@@ -7,7 +7,14 @@ export type EditRights = { local: boolean; allowBypass: boolean; profiles: strin
 
 const AGENT_NAMES = new Set(["model", "effort", "mode", "profile"]);
 /** The other `[agent]` keys, which may be unset. */
-const AGENT_OTHER = new Set(["switchOnLimit", "switchOrder", "subagentSummaries", "limitsEvery"]);
+const AGENT_OTHER = new Set([
+  "switchOnLimit",
+  "switchOrder",
+  "subagentSummaries",
+  "limitsEvery",
+  "idleCompact",
+  "messageCap",
+]);
 
 /**
  * Why the core will not write `edit`, or undefined when it will. Paths and the remote listener are
@@ -50,6 +57,14 @@ export function editProblem(
     }
     if (edit.key === "limitsEvery") {
       const problem = limitsEveryProblem(value);
+      return problem ? bad(problem) : undefined;
+    }
+    if (edit.key === "idleCompact") {
+      const problem = idleCompactProblem(value);
+      return problem ? bad(problem) : undefined;
+    }
+    if (edit.key === "messageCap") {
+      const problem = messageCapProblem(value);
       return problem ? bad(problem) : undefined;
     }
     if (edit.key === "switchOnLimit") {

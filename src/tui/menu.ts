@@ -1,6 +1,6 @@
 import { type Action, DESCRIPTIONS } from "./defaults.ts";
 import type { Input, Key } from "./keys.ts";
-import { type Effect, type Menu, notice, openView, type State } from "./state.ts";
+import { type Effect, type Menu, notice, openView, type State, titleOf } from "./state.ts";
 import { copyText, current, findTool, inputText, type Target } from "./targets.ts";
 import { width } from "./text.ts";
 
@@ -14,6 +14,7 @@ const LABELS: Partial<Record<Action, string>> = {
   openSession: "open",
   openFile: "open",
   copyPath: "copy path",
+  copyId: "copy id",
   rename: "rename",
   newSession: "new session",
   help: "keys",
@@ -130,3 +131,11 @@ export function copyOut(state: State, text: string, effects: Effect[]) {
 }
 
 const size = (bytes: number) => (bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.ceil(bytes / 1e3)} kB`);
+
+/** A session's id through OSC 52, said with its title so the person sees which. */
+export function copyId(state: State, session: string, effects: Effect[]) {
+  const info = state.sessions.find((s) => s.id === session);
+  const title = info ? titleOf(state, info) : "";
+  effects.push({ kind: "copy", text: session });
+  notice(state, `${title ? `${title}   ` : ""}${session}   copied`);
+}

@@ -87,7 +87,9 @@ export function queueEls(state: WebState): Child[] {
     h(
       "div",
       { class: "queued" },
+      q.from && h("span", { class: "c-textMute", text: `${q.held ? "held " : ""}from "${q.from.title}"` }),
       h("span", { class: "queued-text", text: q.text }),
+      q.held && h("button", { class: "quiet", "data-let-through": "", text: "let through" }),
       h("button", { class: "quiet", "data-unqueue": q.queued, text: "remove" }),
     ),
   );
