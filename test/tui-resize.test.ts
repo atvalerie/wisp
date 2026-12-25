@@ -134,8 +134,9 @@ test("keys resize both, and the keys help lists them", () => {
   expect(text).toContain("narrow the subagent pane");
 });
 
-test("on a wide terminal prose wraps at proseWidth, and code keeps the whole width", () => {
+test("on a wide terminal prose wraps at proseWidth when set, and code keeps the whole width", () => {
   const state = plain(300, 30);
+  state.settings = { ...state.settings, layout: { ...state.settings.layout, proseWidth: 100 } };
   const long = "word ".repeat(60).trim();
   const code = `\`\`\`\n${"x".repeat(150)}\n\`\`\``;
   feed(state, "s1", [{ type: "message", agent: a, id: "m1", text: `${long}\n\n${code}` } as EventBody]);

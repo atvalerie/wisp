@@ -98,6 +98,7 @@ export function settingsRows(state: State): SettingRow[] {
     rows.push(row(`layout.${key}`, key, shown(now), { kind: "set", table: "layout", key, values, now }));
   };
   set("sidebarShown", [true, false]);
+  set("thinkingOpen", [false, true]);
   set("sidebar", ["left", "right"]);
   set("statusSpan", ["main", "full"]);
   set("meterUsedFirst", [true, false]);

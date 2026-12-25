@@ -1,6 +1,6 @@
 ---
 anchors: [src/tui/resize.ts#pressDivider, src/tui/resize.ts#dragTo, src/tui/resize.ts#resizeKey, src/tui/resize.ts#loadSizes, src/tui/views/frame.ts#sidebarWidth, src/tui/views/side.ts#sideSplit, src/web/side-drag.ts#startSideDrag]
-date: 2026-12-17
+date: 2026-12-25
 ---
 # Dividers drag to resize, and the sizes outlive a restart
 
@@ -11,6 +11,6 @@ held, and the release keeps the size. A second press within `DOUBLE_CLICK_MS` pu
 sidebar as columns and the pane as a share, saved to `$XDG_STATE_HOME/wisp/sizes.json`, and win over
 `[layout] sidebarWidth` and `sidePanePercent` until reset. The settings screen shows "dragged to".
 At draw time a dragged sidebar shrinks to leave `MAIN_KEEP` columns, never under `SIDEBAR_MIN`, and
-the pane keeps `SIDE_MIN` and `MAIN_MIN`. Prose wraps at `[layout] proseWidth` (100), code and
-tables use the whole width. The page drags its sidebar the same way on a desktop, kept in
+the pane keeps `SIDE_MIN` and `MAIN_MIN`. Prose uses the whole width unless `[layout] proseWidth` is set above 0, and
+code and tables always do. The page drags its sidebar the same way on a desktop, kept in
 localStorage. **Why:** one width does not suit a 300-column screen and a laptop alike.

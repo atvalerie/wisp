@@ -185,3 +185,37 @@ test("carrying a conversation finds it under a worker session's scratch folder's
     expect(readFileSync(join(to, "projects", project, "conv-1.jsonl"), "utf8")).toBe("{}\n");
   });
 });
+
+test("a pool's accounts move a member's turn but never the owner's", async () => {
+  const { owner, ann, id } = await setup();
+  const home = join(dir!.path, "home");
+  mkdirSync(home);
+  const mine = (await ask(owner, { type: "create_session", cwd: home })).session.id as string;
+  await owner.request({ type: "attach", session: mine, from: 0 });
+  const { pool } = await ask(owner, { type: "set_pool", name: "friends", members: [id], profiles: ["c"] });
+  await ask(owner, { type: "share_session", session: mine, pool: pool.id });
+  await ask(owner, { type: "configure_agent", session: mine, profile: "d", model: "fake-2" });
+  const start = of(owner, mine).length;
+  await ask(owner, { type: "prompt", session: mine, text: "hello" });
+  await until(owner, mine, "turn_ended");
+  expect(told(of(owner, mine).slice(start))).toEqual(["profile d", "prompt hello", "Hello", "ended completed"]);
+  // Another session's message is no member's turn either.
+  const other = (await ask(owner, { type: "create_session", cwd: home })).session.id as string;
+  await owner.request({ type: "attach", session: other, from: 0 });
+  await ask(owner, { type: "prompt", session: other, text: "hello" });
+  await until(owner, other, "turn_ended");
+  const messages = fake!.factory.drivers.find((d) => d.ctx.session === other)!.ctx.messages!;
+  const prepared = messages.prepare(mine);
+  if ("refused" in prepared) throw new Error(prepared.refused);
+  const sent = of(owner, mine).length;
+  prepared.send("hello", false);
+  await until(owner, mine, "turn_ended", (e) => e.seq > (of(owner, mine)[sent - 1]?.seq ?? 0));
+  expect(told(of(owner, mine).slice(sent)).filter((t) => t.startsWith("profile"))).toEqual([]);
+
+  await ask(ann, { type: "attach", session: mine, from: 0 });
+  await ask(owner, { type: "configure_agent", session: mine, mode: "default" });
+  const before = of(owner, mine).length;
+  await ask(ann, { type: "prompt", session: mine, text: "hello" });
+  await until(owner, mine, "turn_ended", (e) => e.seq > (of(owner, mine)[before]?.seq ?? 0));
+  expect(told(of(owner, mine).slice(before))).toContain("profile c: the owner's accounts for this guest changed");
+});

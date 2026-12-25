@@ -89,7 +89,7 @@ test("hostile Markdown stays linear: long space runs in headings, unclosed brack
       .join(""),
   ).toBe("C#");
   expect(markdown("a\n\n* * *\n\nb", 40, glyphs)[2]![0]!.text).toBe("─".repeat(40));
-  expect(markdown("| a | b |\n|:--|--:|\n| 1 | 2 |", 40, glyphs)).toHaveLength(3);
+  expect(markdown("| a | b |\n|:--|--:|\n| 1 | 2 |", 40, glyphs)).toHaveLength(5);
   expect(inline("see [docs](http://x) and [b] (c) <https://y>").map((s) => s.text)).toEqual([
     "see ",
     "docs",

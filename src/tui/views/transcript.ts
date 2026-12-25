@@ -306,7 +306,7 @@ function keyOf(item: Item, ctx: Ctx, width: number, prefix: Span[]): string {
     case "message":
       return `${base}|${item.text.length}`;
     case "thinking":
-      return `${base}|${item.text.length}|${ctx.expanded.has(item.id)}`;
+      return `${base}|${item.text.length}|${thinkingShown(item.id, ctx)}`;
     case "question":
       return `${base}|${item.answer}|${item.subagent !== undefined && ctx.subagentNames?.get(item.subagent)}`;
     case "subagent":
@@ -326,6 +326,9 @@ function keyOf(item: Item, ctx: Ctx, width: number, prefix: Span[]): string {
   }
 }
 
+/** `expanded` flips a block from `[layout] thinkingOpen`, as it does a subagent's from `subagentsOpen`. */
+const thinkingShown = (id: string, ctx: Ctx) => ctx.expanded.has(id) !== !!ctx.settings.layout.thinkingOpen;
+
 function itemRows(item: Item, ctx: Ctx, width: number, prefix: Span[], rows: Row[]) {
   const { glyphs } = ctx.settings;
   const inner = width - textWidth(prefix.map((s) => s.text).join(""));
@@ -343,7 +346,7 @@ function itemRows(item: Item, ctx: Ctx, width: number, prefix: Span[], rows: Row
       return;
     }
     case "thinking": {
-      const open = ctx.expanded.has(item.id);
+      const open = thinkingShown(item.id, ctx);
       let count = 1;
       for (let at = item.text.indexOf("\n"); at !== -1; at = item.text.indexOf("\n", at + 1)) count++;
       push(

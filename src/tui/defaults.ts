@@ -38,6 +38,10 @@ export const DEFAULTS = {
       teeDown: "┬",
       teeUp: "┴",
       cross: "┼",
+      cornerTopLeft: "┌",
+      cornerTopRight: "┐",
+      cornerBottomLeft: "└",
+      cornerBottomRight: "┘",
       meterLeft: "━",
       meterUsed: "━",
       meterMark: "┃",
@@ -83,10 +87,12 @@ export const DEFAULTS = {
     /** The subagent side pane's share of the main area. A dragged divider overrides both until reset. */
     sidePanePercent: 45,
     /** The longest line prose wraps to, in cells. Code and diffs use the whole width. 0: no limit. */
-    proseWidth: 100,
+    proseWidth: 0,
     sidebarShown: true,
     subagentLines: 3,
     subagentsOpen: false,
+    /** Thinking blocks start open, so they stream in place. A click still closes one. */
+    thinkingOpen: false,
     /** The subagent overview. `overviewBeside`: the panel width from which the preview sits beside the list. */
     overviewRows: 8,
     overviewPreview: true,

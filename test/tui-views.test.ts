@@ -386,3 +386,17 @@ test("a prompt keeps its line breaks, each line under the same indent", () => {
   expect(rows[first + 3]).toContain("after a gap");
   expect(rows[first + 1]?.indexOf("second line")).toBe(rows[first]?.indexOf("first line") ?? -1);
 });
+
+test("thinkingOpen streams thinking in place, and closing the block still hides it", () => {
+  const state = testState();
+  state.settings = { ...state.settings, layout: { ...state.settings.layout, thinkingOpen: true } };
+  opened(state, session("s1", `${HOME}/Projects/wisp`, "fix the build", 1));
+  feed(state, "s1", [
+    { type: "agent_state", agent: "a1", state: "working" },
+    { type: "prompt", agent: "a1", text: "why does the build fail?" },
+    { kind: "thinking", agent: "a1", id: "k1", text: "The error mentions\nthe linker." },
+  ]);
+  expect(shot(state).text).toContain("the linker.");
+  state.views.get("s1")!.expanded.add("k1");
+  expect(shot(state).text).not.toContain("the linker.");
+});

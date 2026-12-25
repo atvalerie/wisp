@@ -634,7 +634,7 @@ export class Session {
     retry = false,
     from?: PeerSession,
   ): number {
-    const list = retry ? undefined : this.guestList();
+    const list = retry ? undefined : this.guestList(by);
     const outside = !!list && !list.includes(agent.profile ?? "default");
     let wanted = outside ? this.listedStart(agent) : undefined;
     if (outside && !wanted) {
@@ -844,11 +844,13 @@ export class Session {
   }
 
   /**
-   * The pool's accounts for a shared session, else the owner's list for this session's guest, or
-   * undefined: then the core's own switch applies.
+   * The pool's accounts for a shared session's member turns, else the owner's list for this session's
+   * guest, or undefined: then the core's own switch applies.
    */
-  private guestList(): string[] | undefined {
-    const pooled = this.pooled ? this.hooks.poolProfiles?.(this.pooled) : undefined;
+  private guestList(by?: Actor): string[] | undefined {
+    // Without a turn to ask about, as for the account a session starts on, the pool's list stands.
+    const member = by === undefined || this.byMember(by);
+    const pooled = this.pooled && member ? this.hooks.poolProfiles?.(this.pooled) : undefined;
     if (pooled) return pooled;
     return this.worker ? this.hooks.guestProfiles?.(this.worker.device) : undefined;
   }
@@ -884,6 +886,13 @@ export class Session {
   private async moveThenPrompt(agent: Agent, profile: string, text: string, images?: Image[], reason = MOVED) {
     try {
       await agent.driver!.configure({ profile });
+      // A model of the profile left is another provider's name there, so the new one's default replaces it.
+      const crossing = agent.chosen.model !== undefined && this.wordsAt(profile) !== this.wordsAt(agent.profile);
+      const model = crossing ? this.hooks.profiles?.defaultModel?.(profile) : undefined;
+      const set = model ? await agent.driver!.configure({ model }) : undefined;
+      if (this.closed) return;
+      this.record(CORE, { type: "agent_profile", agent: agent.id, profile, reason });
+      if (set?.model !== undefined) this.record(CORE, { type: "agent_model", agent: agent.id, model: set.model });
     } catch (error) {
       this.endTurn(agent, CORE, {
         type: "turn_ended",
@@ -893,7 +902,6 @@ export class Session {
       return;
     }
     if (this.closed) return;
-    this.record(CORE, { type: "agent_profile", agent: agent.id, profile, reason });
     agent.tried = new Set([profile]);
     agent.driver!.prompt(text, images);
   }
@@ -958,6 +966,15 @@ export class Session {
    * The limited device a turn started by `by` is held to: a person's own device, or for a turn
    * the agent starts, the session's starter. None for the core's machine or an unlimited device.
    */
+  /**
+   * A person at a device without full access: a pool's member. The owner's own prompts, another
+   * session's message and the core's compaction keep the account the owner chose.
+   */
+  private byMember(by: Actor | undefined): boolean {
+    const device = by?.kind === "user" ? by.device?.id : undefined;
+    return !!device && this.hooks.deviceReach?.(device) !== "all";
+  }
+
   private limitedBy(by: Actor): string | undefined {
     const device = by.kind === "user" ? by.device?.id : this.starter;
     if (!device || !this.hooks.guests || !this.hooks.deviceLimited?.(device)) return undefined;
@@ -1208,7 +1225,7 @@ export class Session {
   /** The next profile in order this prompt has not tried, available and not known to be at its limit. */
   private nextProfile(agent: Agent): string | undefined {
     const profiles = this.hooks.profiles;
-    const list = this.guestList();
+    const list = this.guestList(agent.last?.by);
     if (!profiles || (!list && !profiles.switchOnLimit)) return undefined;
     const usable = new Set(this.usable(list ?? profiles.order, !!list));
     const guest = agent.last ? this.limitedBy(agent.last.by) : undefined;
@@ -1229,8 +1246,8 @@ export class Session {
   }
 
   /** Whether a turn at its limit moves on: a guest's list of more than one, else the core's setting. */
-  private switches(): boolean {
-    const list = this.guestList();
+  private switches(agent: Agent): boolean {
+    const list = this.guestList(agent.last?.by);
     return list ? list.length > 1 : !!this.hooks.profiles?.switchOnLimit;
   }
 
@@ -1464,7 +1481,7 @@ export class Session {
         out = { ...out, message: agent.stopWhy };
         agent.stopWhy = undefined;
       }
-      if (agent.limitHit && out.reason === "failed" && this.switches()) {
+      if (agent.limitHit && out.reason === "failed" && this.switches(agent)) {
         const from = agent.profile ?? "default";
         const next = this.nextProfile(agent);
         if (next) {

@@ -71,10 +71,30 @@ test("block quotes get a rule and dim text", () => {
   expect(span(lines, "quoted")!.style?.fg).toBe("textDim");
 });
 
-test("tables align when they fit and fall back to rows when they do not", () => {
+test("a table is a grid whose cells wrap in their columns, the widest giving way first", () => {
   const md = "| name | n |\n|---|--:|\n| a | 10 |\n| bbb | 2 |";
-  expect(text(markdown(md, 40, glyphs))).toEqual(["name   n", "─────────", "a      10", "bbb    2"]);
-  expect(text(markdown(md, 6, glyphs))).toEqual(["name │", "n", "a │ 10", "bbb │", "2"]);
+  expect(text(markdown(md, 40, glyphs))).toEqual([
+    "┌──────┬────┐",
+    "│ name │ n  │",
+    "├──────┼────┤",
+    "│ a    │ 10 │",
+    "│ bbb  │ 2  │",
+    "└──────┴────┘",
+  ]);
+  const wide = "| key | what |\n|---|---|\n| path | one two three four |";
+  expect(text(markdown(wide, 22, glyphs))).toEqual([
+    "┌──────┬─────────────┐",
+    "│ key  │ what        │",
+    "├──────┼─────────────┤",
+    "│ path │ one two     │",
+    "│      │ three four  │",
+    "└──────┴─────────────┘",
+  ]);
+});
+
+test("a table right under a paragraph's line is a table, as GitHub takes it", () => {
+  const md = "**Layout** of it\n| a | b |\n|---|---|\n| 1 | 2 |";
+  expect(text(markdown(md, 40, glyphs)).slice(0, 3)).toEqual(["Layout of it", "", "┌───┬───┐"]);
 });
 
 test("a horizontal rule spans the width", () => {

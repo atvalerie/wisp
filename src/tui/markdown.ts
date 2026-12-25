@@ -1,10 +1,45 @@
 import { decor, joined } from "./copy-marks.ts";
 import type { Line, Span, Style } from "./grid.ts";
 import { highlight } from "./highlight.ts";
-import { chop, inline, plain, trimEnd, wrap } from "./inline.ts";
+import { chop, inline, plain, wrap } from "./inline.ts";
 import { clean, pad, width } from "./text.ts";
 
-export type MarkdownGlyphs = { codeRule: string; quoteRule: string; bullet: string; rule: string };
+export type MarkdownGlyphs = {
+  codeRule: string;
+  quoteRule: string;
+  bullet: string;
+  rule: string;
+} & Partial<TableGlyphs>;
+
+/** A table's grid. Missing ones fall back to the default theme's. */
+type TableGlyphs = {
+  ruleVertical: string;
+  teeRight: string;
+  teeLeft: string;
+  teeDown: string;
+  teeUp: string;
+  cross: string;
+  cornerTopLeft: string;
+  cornerTopRight: string;
+  cornerBottomLeft: string;
+  cornerBottomRight: string;
+};
+
+const GRID: TableGlyphs = {
+  ruleVertical: "│",
+  teeRight: "├",
+  teeLeft: "┤",
+  teeDown: "┬",
+  teeUp: "┴",
+  cross: "┼",
+  cornerTopLeft: "┌",
+  cornerTopRight: "┐",
+  cornerBottomLeft: "└",
+  cornerBottomRight: "┘",
+};
+
+/** The narrowest a column shrinks to before the table runs past the width. */
+const COLUMN_MIN = 6;
 
 export type Block =
   | { kind: "para"; text: string }
@@ -88,7 +123,7 @@ export function parse(lines: string[]): Block[] {
       blocks.push({ kind: "quote", blocks: parse(inner) });
       continue;
     }
-    if (line.includes("|") && tableRule(lines[i + 1] ?? "") && lines[i + 1]!.includes("-")) {
+    if (tableStart(lines, i)) {
       const rows = [cells(line)];
       i += 2;
       while (i < lines.length && lines[i]!.includes("|") && lines[i]!.trim()) rows.push(cells(lines[i++]!));
@@ -137,7 +172,9 @@ export function parse(lines: string[]): Block[] {
       lines[i]!.trim() &&
       !FENCE.test(lines[i]!) &&
       !/^ {0,3}(#{1,6}\s|>)/.test(lines[i]!) &&
-      !LIST.exec(lines[i]!)
+      !LIST.exec(lines[i]!) &&
+      // A table may follow a paragraph's last line without a blank one, as GitHub's markdown takes it.
+      !tableStart(lines, i)
     )
       para.push(lines[i++]!.trim());
     blocks.push({ kind: "para", text: para.join(" ") });
@@ -150,6 +187,11 @@ function tagged(from: Line, to: Line): Line {
   const n = codeLines.get(from);
   if (n !== undefined) codeLines.set(to, n);
   return to;
+}
+
+function tableStart(lines: string[], i: number): boolean {
+  const next = lines[i + 1] ?? "";
+  return lines[i]!.includes("|") && tableRule(next) && next.includes("-");
 }
 
 function cells(line: string): string[] {
@@ -265,30 +307,52 @@ function renderBlock(
   }
 }
 
-function table(rows: string[][], max: number, g: MarkdownGlyphs, base: Style): Line[] {
-  const spans = rows.map((r) => r.map((c) => inline(c, base)));
+/** A grid: cells wrap inside their columns, the widest column giving way first when it is too wide. */
+function table(rows: string[][], max: number, glyphs: MarkdownGlyphs, base: Style): Line[] {
+  const g = { ...GRID, ...glyphs };
   const cols = Math.max(...rows.map((r) => r.length));
-  const widths = Array.from({ length: cols }, (_, c) => Math.max(...spans.map((r) => width(plain(r[c] ?? [])))));
-  const total = widths.reduce((a, b) => a + b, 0) + 3 * (cols - 1);
-  if (total > max) {
-    const between = (): Span => ({ text: ` ${g.codeRule} `, style: { fg: "border" } });
-    return spans.flatMap((r) =>
-      wrap(
-        r.flatMap((c, k) => (k ? [between(), ...c] : c)),
-        max,
-      ),
-    );
+  const spans = rows.map((r) => Array.from({ length: cols }, (_, c) => inline(r[c] ?? "", base)));
+  const widths = Array.from({ length: cols }, (_, c) => Math.max(1, ...spans.map((r) => width(plain(r[c]!)))));
+  const room = max - 3 * cols - 1;
+  const floor = widths.map((w) => Math.min(w, COLUMN_MIN));
+  let total = widths.reduce((a, b) => a + b, 0);
+  while (total > room) {
+    let widest = -1;
+    for (let c = 0; c < cols; c++) {
+      if (widths[c]! > floor[c]! && (widest === -1 || widths[c]! > widths[widest]!)) widest = c;
+    }
+    if (widest === -1) break;
+    widths[widest]!--;
+    total--;
   }
-  const line = (r: Span[][], bold: boolean): Line =>
-    widths.flatMap((w, c) => {
-      const cell = (r[c] ?? []).map((s) => ({ ...s, style: { ...s.style, bold: bold || s.style?.bold } }));
-      const fill: Span = { text: pad("", w - width(plain(r[c] ?? []))) + (c < cols - 1 ? "   " : "") };
-      return [...cell, fill];
+  const border = (text: string): Span => decor({ text, style: { fg: "border" } });
+  const rule = (left: string, mid: string, right: string): Line => [
+    border(left + widths.map((w) => g.rule.repeat(w + 2)).join(mid) + right),
+  ];
+  const row = (r: Span[][], bold: boolean): Line[] => {
+    const wrapped = r.map((cell, c) => {
+      const styled = cell.map((s) => ({ ...s, style: { ...s.style, bold: bold || s.style?.bold } }));
+      const lines = wrap(styled, widths[c]!);
+      return lines.length ? lines : [[]];
     });
-  const rule: Line = [{ text: widths.map((w) => g.rule.repeat(w)).join(g.rule.repeat(3)), style: { fg: "border" } }];
-  return [line(spans[0]!, true), rule, ...spans.slice(1).map((r) => line(r, false))].map((l) =>
-    trimEnd(l.filter((s) => s.text)),
-  );
+    const height = Math.max(...wrapped.map((l) => l.length));
+    return Array.from({ length: height }, (_, k) => {
+      const line: Line = [border(`${g.ruleVertical} `)];
+      wrapped.forEach((lines, c) => {
+        const cell = lines[k] ?? [];
+        line.push(...cell, { text: pad("", widths[c]! - width(plain(cell))) });
+        line.push(border(c < cols - 1 ? ` ${g.ruleVertical} ` : ` ${g.ruleVertical}`));
+      });
+      return line.filter((s) => s.text);
+    });
+  };
+  return [
+    rule(g.cornerTopLeft, g.teeDown, g.cornerTopRight),
+    ...row(spans[0]!, true),
+    rule(g.teeRight, g.cross, g.teeLeft),
+    ...spans.slice(1).flatMap((r) => row(r, false)),
+    rule(g.cornerBottomLeft, g.teeUp, g.cornerBottomRight),
+  ];
 }
 
 /** Lines behind a thin rule, a language label first if there is one, coloured when `highlight` knows the language. */

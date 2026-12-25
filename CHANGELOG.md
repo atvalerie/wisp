@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A session shared with a pool keeps the account you picked, for your prompts and for messages from other sessions. Only pool members' turns move to the pool's accounts, and a move off a Nexus account no longer keeps the Nexus model
+- Tables are drawn as a grid in the terminal, cells wrapping in their columns when it's narrow, and a table right under a line of text is no longer read as text
+- Messages use the whole width of the transcript. `[layout] proseWidth` brings a limit back
+- `thinkingOpen` in /settings opens thinking blocks as they stream. A click still closes one
+
 ## 2026.12.7 (2026-12-25)
 
 - /rewind goes back to before one of the session's prompts: the conversation of both agents and the folder's files, saved before each prompt. "Undo the last rewind" brings it all back, and you're asked first when files changed by hand would be overwritten
