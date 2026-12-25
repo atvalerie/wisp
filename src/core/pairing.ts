@@ -26,6 +26,8 @@ export type Ticket = {
   approver: boolean;
   worker?: boolean;
   reach?: "all" | "own";
+  /** The pool its device joins as it pairs. */
+  pool?: string;
 };
 /** A device pairing by code. Until it reveals its nonce, `code` is empty and it is not listed. */
 export type Waiting = PendingDevice & {
@@ -49,6 +51,9 @@ export type PairingAround = {
   forgotten?(id: string): void;
   /** The session a presented link opens, granted to `device` (kb/session-links.md). */
   linked?(presented: Hello["link"], device: string): string | undefined;
+  /** A device a pool's ticket paired joins that pool, before it is welcomed. */
+  joined?(pool: string, device: string): void;
+  hasPool?(pool: string): boolean;
 };
 
 /** Who may pair, by ticket, by code or by key. */
@@ -218,13 +223,15 @@ export class Pairing {
       return undefined;
     }
     if (this.store.byKey(peer.key)) return undefined;
-    return this.store.add(
+    const device = this.store.add(
       peer.key,
       name ?? `device ${deviceId(peer.key).slice(0, 6)}`,
       ticket.approver,
       ticket.worker === true,
       ticket.reach ?? "all",
     );
+    if (ticket.pool) this.around.joined?.(ticket.pool, device.id);
+    return device;
   }
 
   admit(peer: ChannelPeer, device: StoredDevice) {

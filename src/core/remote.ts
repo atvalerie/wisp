@@ -106,6 +106,8 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
             intros.welcomed(peer);
           },
           linked: (presented: Hello["link"], device: string) => core.linked?.(presented, device),
+          joined: (pool: string, device: string) => core.joined?.(pool, device),
+          hasPool: (pool: string) => core.hasPool?.(pool) === true,
           forgotten: (id: string) => {
             intros.forget(id);
             core.forgotten?.(id);

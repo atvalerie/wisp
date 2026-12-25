@@ -212,8 +212,9 @@ export function qrContent(ticket: string): { text: string; host?: string } {
 }
 
 function ticketRows(state: State): SettingRow[] {
-  const { text, expiresAt, worker, reach } = state.devicesView!.ticket!;
-  if (worker) return inviteRows(state, text, expiresAt, reach);
+  const { text, expiresAt, worker, reach, pool } = state.devicesView!.ticket!;
+  const into = pool ? (state.pools?.find((p) => p.id === pool)?.name ?? "a pool") : undefined;
+  if (worker) return inviteRows(state, text, expiresAt, reach, into);
   const rows = ticketPanel(state, "Ticket for a device", text, expiresAt, false);
   if (rows.length > 1) rows.splice(1, 0, ...qrLines(qrContent(text).text).map((line) => ({ line })));
   return rows;

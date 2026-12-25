@@ -68,6 +68,7 @@ type Item =
   | { kind: "member"; i: number }
   | { kind: "account"; i: number }
   | { kind: "share"; key: keyof LimitValues }
+  | { kind: "invite" }
   | { kind: "delete" };
 
 function items(view: PoolView): Item[] {
@@ -75,7 +76,7 @@ function items(view: PoolView): Item[] {
     ...view.members.map((_, i) => ({ kind: "member" as const, i })),
     ...view.accounts.map((_, i) => ({ kind: "account" as const, i })),
     ...WINDOWS.map((w) => ({ kind: "share" as const, key: w.key })),
-    ...(view.id ? [{ kind: "delete" as const }] : []),
+    ...(view.id ? [{ kind: "invite" as const }, { kind: "delete" as const }] : []),
   ];
 }
 
@@ -144,6 +145,11 @@ export function poolKey(state: State, key: Key, actions: Action[], effects: Effe
     const next = Math.max(0, Math.min(100, (view.share[at.key] ?? 0) + by));
     if (next) view.share[at.key] = next;
     else delete view.share[at.key];
+  } else if (key.name === "enter" && at?.kind === "invite" && view.id) {
+    // The page's other changes are saved first, so the invite joins the pool as it is shown.
+    effects.push(saved(view));
+    effects.push({ kind: "device", request: { type: "create_ticket", worker: true, pool: view.id } });
+    devices.pool = undefined;
   } else if (key.name === "enter" && at?.kind === "delete") {
     view.confirm = true;
   } else if (key.name === "enter") {
@@ -218,6 +224,12 @@ export function poolPageRows(state: State, view: PoolView): SettingRow[] {
       { line: [] },
       {
         id: `pool.item.${first + WINDOWS.length}`,
+        act: { kind: "keys" },
+        hint: "enter - invite someone new",
+        line: [{ text: `  ${glyphs.plus} invite`, style: { fg: "text" } }],
+      },
+      {
+        id: `pool.item.${first + WINDOWS.length + 1}`,
         act: { kind: "keys" },
         hint: "enter - delete",
         line: [{ text, style: { fg: view.confirm ? "warn" : "text" } }],

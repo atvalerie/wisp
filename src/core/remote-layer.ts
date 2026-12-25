@@ -21,6 +21,9 @@ export type CoreInside = {
   forgotten?(id: string): void;
   /** The session a presented link opens, granted to `device` (kb/session-links.md). */
   linked?(presented: Hello["link"], device: string): string | undefined;
+  /** A device a pool's ticket paired joins that pool (kb/pool-invites.md). */
+  joined?(pool: string, device: string): void;
+  hasPool?(pool: string): boolean;
 };
 
 export type RemoteLayer = {

@@ -130,6 +130,28 @@ test("a guest shares its own session with a pool it is in, and leaving the pool 
   expect((await ask(owner, { type: "list_pools" })).pools).toEqual([]);
 });
 
+test("a pool's invite pairs a guest into the pool, made only at the core's machine", async () => {
+  const { owner, mine, ann } = await setup();
+  const { pool } = await ask(owner, { type: "set_pool", name: "friends", members: [ann.id] });
+  await ask(owner, { type: "share_session", session: mine, pool: pool.id });
+  expect(await code(ask(owner, { type: "create_ticket", worker: true, pool: "00000000" }))).toBe("bad_request");
+  expect(await code(ask(owner, { type: "create_ticket", worker: true, reach: "all", pool: pool.id }))).toBe(
+    "bad_request",
+  );
+  expect(await code(ask(ann.d, { type: "create_ticket", pool: pool.id }))).toBe("forbidden");
+  const { ticket } = await ask(owner, { type: "create_ticket", worker: true, pool: pool.id });
+  const cat = await device({ ticket, name: "cat" });
+  open.push(cat);
+  await cat.next((m) => m.type === "welcome");
+  const id = deviceId(cat.keyPair.publicKey);
+  expect((await ask(owner, { type: "list_pools" })).pools[0].members).toEqual([ann.id, id]);
+  expect(await listed(cat)).toEqual([mine]);
+  expect(await until(() => cat.seen.some((m) => m.type === "my_pools" && m.pools[0]?.name === "friends"))).toBe(true);
+  expect(
+    await until(() => ann.d.seen.some((m) => m.type === "my_pools" && m.pools[0]?.people.includes("cat"))),
+  ).toBe(true);
+});
+
 test("pools are checked and kept, and a revoked device leaves them", () => {
   using folder = tempDir();
   const pools = new Pools(folder.path);

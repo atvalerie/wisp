@@ -75,12 +75,30 @@ test("a pool's row opens its page, where it can be deleted after y", async () =>
   await send(state, backend, press("enter"));
   const page = state.devicesView!.pool!;
   expect(page.members[0]).toEqual({ id: "a".repeat(24), on: true });
-  page.selected = page.members.length + page.accounts.length + 2;
+  page.selected = page.members.length + page.accounts.length + 3;
   await send(state, backend, press("enter"));
   expect(shot(state).text).toContain("delete friends?   y/n");
   expect(await send(state, backend, { type: "key", key: key("y", { text: "y" }) })).toEqual([
     { kind: "pool", request: { type: "delete_pool", pool: "p1" } },
   ]);
+});
+
+test("a pool's page makes an invite that joins the pool, shown with the pool's name", async () => {
+  const state = testState(110, 30);
+  const { backend } = fakeBackend(state);
+  state.devicesView = { top: 0 };
+  state.pools = [{ id: "p1", name: "friends", members: ["a".repeat(24)] }];
+  devicesArrived(state, devices(state.now), []);
+  state.devicesView!.selected = "pool.p1";
+  await send(state, backend, press("enter"));
+  const page = state.devicesView!.pool!;
+  page.selected = page.members.length + page.accounts.length + 2;
+  expect(shot(state).text).toContain("invite");
+  const effects = await send(state, backend, press("enter"));
+  expect(effects[1]).toEqual({ kind: "device", request: { type: "create_ticket", worker: true, pool: "p1" } });
+  expect(state.devicesView!.pool).toBeUndefined();
+  state.devicesView!.ticket = { text: "T", expiresAt: state.now + 60_000, worker: true, reach: "own", pool: "p1" };
+  expect(shot(state).text).toContain("Invite to friends");
 });
 
 test("/share lists a guest's pools and shares the open session", async () => {

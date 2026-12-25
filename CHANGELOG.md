@@ -3,6 +3,7 @@
 ## Unreleased
 
 - /rewind goes back to before one of the session's prompts: the conversation of both agents and the folder's files, saved before each prompt. "Undo the last rewind" brings it all back, and you're asked first when files changed by hand would be overwritten
+- A pool's page on /devices makes an invite: whoever joins with it pairs and lands in that pool
 
 ## 2026.12.6 (2026-12-24)
 

@@ -363,6 +363,19 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       links.grant(device, session);
       return session;
     },
+    hasPool: (pool) => pools.get(pool) !== undefined,
+    joined(id, device) {
+      const pool = pools.get(id);
+      if (!pool) return note(`a pool invite's pool ${id} is gone: the device paired without it`);
+      try {
+        // Its own profiles count as known, so one since dropped from the config does not refuse the join.
+        reshaped(sight, () => pools.set({ pool: id, members: [...pool.members, device] }, pool.profiles ?? []));
+      } catch (error) {
+        return note(`device ${device} could not join pool ${id}: ${(error as Error).message}`);
+      }
+      note(`device ${device} joined pool ${id} by its invite`);
+      standingPushed();
+    },
     forgotten(id) {
       if (!pools.of(id).length && !shares.list().some((s) => s.device === id)) return;
       reshaped(sight, () => {

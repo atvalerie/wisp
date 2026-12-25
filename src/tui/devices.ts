@@ -156,9 +156,13 @@ export function devicesKey(state: State, key: Key, effects: Effect[]): boolean {
     return true;
   }
   if (view.ticket) {
-    const { worker, reach, expiresAt } = view.ticket;
+    const { worker, reach, expiresAt, pool } = view.ticket;
     if (key.name === "enter" && expiresAt <= state.now) {
-      send({ type: "create_ticket", ...(worker ? { worker, ...(reach === "all" ? { reach } : {}) } : {}) });
+      send({
+        type: "create_ticket",
+        ...(worker ? { worker, ...(reach === "all" ? { reach } : {}) } : {}),
+        ...(pool ? { pool } : {}),
+      });
     } else if (key.name === "enter" || actions.includes("copyText")) {
       copy(state, "copyText", { kind: "setting", text: view.ticket.text }, effects);
     }

@@ -75,10 +75,11 @@ export const inviteRows = (
   ticket: string,
   expiresAt: number,
   reach: "all" | "own" = "own",
+  pool?: string,
 ): SettingRow[] =>
   ticketPanel(
     state,
-    reach === "own" ? "Invite for a guest" : "Invite for your own computer",
+    pool ? `Invite to ${pool}` : reach === "own" ? "Invite for a guest" : "Invite for your own computer",
     `wisp join ${ticket}`,
     expiresAt,
     true,

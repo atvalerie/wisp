@@ -72,6 +72,14 @@ export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result 
       }
       ticket.approver = reach === "own" ? false : approverFlag(r.approver);
       if (reach === "own") ticket.reach = "own";
+      if (r.pool !== undefined) {
+        if (!peer.local) throw new WispError("forbidden", "pool invites are made on the core's machine");
+        if (typeof r.pool !== "string" || reach !== "own") {
+          throw new WispError("bad_request", "a pool invite is a guest's ticket for one pool");
+        }
+        if (!pairing.around.hasPool?.(r.pool)) throw new WispError("bad_request", "no such pool");
+        ticket.pool = r.pool;
+      }
       pairing.tickets.push(ticket);
       around.note(`ticket made by ${who(peer)}`);
       const encoded = encodeTicket({

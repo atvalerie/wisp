@@ -409,9 +409,10 @@ export type RequestBody =
     }
   /**
    * A one-use pairing ticket, live five minutes. `worker`: the device may offer a worker at once.
-   * `approver` and `worker` only from the core's machine. Replies `ticket`.
+   * `approver` and `worker` only from the core's machine. Replies `ticket`. `pool`: from the core's
+   * machine, a guest's ticket whose device joins that pool as it pairs (kb/pool-invites.md).
    */
-  | { type: "create_ticket"; approver?: boolean; worker?: boolean; reach?: Reach }
+  | { type: "create_ticket"; approver?: boolean; worker?: boolean; reach?: Reach; pool?: string }
   /**
    * Sends `introduced` to the paired device now, or when it next connects within ten minutes.
    * At most 8 cores. Replies `introduction`.
