@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- One line installs wisp: install.sh on Linux, install.ps1 on Windows, which also puts it on your PATH
+- A guest can pick any account you gave it, in its own sessions and in ones shared with its pool. The rest show as unavailable
+
 ## 2026.12.9 (2026-12-25)
 
 - /update on Windows downloads the new release and swaps it in, and so does a downloaded wisp on Linux

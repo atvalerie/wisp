@@ -483,7 +483,8 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     const reach = peer.local ? undefined : reachOf(peer);
     const own = reach === "own";
     const known = settings.withKnown(settings.hooks.profiles.list());
-    const profiles = own ? ownProfiles(known) : profilesFor(peer, known, settings.remote.showEmail === true);
+    const given = own ? hooks.guestProfiles?.(peer.device!.id) : undefined;
+    const profiles = own ? ownProfiles(known, given) : profilesFor(peer, known, settings.remote.showEmail === true);
     peer.send({
       type: "welcome",
       protocol: PROTOCOL,
@@ -508,7 +509,13 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       peer.send({ type: "my_folders", folders: shares.folders(peer.device!.id) });
     }
     for (const message of limits.messages()) {
-      const shown = own ? forOwn({ sessions, workers, pools, links, shares }, peer.device!.id, message) : message;
+      const shown = own
+        ? forOwn(
+            { sessions, workers, pools, links, shares, guestProfiles: hooks.guestProfiles },
+            peer.device!.id,
+            message,
+          )
+        : message;
       if (shown) peer.send(shown);
     }
     if (peer.device && hooks.deviceLimited?.(peer.device.id)) {
@@ -561,7 +568,12 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     const showEmail = settings.remote.showEmail === true;
     for (const peer of peers) {
       if (!peer.local && peer.device && reachOf(peer) === "own") {
-        const shown = forOwn({ sessions, workers, pools, links, shares }, peer.device.id, message, owner);
+        const shown = forOwn(
+          { sessions, workers, pools, links, shares, guestProfiles: hooks.guestProfiles },
+          peer.device.id,
+          message,
+          owner,
+        );
         if (shown) peer.send(shown);
       } else if (!peer.local && message.type === "core_info") {
         peer.send(coreInfoFor(peer, message, showEmail, manages(peer)));

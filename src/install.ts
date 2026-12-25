@@ -49,7 +49,8 @@ export function installCommand(argv: string[], out: Io = io, folder = clientFold
     }
   }
   if (process.platform === "win32") {
-    out.err("wisp: install does not support Windows yet");
+    out.err("wisp: on Windows, install.ps1 installs wisp and puts it on your PATH:");
+    out.err("  irm https://raw.githubusercontent.com/atvalerie/wisp/main/install.ps1 | iex");
     return 1;
   }
   const self = selfCommand();

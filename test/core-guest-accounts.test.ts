@@ -5,7 +5,7 @@ import { carryConversation } from "../src/core/profiles.ts";
 import { OWN_RULES } from "../src/core/reach.ts";
 import { remoteLayer } from "../src/core/remote.ts";
 import { scratchFolder } from "../src/core/session.ts";
-import type { Event, RequestBody } from "../src/protocol.ts";
+import type { Event, Profile, RequestBody } from "../src/protocol.ts";
 import { deviceId } from "../src/wire/pairing.ts";
 import { type FakeCore, isEvent, startFake, tempDir, type Watched } from "./support/harness.ts";
 import { type Device, device } from "./support/remote.ts";
@@ -218,4 +218,33 @@ test("a pool's accounts move a member's turn but never the owner's", async () =>
   await ask(ann, { type: "prompt", session: mine, text: "hello" });
   await until(owner, mine, "turn_ended", (e) => e.seq > (of(owner, mine)[before]?.seq ?? 0));
   expect(told(of(owner, mine).slice(before))).toContain("profile c: the owner's accounts for this guest changed");
+});
+
+test("a pool member picks among the pool's accounts in a shared session, and none outside them", async () => {
+  const { owner, ann, id } = await setup();
+  const home = join(dir!.path, "home");
+  mkdirSync(home);
+  const mine = (await ask(owner, { type: "create_session", cwd: home })).session.id as string;
+  await owner.request({ type: "attach", session: mine, from: 0 });
+  const { pool } = await ask(owner, { type: "set_pool", name: "friends", members: [id], profiles: ["c", "d"] });
+  await ask(owner, { type: "share_session", session: mine, pool: pool.id });
+  await ask(ann, { type: "attach", session: mine, from: 0 });
+  // Its picker offers the pool's accounts only.
+  const offered = (await ask(ann, { type: "agent_options", session: mine })).profiles as Profile[];
+  expect(offered.filter((p) => p.available).map((p) => p.id)).toEqual(["c", "d"]);
+  expect(offered.find((p) => p.id === "full-a")).toMatchObject({ available: false, reason: "not given to you" });
+  expect(await code(ask(ann, { type: "configure_agent", session: mine, profile: "full-a" }))).toBe(
+    "forbidden: the owner gives this device other accounts here: c, d",
+  );
+  // The account is all it changes there.
+  expect(await code(ask(ann, { type: "configure_agent", session: mine, profile: "d", model: "fake-2" }))).toMatch(
+    /^forbidden:/,
+  );
+  await ask(ann, { type: "configure_agent", session: mine, profile: "d" });
+  await ask(owner, { type: "configure_agent", session: mine, mode: "default" });
+  const before = of(owner, mine).length;
+  await ask(ann, { type: "prompt", session: mine, text: "hello" });
+  await until(owner, mine, "turn_ended", (e) => e.seq > (of(owner, mine)[before]?.seq ?? 0));
+  const after = told(of(owner, mine).slice(before - 3));
+  expect(after.filter((t) => t.startsWith("profile"))).toEqual(["profile d"]);
 });

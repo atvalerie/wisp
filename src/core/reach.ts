@@ -97,7 +97,16 @@ type Around = {
   pools?: Pools;
   links?: Links;
   shares?: Shares;
+  /** The owner's accounts a guest device may run on across its sessions, or undefined for none. */
+  guestProfiles?(device: string): string[] | undefined;
 };
+
+/** The owner's accounts a guest may pick in a session: a shared session's pool's, else the guest's own. */
+export function givenAccounts(around: Around, device: string, session: unknown): string[] {
+  const s = typeof session === "string" ? around.sessions.get(session) : undefined;
+  const pool = s?.pool ? around.pools?.get(s.pool) : undefined;
+  return pool?.profiles ?? around.guestProfiles?.(device) ?? [];
+}
 
 const NOT_YOURS = "this device is a guest here: it may only use sessions on its own worker or shared with it";
 
@@ -156,19 +165,29 @@ export function checkOwn(around: Around, device: string, r: RequestBody): void {
     if (!seesSession(around, body.session, device)) throw new WispError("forbidden", NOT_YOURS);
     return;
   }
-  if (!ownsSession(around.sessions, body.session, device)) throw new WispError("forbidden", NOT_YOURS);
-  if (rule === "configure") {
-    // The owner's accounts pay, so which one is the owner's choice.
-    if (body.profile !== undefined) {
-      const refusal = "this device may not choose which of the owner's accounts a session runs on";
-      throw new WispError("forbidden", refusal);
+  if (rule === "configure" && body.profile !== undefined) {
+    // The owner's accounts pay, so a guest picks only among those the owner gave it (kb/guest-accounts.md).
+    const given = givenAccounts(around, device, body.session);
+    if (!given.includes(body.profile as string)) {
+      const which = given.length ? `: ${given.join(", ")}` : "";
+      throw new WispError("forbidden", `the owner gives this device other accounts here${which}`);
     }
+    // In a session shared with it, the account is all a guest changes.
+    const only = Object.keys(body).every((k) => ["type", "id", "session", "agent", "profile"].includes(k));
+    if (only && seesSession(around, body.session, device)) return;
   }
+  if (!ownsSession(around.sessions, body.session, device)) throw new WispError("forbidden", NOT_YOURS);
 }
 
-/** Profiles as an `own` device sees them: no folder, no reason, an account's plan and provider only. */
-export function ownProfiles(profiles: Profile[]): Profile[] {
+/**
+ * Profiles as an `own` device sees them: no folder, no reason, an account's plan and provider only.
+ * One the owner did not give it is unavailable, so its picker offers only its own.
+ */
+export function ownProfiles(profiles: Profile[], given?: string[]): Profile[] {
   return profiles.map((p) => {
+    if (given && !given.includes(p.id)) {
+      return { id: p.id, available: false, reason: "not given to you", ...(p.label ? { label: p.label } : {}) };
+    }
     const account = p.account && {
       ...(p.account.plan ? { plan: p.account.plan } : {}),
       ...(p.account.provider ? { provider: p.account.provider } : {}),
@@ -209,7 +228,7 @@ export function forOwn(
     case "limits":
       return usedProfiles(around, device).has(message.profile) ? message : undefined;
     case "profiles":
-      return { ...message, profiles: ownProfiles(message.profiles) };
+      return { ...message, profiles: ownProfiles(message.profiles, around.guestProfiles?.(device)) };
     case "core_info":
       return ownCoreInfo(around, device, message);
     case "agent_defaults":
@@ -237,7 +256,7 @@ export function ownCoreInfo(
     ...rest,
     data: "",
     socket: "",
-    profiles: ownProfiles(info.profiles),
+    profiles: ownProfiles(info.profiles, around.guestProfiles?.(device)),
     ...(kept?.length ? { limits: kept } : {}),
     ...(mine?.length ? { workers: mine } : {}),
     ...(remote ? { remote: ownRemote(remote) } : {}),

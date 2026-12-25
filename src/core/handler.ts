@@ -27,7 +27,7 @@ import type { Notes } from "./notes.ts";
 import { type Peer, stopFeed } from "./peer.ts";
 import { MODES } from "./permission-modes.ts";
 import type { Pools } from "./pools.ts";
-import { checkOwn, ownCoreInfo, ownProfiles, ownsSession, seesSession } from "./reach.ts";
+import { checkOwn, givenAccounts, ownCoreInfo, ownProfiles, ownsSession, seesSession } from "./reach.ts";
 import { logPath, removeSessionFiles, Session, type SessionHooks, titleFrom, WispError } from "./session.ts";
 import type { Settings } from "./settings.ts";
 import { realFolder, type Shares } from "./shares.ts";
@@ -130,6 +130,7 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
     ...(ctx.pools ? { pools: ctx.pools } : {}),
     ...(ctx.links ? { links: ctx.links } : {}),
     ...(ctx.shares ? { shares: ctx.shares } : {}),
+    guestProfiles: (device: string) => ctx.hooks.guestProfiles?.(device),
   };
   if (own) checkOwn(around, own, r);
   // The owner's caps hold for any limited device, of either reach (kb/guest-limits.md).
@@ -318,7 +319,9 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
             type: "agent_options",
             ...o,
             models,
-            profiles: own ? ownProfiles(profiles) : profilesFor(peer, profiles, showEmail),
+            profiles: own
+              ? ownProfiles(profiles, givenAccounts(around, own, r.session))
+              : profilesFor(peer, profiles, showEmail),
           };
         });
     case "core_mcp":
@@ -383,9 +386,7 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
     case "core_info":
       return settings.profilesNow().then((profiles): Result => {
         const info = settings.coreInfo(profiles);
-        return own
-          ? ownCoreInfo({ sessions }, own, info)
-          : coreInfoFor(peer, info, showEmail, ctx.manages?.(peer) ?? false);
+        return own ? ownCoreInfo(around, own, info) : coreInfoFor(peer, info, showEmail, ctx.manages?.(peer) ?? false);
       });
     case "refresh_profile": {
       need(typeof r.profile === "string" && r.profile !== "", "profile must be a name");

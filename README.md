@@ -74,9 +74,41 @@ bun run build:windows   # dist/wisp.exe
 
 ## Install and update
 
-Releases are named by date, `2026.12.0` and so on, and are on the
-[releases page](https://github.com/atvalerie/wisp/releases) with built files attached.
-`dist/wisp install` puts a built wisp in `~/.local/bin`. `wisp version` says which one you have.
+On Linux:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/atvalerie/wisp/main/install.sh | sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/atvalerie/wisp/main/install.ps1 | iex
+```
+
+To read a script before it runs, download it, look, then run it:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/atvalerie/wisp/main/install.sh -o install.sh
+less install.sh
+sh install.sh
+```
+
+```powershell
+irm https://raw.githubusercontent.com/atvalerie/wisp/main/install.ps1 -OutFile install.ps1
+notepad install.ps1
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+Both are short and say what each step does. They need no sudo or admin rights, download the
+release's program from GitHub, run it once to check it works, and only then put it in place.
+[install.sh](install.sh) and [install.ps1](install.ps1) are in this repository too.
+
+Each takes the latest release. Linux gets `~/.local/bin/wisp`, and Windows gets
+`%LOCALAPPDATA%\Programs\wisp\wisp.exe`, added to your PATH. Releases are named by date,
+`2026.12.0` and so on, and are on the [releases page](https://github.com/atvalerie/wisp/releases)
+with built files attached. From a checkout, `dist/wisp install` puts a built wisp in
+`~/.local/bin`. `wisp version` says which one you have.
 
 `wisp update` brings the newest. A checkout follows main by default and a built wisp follows
 releases. `[update] follow = "releases"` or `"commits"` in `~/.config/wisp/config.toml` picks the

@@ -69,3 +69,10 @@ test("a program that is not the release, too small or not running, leaves the ol
   expect(readFileSync(exe, "utf8")).toBe(BIG);
   expect(readdirSync(dir)).toEqual(["wisp"]);
 });
+
+test("the install scripts take the assets the updater takes, and install.sh parses", () => {
+  const root = join(import.meta.dir, "..");
+  expect(readFileSync(join(root, "install.sh"), "utf8")).toContain('/releases/latest/download/wisp"');
+  expect(readFileSync(join(root, "install.ps1"), "utf8")).toContain('/releases/latest/download/wisp.exe"');
+  expect(Bun.spawnSync(["sh", "-n", join(root, "install.sh")]).exitCode).toBe(0);
+});
