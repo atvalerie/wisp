@@ -1,6 +1,6 @@
 {
   "name": "wisp",
-  "version": "2026.12.7",
+  "version": "2026.12.8",
   "type": "module",
   "private": true,
   "license": "MIT",

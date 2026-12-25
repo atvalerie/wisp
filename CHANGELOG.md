@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2026.12.8 (2026-12-25)
+
 - A session shared with a pool keeps the account you picked, for your prompts and for messages from other sessions. Only pool members' turns move to the pool's accounts, and a move off a Nexus account no longer keeps the Nexus model
 - Tables are drawn as a grid in the terminal, cells wrapping in their columns when it's narrow, and a table right under a line of text is no longer read as text
 - Messages use the whole width of the transcript. `[layout] proseWidth` brings a limit back
