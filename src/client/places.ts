@@ -134,3 +134,11 @@ export function withinRoot(root: string, path: string, os?: string): boolean {
   const p = norm(path);
   return p === r || p.startsWith(`${r}${windows ? "\\" : "/"}`) || r === "";
 }
+
+/** A path on the core's machine typed elsewhere: `~` is that machine's home, a bare name is under `cwd`. */
+export function corePath(arg: string, home: string, cwd: string): string {
+  const expanded = arg.replace(/^~(?=$|[\\/])/, home);
+  if (/^([\\/]|[A-Za-z]:)/.test(expanded)) return expanded;
+  const sep = cwd.includes("\\") ? "\\" : "/";
+  return `${cwd.replace(/[\\/]+$/, "")}${sep}${expanded}`;
+}

@@ -2,9 +2,9 @@
 
 exports[`older models sit under a dim heading the selection steps over, and the filter drops the heading 1`] = `
 " this machine  (here)      │  ada  hello
+   ~/x                     │
+     ▌ tidy                │ Hi.
    ~/Projects/wisp         │
-   ~/x                     │ Hi.
-     ▌ tidy                │
                            │ 0.9s   3 in  5 out   $0.0010
                            │
                            │
@@ -48,9 +48,9 @@ exports[`a compaction is a quiet line where it happened, with its trigger and si
 
 exports[`program models sit after the main rows and above older ones, with their badge and note shown quietly 1`] = `
 " this machine  (here)      │  ada  hello
+   ~/x                     │
+     ▌ tidy                │ Hi.
    ~/Projects/wisp         │
-   ~/x                     │ Hi.
-     ▌ tidy                │
                            │ 0.9s   3 in  5 out   $0.0010
                            │
                            │

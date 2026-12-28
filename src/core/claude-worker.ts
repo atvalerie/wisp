@@ -17,6 +17,7 @@ import { threadGuard } from "./claude-threads.ts";
 import { mcpNames, workerMcpServers } from "./claude-worker-mcp.ts";
 import type { DriverContext } from "./driver.ts";
 import { messageGuard } from "./message-tools.ts";
+import { customAgents } from "./worker-agents.ts";
 import { GUEST, workerSystemPrompt } from "./worker-prompt.ts";
 
 type Worker = NonNullable<DriverContext["worker"]>;
@@ -245,7 +246,7 @@ export function workerAgents(worker: Worker, cwd: string): Record<string, AgentD
     disallowedTools: OFF,
     ...(worker.reach === "own" ? { omitClaudeMd: true } : {}),
   });
-  return {
+  const own = {
     "general-purpose": agent(
       "A general agent for research and multi-step tasks on the worker's project.",
       "You are a subagent doing one task in the project. Report what you found or did.",
@@ -262,6 +263,13 @@ export function workerAgents(worker: Worker, cwd: string): Record<string, AgentD
       looking,
     ),
   };
+  const mcp = mcpNames(worker.tools?.() ?? []);
+  const custom = customAgents(
+    worker.customAgents?.() ?? [],
+    { prefix: PREFIX, all: [...WISP_TOOLS, ...mcp], mcp, base, guest: worker.reach === "own", off: OFF },
+    Object.keys(own),
+  );
+  return { ...custom, ...own };
 }
 
 /** Makes the empty folder an agent of a worker session runs in here. One another user made first is not used. */

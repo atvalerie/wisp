@@ -33,7 +33,7 @@ export const mcpConfig = () => join(clientFolder(), "config.toml");
 /** Opens the panel where the core runs and at a computer that lends folders. Elsewhere one short notice. */
 export function openMcp(state: State, effects: Effect[]) {
   if (!ownWorker(state)) {
-    if (state.local) return openCoreMcp(state, effects);
+    if (state.owner) return openCoreMcp(state, effects);
     return notice(state, "this computer lends no folder now", "warn", 6000);
   }
   openPanel(state, "mcp", effects);

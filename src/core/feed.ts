@@ -7,12 +7,14 @@ export type FedSession = { id: SessionId; events: readonly Event[] };
 
 /**
  * Sends a session's log to one peer from `from` on, as fast as the peer takes it, then follows it
- * live. `replayed` resolves once the events stored at attach time are queued.
+ * live. `replayed` resolves once the events stored at attach time are queued. `outline`: how each
+ * stored event goes, from `outliner`.
  */
 export function feed(
   peer: Peer,
   session: FedSession,
   from: number,
+  outline?: (event: Event) => Event | undefined,
 ): { subscriber: Subscriber; replayed: Promise<void> } {
   let next = from;
   const target = session.events.length;
@@ -33,10 +35,11 @@ export function feed(
   function more() {
     const events = session.events;
     while (!peer.dead && next < events.length && peer.backlog() < LOW_WATER) {
-      const event = events[next]!;
+      const stored = events[next]!;
       // Moved on before sending: a send can call `more` again.
       next++;
-      peer.send({ type: "event", session: session.id, event });
+      const event = outline ? outline(stored) : stored;
+      if (event) peer.send({ type: "event", session: session.id, event });
     }
     if (next >= target || peer.dead) done();
   }

@@ -81,6 +81,7 @@ test("/invite at the core's machine asks for a worker ticket, copied as one line
   expect(shot(state).text).toMatchSnapshot();
   const away = testState(110, 20);
   away.local = false;
+  away.owner = false;
   away.core = "home";
   away.editor = { text: "/invite", cursor: 7 };
   expect(handle(away, press("enter"))).toEqual([]);
@@ -111,6 +112,7 @@ test("under wisp join the UI's new session goes to its own worker once the core 
 test("the lent folder stays the new session's place when the core's welcome is handled after its worker list", () => {
   const state = testState(110, 20);
   state.local = false;
+  state.owner = false;
   state.cwd = state.newCwd = "C:\\proj";
   state.device = { id: "me1", name: "anns-laptop" };
   state.lending = { root: "C:\\proj" };

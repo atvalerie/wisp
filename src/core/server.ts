@@ -216,6 +216,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     work: (device, cwd, tool, input) => workers.call(device, cwd, tool, input),
     workerFolders: (device) => workers.foldersOf(device),
     workerTools: (device) => workers.toolsOf(device),
+    workerAgents: (device) => workers.agentsOf(device),
     files: (from) => transfers.forSession(from),
     // `context` is made below, before any session's driver starts.
     threads: (parent) => threadsFor(context, parent),
@@ -311,6 +312,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     shares,
     peers: () => peers,
     isOwn: (peer) => !peer.local && reachOf(peer) === "own",
+    manages,
     deviceName: (id) => remote?.deviceName(id),
     left: (peer, session) => drafts.left(peer, session),
   };
@@ -494,6 +496,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       modes: options.modes ?? {},
       profiles,
       local: peer.local,
+      ...(manages(peer) ? { owner: true } : {}),
       ...(peer.device ? { device: peer.device } : {}),
       ...(reach ? { reach } : {}),
       name: hostname(),

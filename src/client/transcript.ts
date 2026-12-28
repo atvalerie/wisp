@@ -15,6 +15,8 @@ export class Transcript {
   /** The agent a prompt goes to when it names none. */
   current: AgentId = "a1";
   archived = false;
+  /** Turns before this seq came as an outline: a prompt and an end, nothing between (kb/attach-outline.md). */
+  outlineBefore = 0;
   /** Lines added and removed per file by edits and writes, in the order files were first changed. */
   files: Record<string, { added: number; removed: number }> = {};
   #partial = new Map<string, Item & { kind: "thinking" | "message" }>();
@@ -37,7 +39,21 @@ export class Transcript {
     return agent && agentName(agent.backend);
   }
 
+  /** Turns that came as an outline, oldest first. */
+  outlined(): Turn[] {
+    return this.turns.filter((t) => t.seq < this.outlineBefore);
+  }
+
+  /** Turns that came whole, oldest first. */
+  whole(): Turn[] {
+    return this.turns.filter((t) => t.seq >= this.outlineBefore);
+  }
+
   apply(update: Update): void {
+    if (update.type === "outline") {
+      this.outlineBefore = update.before;
+      return;
+    }
     if (update.type === "event") {
       this.#event(update.event);
       return;
@@ -113,6 +129,9 @@ export class Transcript {
         return;
       case "agent_ultracode":
         this.agents[e.agent] = { ...this.agents[e.agent]!, ultracode: e.on || undefined };
+        return;
+      case "agent_subagent_model":
+        this.agents[e.agent] = { ...this.agents[e.agent]!, subagentModel: e.model ?? undefined };
         return;
       case "agent_mode":
         this.agents[e.agent] = { ...this.agents[e.agent]!, mode: e.mode };
@@ -251,6 +270,8 @@ export class Transcript {
       }
       case "tool_result": {
         const tool = this.#tools.get(e.call);
+        // An outlined turn has no calls, only the files they changed.
+        if (!tool && e.change && turn.seq < this.outlineBefore) turn.changes = [...(turn.changes ?? []), e.change];
         if (tool)
           tool.result = {
             ok: e.ok,
@@ -340,6 +361,10 @@ export class Transcript {
     };
     for (const turn of this.turns) {
       count(turn.items);
+      for (const change of turn.changes ?? []) {
+        const file = this.files[change.path] ?? { added: 0, removed: 0 };
+        this.files[change.path] = { added: file.added + change.added, removed: file.removed + change.removed };
+      }
       const agent = this.agents[turn.agent];
       if (agent && turn.ended?.usage) agent.usage = addUsage(agent.usage, turn.ended.usage);
     }

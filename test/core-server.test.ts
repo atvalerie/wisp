@@ -44,6 +44,7 @@ test("a turn: prompt, deltas, message, usage, over the socket", async () => {
     modes: {},
     profiles: [{ id: "default", available: true }],
     local: true,
+    owner: true,
     name: hostname(),
     home: homedir(),
     cwd: process.cwd(),

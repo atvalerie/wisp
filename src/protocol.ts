@@ -51,6 +51,8 @@ export type EventBody =
   | { type: "agent_effort"; agent: AgentId; effort: string | null }
   /** Ultracode on or off: Claude Code's standing workflows, for sessions that run its own tools (kb/ultracode.md). */
   | { type: "agent_ultracode"; agent: AgentId; on: boolean }
+  /** The model Claude Code's subagents run on unless one asks for another. `null`: the agent's own (kb/subagent-model.md). */
+  | { type: "agent_subagent_model"; agent: AgentId; model: string | null }
   /** As chosen (by a person or the core) or as the backend reports it (by the agent). */
   | { type: "agent_mode"; agent: AgentId; mode: string }
   /** `reason` when the core moved it on its own, as when a profile reached its limit. */
@@ -308,8 +310,13 @@ export type RequestBody =
    * `/` (and `\` for a Windows worker) for nested folders. Replies `folder` with its real path.
    */
   | { type: "make_folder"; parent: string; name: string; worker?: string }
-  /** Stored events from seq `from` on, then live ones with no gap. The reply follows the stored ones. */
-  | { type: "attach"; session: SessionId; from: number }
+  /**
+   * Stored events from seq `from` on, then live ones with no gap. The reply follows the stored ones.
+   * `outline`: older turns come as an outline (kb/attach-outline.md). Whole turns before `end` (or
+   * the log's end) are sent, newest first, while they fit in `budget` bytes, at least one of them.
+   * Everything from `end` on is whole too.
+   */
+  | { type: "attach"; session: SessionId; from: number; outline?: { budget: number; end?: number } }
   | { type: "detach"; session: SessionId }
   | { type: "set_title"; session: SessionId; title: string }
   /** `agent` may be left out while the session has one agent. Replies with the prompt's seq. */
@@ -326,6 +333,8 @@ export type RequestBody =
   /** For an ask with `questions`: `choice` is `answer` with `answers`, one per question, or `dismiss`. */
   | { type: "answer"; session: SessionId; ask: AskId; choice: string; answers?: QuestionAnswer[] }
   | { type: "cancel"; session: SessionId; agent?: AgentId }
+  /** Stops one task the agent runs in the background, as its listing names it. */
+  | { type: "stop_task"; session: SessionId; agent: AgentId; task: string }
   | { type: "unqueue"; session: SessionId; queued: QueuedId }
   /** Starts the next queued prompt when no turn runs. Cancelling or a failed turn holds the queue. */
   | { type: "run_queue"; session: SessionId; agent?: AgentId }
@@ -346,6 +355,8 @@ export type RequestBody =
       profile?: string;
       /** Ultracode on or off. Not for a session on another computer (kb/ultracode.md). */
       ultracode?: boolean;
+      /** The model subagents run on, or `null` for the agent's own. Claude Code only (kb/subagent-model.md). */
+      subagentModel?: string | null;
       /**
        * A folder on the core's machine the agent may use too, or one to take back (kb/add-dir.md).
        * Not for a session on another computer: its folders are added there.
@@ -465,6 +476,8 @@ export type RequestBody =
       folders?: string[];
       /** The tools of this computer's own MCP servers that are on (kb/worker-mcp.md). */
       tools?: McpToolInfo[];
+      /** This computer's own custom agents (kb/worker-custom-agents.md). */
+      agents?: WorkerAgent[];
     }
   /** From a worker: the tools of its MCP servers now, whenever they change. */
   | { type: "worker_tools"; tools: McpToolInfo[] }
@@ -579,6 +592,15 @@ export type WorkOp = WorkTool | "folder" | FileOp | McpOp;
 /** `mcp_call`: a tool of one of its MCP servers. `mcp`: its servers listed or turned on or off. */
 export type McpOp = "mcp_call" | "mcp";
 
+/**
+ * A custom agent of a worker's Claude Code, from its `.claude/agents` (kb/worker-custom-agents.md).
+ * `tools` are Claude Code's names, `model` an alias or id.
+ */
+export type WorkerAgent = { name: string; description: string; prompt: string; tools?: string[]; model?: string };
+
+/** What a worker sends of its custom agents at most: more or longer is cut. */
+export const AGENT_LIMITS = { agents: 50, description: 2000, prompt: 32_000, tools: 50 };
+
 /** A tool of an MCP server on a worker, as its server gave it. `inputSchema` is JSON Schema. */
 export type McpToolInfo = {
   server: string;
@@ -671,6 +693,8 @@ export type CoreMessage =
       modes: Record<string, Option[]>;
       profiles: Profile[];
       local: boolean;
+      /** The core's machine, or a device that may approve others: it invites and runs pools, MCP and folders. */
+      owner?: boolean;
       device?: { id: string; name: string };
       /** The core machine's host name, for a device to keep the core under. */
       name?: string;
@@ -686,7 +710,7 @@ export type CoreMessage =
   | { type: "reply"; id: number; result: Result }
   /** To a guest when the note it reads changes. No `note`: there is none now. */
   | { type: "note"; note?: GuestNote }
-  /** To local connections when a pool changes: all of them. */
+  /** To the owner's own devices when a pool changes: all of them. */
   | { type: "pools"; pools: Pool[] }
   /** To a device in a pool, at welcome and when one of its pools changes: those it is in. */
   | { type: "my_pools"; pools: PoolSeen[] }
@@ -807,6 +831,11 @@ export type CoreMessage =
    * alone: its allowance, its estimate and the owner's reserve are its own.
    */
   | { type: "standing"; profile: string; windows: StandingWindow[]; at?: number }
+  /**
+   * Sent first on an `attach` that asked for an outline: events before seq `before` come outlined,
+   * with each turn's prompt and end but nothing it did in between. 0: nothing is outlined.
+   */
+  | { type: "outline"; session: SessionId; before: number }
   /** A session's notes, sent on `attach` before any change to them. */
   | { type: "session_notes"; session: SessionId; notes: SessionNote[] }
   /** A note made, to everyone attached. To one client whose edit came too late, the note as it is now. */
@@ -1089,6 +1118,8 @@ export type SessionInfo = {
     mode?: string;
     profile?: string;
     queued?: number;
+    /** Work it left running in the background: shells, monitors, subagents and workflows. */
+    background?: BackgroundTask[];
   }[];
   archived?: true;
   worker?: string;
@@ -1100,6 +1131,9 @@ export type SessionInfo = {
 };
 
 export type QueuedId = string;
+
+/** `kind` as the backend names it, such as `local_bash` or `local_agent`. */
+export type BackgroundTask = { id: string; kind: string; description: string };
 
 /** Another session, as a message between sessions names it: its title when it was sent. */
 export type PeerSession = { session: SessionId; title: string };

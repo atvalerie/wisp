@@ -48,6 +48,7 @@ test("/share lists people for the session and its folder, and one in the family 
 test("a guest's sidebar lists a folder shared with it on the computer that runs the agents", () => {
   const state = testState(100, 24);
   state.local = false;
+  state.owner = false;
   state.reach = "own";
   state.core = "paws";
   state.machine = "paws";
@@ -63,6 +64,7 @@ test("a guest picks a shared folder in the sidebar, and /new beside a session th
   const state = testState(100, 24);
   const { backend } = fakeBackend(state);
   state.local = false;
+  state.owner = false;
   state.reach = "own";
   state.core = "paws";
   state.machine = "paws";

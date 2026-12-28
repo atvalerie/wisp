@@ -20,6 +20,7 @@ import type {
   SessionId,
   SessionInfo,
   WorkChange,
+  WorkerAgent,
   WorkTool,
 } from "../protocol.ts";
 import { ANSWER_CHOICE } from "../protocol.ts";
@@ -74,7 +75,7 @@ export type Subscriber = (message: CoreMessage) => void;
 export type TokenUse = { input: number; output: number; cacheRead: number; cacheWrite: number };
 
 /** What a guest's turn would run with, for its caps. `effort` null: the backend's own level. */
-export type TurnChoice = { model?: string; effort: string | null; ultracode: boolean };
+export type TurnChoice = { model?: string; effort: string | null; ultracode: boolean; subagentModel?: string };
 
 export type SessionHooks = {
   data: string;
@@ -129,6 +130,7 @@ export type SessionHooks = {
   workerFolders?(device: string): string[];
   /** The tools of a device's worker's own MCP servers now (kb/worker-mcp.md). */
   workerTools?(device: string): McpToolInfo[];
+  workerAgents?(device: string): WorkerAgent[];
   /** The folder's files before each prompt, for a session on the core's machine (kb/rewind-snapshots.md). */
   snapshots?: Snapshots;
   /** Runs a tool of a worker session on its worker's device (workers.ts). */
@@ -379,6 +381,7 @@ export class Session {
         ...(a.mode ? { mode: a.mode } : {}),
         profile: a.profile ?? "default",
         ...(a.queue.length ? { queued: a.queue.length } : {}),
+        ...(a.background.length ? { background: a.background } : {}),
       })),
       ...(this.archived ? { archived: true as const } : {}),
       ...(this.pooled ? { pool: this.pooled } : {}),
@@ -991,6 +994,7 @@ export class Session {
       ...((agent.chosen.model ?? agent.model) ? { model: agent.chosen.model ?? agent.model } : {}),
       effort: agent.chosen.effort !== undefined ? agent.chosen.effort : (agent.effort ?? null),
       ultracode: agent.chosen.ultracode ?? false,
+      ...(agent.chosen.subagentModel ? { subagentModel: agent.chosen.subagentModel } : {}),
     };
     const refused = guests.refused(device, now, this.id);
     if (refused) throw new WispError("over_limit", refused);
@@ -1043,6 +1047,15 @@ export class Session {
     agent.driver?.cancel();
   }
 
+  /** Stops a task the agent listed as running in the background. */
+  async stopTask(agentId: AgentId, task: string): Promise<void> {
+    const agent = this.agent(agentId);
+    if (!agent.background.some((t) => t.id === task))
+      throw new WispError("bad_request", "that task is not running in the background");
+    if (!agent.driver?.stopTask) throw new WispError("unsupported", "this agent can't stop a background task");
+    await agent.driver.stopTask(task);
+  }
+
   /** Asks the agent's backend what it can be set to. Starts no model turn. */
   async options(agentId: AgentId | undefined): Promise<Awaited<ReturnType<Driver["options"]>>> {
     const agent = this.agent(agentId);
@@ -1076,7 +1089,8 @@ export class Session {
       change.model !== undefined ||
       change.effort !== undefined ||
       change.profile !== undefined ||
-      change.ultracode !== undefined;
+      change.ultracode !== undefined ||
+      change.subagentModel !== undefined;
     if (agent.turn && waits) {
       throw new WispError(
         "turn_running",
@@ -1115,6 +1129,9 @@ export class Session {
     }
     if (applied.ultracode !== undefined && applied.ultracode !== (agent.chosen.ultracode ?? false)) {
       this.record(by, { type: "agent_ultracode", agent: agent.id, on: applied.ultracode });
+    }
+    if (applied.subagentModel !== undefined && applied.subagentModel !== (agent.chosen.subagentModel ?? null)) {
+      this.record(by, { type: "agent_subagent_model", agent: agent.id, model: applied.subagentModel });
     }
     if (applied.mode !== undefined && (applied.mode !== agent.mode || agent.chosen.mode === undefined)) {
       this.record(by, { type: "agent_mode", agent: agent.id, mode: applied.mode });
@@ -1351,6 +1368,7 @@ export class Session {
   private othersOf(agent: Agent): CrossAgents {
     return new CrossAgents({
       backend: agent.backend as Backend,
+      profile: () => agent.chosen.profile ?? DEFAULT_PROFILE,
       emit: (out) => this.fromDriver(agent, out),
       refused: () => {
         // Whose account pays, and how much, is settled for the session's own agent only.
@@ -1407,6 +1425,7 @@ export class Session {
       scratch: scratchFolder(this.id),
       folders: () => this.hooks.workerFolders?.(worker.device) ?? [],
       tools: () => this.hooks.workerTools?.(worker.device) ?? [],
+      customAgents: () => this.hooks.workerAgents?.(worker.device) ?? [],
       call: (tool, input) => {
         if (!work) return Promise.resolve({ ok: false, text: "This core runs no workers." });
         return work(worker.device, cwd, tool, input);
@@ -1467,6 +1486,11 @@ export class Session {
       agent.partial.set(out.id, partial);
       const message: CoreMessage = { ...out, session: this.id, agent: agent.id };
       for (const subscriber of this.subscribers) subscriber(message);
+      return;
+    }
+    if (out.type === "background") {
+      agent.background = out.tasks;
+      this.noticeChange();
       return;
     }
     if (out.type === "subagent_progress" || out.type === "subagent_context") {

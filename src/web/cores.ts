@@ -1,4 +1,4 @@
-import type { GuestNote, Profile, SessionId, SessionInfo, WorkerInfo } from "../protocol.ts";
+import type { GuestNote, Pool, PoolSeen, Profile, SessionId, SessionInfo, WorkerInfo } from "../protocol.ts";
 import type { Conn, Limits, SessionView, Standing, WebState, Welcome } from "./state.ts";
 
 /** Whether this device lends a folder to the shown core and may use only the sessions there. */
@@ -16,6 +16,8 @@ export const PER_CORE = [
   "note",
   "limits",
   "standing",
+  "myPools",
+  "pools",
 ] as const;
 export type Slot = {
   conn: Conn;
@@ -29,6 +31,10 @@ export type Slot = {
   note?: GuestNote;
   limits: Limits;
   standing: Standing;
+  /** The pools this device is in, pushed by the core. */
+  myPools?: PoolSeen[];
+  /** Every pool, for the owner's own devices (kb/owner-devices.md). */
+  pools?: Pool[];
 };
 
 const per = new Set<string | symbol>(PER_CORE);

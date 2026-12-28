@@ -9,7 +9,10 @@ import {
   type Result,
 } from "../protocol.ts";
 
-export type Update = Extract<CoreMessage, { type: "event" | "delta" | "subagent_progress" | "subagent_context" }>;
+export type Update = Extract<
+  CoreMessage,
+  { type: "event" | "delta" | "outline" | "subagent_progress" | "subagent_context" }
+>;
 /** Pushed to every client. An `error` with no `id` answers no request, as a line the core would not read. */
 export type Status = Extract<
   CoreMessage,
@@ -203,7 +206,7 @@ export async function connectOver(
       for (const backend of Object.keys(agentDefaults)) delete agentDefaults[backend];
       agentDefaults[message.backend] = message;
     }
-    if (message.type === "event" || message.type === "delta") updates.push(message);
+    if (message.type === "event" || message.type === "delta" || message.type === "outline") updates.push(message);
     else status.push(message as Status);
   }
 

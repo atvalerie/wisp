@@ -1,6 +1,7 @@
 // The row under the prompt, as the terminal's status line: the same segments in the same order.
 // A segment the terminal can change opens its picker here.
 import { profileLabel } from "../client/accounts.ts";
+import { backgroundOf } from "../client/background.ts";
 import { changedFiles } from "../client/changes.ts";
 import { shortPath } from "../client/places.ts";
 import { points } from "../client/stats.ts";
@@ -38,6 +39,7 @@ export function barParts(state: WebState): { name: string; el: Child }[] {
     { name: "mode", el: mode(state) },
     { name: "now", el: now(state) },
     { name: "subagents", el: subagents(state) },
+    { name: "background", el: background(state) },
     { name: "computer", el: worker(state) },
     { name: "changes", el: changes(state) },
     { name: "files", el: files(state) },
@@ -62,7 +64,7 @@ export function barKey(state: WebState): string {
     state.core,
     state.open,
     view?.lastSeq,
-    state.sessions.map((s) => [s.id, s.changed, s.agents.map((x) => x.waiting)]),
+    state.sessions.map((s) => [s.id, s.changed, s.agents.map((x) => [x.waiting, x.background?.length])]),
     state.workers,
     state.where,
     state.notice ?? null,
@@ -171,6 +173,12 @@ function subagents(state: WebState): Child {
     running ? h("span", { class: "spin" }) : false,
     running ? text : text.trim(),
   );
+}
+
+function background(state: WebState): Child {
+  const n = backgroundOf(state.sessions.find((s) => s.id === state.open)).length;
+  if (!n) return undefined;
+  return h("button", { class: "seg c-accent2", "data-sheet": "background" }, `${n} in background`);
 }
 
 function worker(state: WebState): Child {

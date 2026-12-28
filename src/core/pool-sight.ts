@@ -14,6 +14,8 @@ export type SightDeps = {
   peers(): Iterable<Peer>;
   /** Only `own` peers see by pools: the rest see every session. */
   isOwn(peer: Peer): boolean;
+  /** The owner's own devices, which see every pool (kb/owner-devices.md). */
+  manages(peer: Peer): boolean;
   deviceName(id: string): string | undefined;
   /** A guest lost sight of a session it was attached to: its draft there ends (kb/drafts.md). */
   left?(peer: Peer, session: SessionId): void;
@@ -57,7 +59,7 @@ export function reshaped(d: SightDeps, change: () => void): void {
     peer.send({ type: "my_folders", folders: d.shares?.folders(device) ?? [] });
   }
   const all: CoreMessage = { type: "pools", pools: d.pools.list() };
-  for (const peer of d.peers()) if (peer.local) peer.send(all);
+  for (const peer of d.peers()) if (d.manages(peer)) peer.send(all);
 }
 
 function seen(d: SightDeps, device: string): Set<SessionId> {

@@ -1,3 +1,4 @@
+import { rowTask } from "../client/background.ts";
 import { channel, STAGGER_MS, withCore } from "../client/channel.ts";
 import type { KnownCore } from "../client/cores.ts";
 import { draftSender } from "../client/drafts.ts";
@@ -13,9 +14,11 @@ import { offerGone } from "./files.ts";
 import { indexedStore } from "./idb.ts";
 import { deviceKeyPair, readStored } from "./identity.ts";
 import { offered } from "./introduce.ts";
+import { openInvite, pickInvite } from "./invite.ts";
 import { joinLink, WHO_KEY } from "./join-link.ts";
 import { listenKeys } from "./keys.ts";
 import { startLink } from "./link.ts";
+import { pickMcp } from "./mcp.ts";
 import { noteAction, noteTyped } from "./notes.ts";
 import { phone, startPhone } from "./phone.ts";
 import { pictureStore } from "./pictures.ts";
@@ -25,6 +28,8 @@ import { startPush } from "./push.ts";
 import { browserPlatform } from "./push-browser.ts";
 import { openTarget, shortKey } from "./push-shapes.ts";
 import { applyRemembered } from "./remember.ts";
+import { pickRewind } from "./rewind.ts";
+import { pickShare } from "./share.ts";
 import { subagentPath } from "./sheets.ts";
 import { startSideDrag } from "./side-drag.ts";
 import { initialState, notice, type Sheet } from "./state.ts";
@@ -35,6 +40,16 @@ import { render as draw } from "./view.ts";
 import { pickWhere, whereTo } from "./where.ts";
 import type { OpenMessage } from "./worker.ts";
 
+/** Sheets whose rows do their own thing when picked, not a change to the agent. */
+const PICKS: Partial<Record<Sheet["kind"], (d: Deps, id: string) => unknown>> = {
+  rewind: pickRewind,
+  share: pickShare,
+  mcp: pickMcp,
+  invite: pickInvite,
+};
+
+/** Closer to the conversation's top than this, in pixels, loads the earlier turns. */
+const EARLIER_NEAR = 400;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /** A `#wisp1:` ticket or a `#wisp1s:` session link, taken out of the address bar. */
@@ -165,6 +180,14 @@ async function boot(fromHash: ReturnType<typeof takeHash>, target: ReturnType<ty
   const prompt = $<HTMLTextAreaElement>("prompt");
   let wasOpen: string | undefined;
   const stick = stickToEnd(turns);
+  // Near the top, the outlined turns load whole (kb/attach-outline.md).
+  turns.addEventListener(
+    "scroll",
+    () => {
+      if (turns.scrollTop < EARLIER_NEAR && state.open) void link.earlier(state.open);
+    },
+    { passive: true },
+  );
 
   function address() {
     const core = state.cores.find((c) => c.name === state.core);
@@ -203,6 +226,13 @@ async function boot(fromHash: ReturnType<typeof takeHash>, target: ReturnType<ty
     state.unfolded.add(call);
     render();
     document.querySelector(`details[data-fold="${CSS.escape(call)}"]`)?.scrollIntoView({ block: "start" });
+  }
+
+  function stopBackground(id: string) {
+    const picked = rowTask(id);
+    state.sheet = undefined;
+    render();
+    if (picked && state.open) void link.request({ type: "stop_task", session: state.open, ...picked });
   }
 
   const actions: Record<string, (el: HTMLElement) => unknown> = {
@@ -244,6 +274,7 @@ async function boot(fromHash: ReturnType<typeof takeHash>, target: ReturnType<ty
       changed();
       requestAnimationFrame(() => document.getElementById("retitle")?.focus());
     },
+    invite: () => openInvite(d),
     slash: () => {
       prompt.value = "/";
       state.draft = "/";
@@ -324,6 +355,9 @@ async function boot(fromHash: ReturnType<typeof takeHash>, target: ReturnType<ty
     pick: (el) => {
       if (state.sheet?.kind === "subagents") return showCard(el.dataset.pick!);
       if (state.sheet?.kind === "changes") return showCall(el.dataset.pick!);
+      if (state.sheet?.kind === "background") return stopBackground(el.dataset.pick!);
+      const own = state.sheet && PICKS[state.sheet.kind];
+      if (own) return own(d, el.dataset.pick!);
       return picked(d, el.dataset.pick!);
     },
     close: () => closeSheet(d),
@@ -334,6 +368,7 @@ async function boot(fromHash: ReturnType<typeof takeHash>, target: ReturnType<ty
       link.request({ type: "answer", session: state.open!, ask: el.dataset.ask!, choice: el.dataset.choice! }),
     unqueue: (el) => link.request({ type: "unqueue", session: state.open!, queued: el.dataset.unqueue! }),
     letThrough: () => link.request({ type: "run_queue", session: state.open! }),
+    earlier: () => state.open && link.earlier(state.open),
     cancel: () => link.request({ type: "cancel", session: state.open! }),
     send: async () => {
       const text = prompt.value;
@@ -354,7 +389,7 @@ async function boot(fromHash: ReturnType<typeof takeHash>, target: ReturnType<ty
         "[data-introduce-back],[data-offer],[data-place],[data-note-hide],[data-note-show],[data-new-folder]," +
         "[data-new-folder-cancel],[data-drawer],[data-copy],[data-complete],[data-refresh-limits],[data-delete]," +
         "[data-retitle-start],[data-slash],[data-create-here],[data-show-call],[data-file-answer],[data-copy-path]," +
-        "[data-note-new],[data-note-agent],[data-note-delete],[data-let-through]",
+        "[data-note-new],[data-note-agent],[data-note-delete],[data-let-through],[data-invite],[data-earlier]",
     );
     if (!el) return;
     const name = Object.keys(actions).find((k) => k in el.dataset);

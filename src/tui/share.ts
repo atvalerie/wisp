@@ -11,7 +11,7 @@ export function shareRows(state: State): PanelRow[] {
   const session = state.sessions.find((s) => s.id === state.open);
   const now = session?.pool;
   const rows: PanelRow[] = [{ id: "", label: "Not shared", current: !now }];
-  if (state.local) {
+  if (state.owner) {
     for (const p of state.pools ?? []) {
       const people = p.members.length === 1 ? "1 member" : `${p.members.length} members`;
       rows.push({ id: p.id, label: p.name, description: people, current: now === p.id });
@@ -71,7 +71,7 @@ export function openShare(state: State, effects: Effect[]) {
     return;
   }
   openPanel(state, "share", effects);
-  if (state.local && !state.pools) effects.push({ kind: "pool", request: { type: "list_pools" } });
+  if (state.owner && !state.pools) effects.push({ kind: "pool", request: { type: "list_pools" } });
   if (state.reach !== "own") effects.push({ kind: "shares" });
 }
 

@@ -62,11 +62,14 @@ export function offerLine(state: State, width: number): Line {
   const offer = state.fileOffers![0]!;
   const { keys, glyphs } = state.settings;
   const fetch = offer.type === "file_request";
+  const yes = keys.answerAllow[0] ?? "";
+  const no = keys.answerReject[0] ?? "";
   const hints: Line = [
-    { text: keys.answerAllow[0] ?? "", style: { fg: "warn", bold: true } },
-    { text: fetch ? " - allow   " : " - accept   ", style: { fg: "text" } },
-    { text: keys.answerReject[0] ?? "", style: { fg: "warn", bold: true } },
-    { text: " - refuse", style: { fg: "text" } },
+    { text: yes, style: { fg: "warn", bold: true }, click: yes },
+    { text: fetch ? " - allow" : " - accept", style: { fg: "text" }, click: yes },
+    { text: "   " },
+    { text: no, style: { fg: "warn", bold: true }, click: no },
+    { text: " - refuse", style: { fg: "text" }, click: no },
   ];
   const said = fetch ? `${clean(offer.from)} asks for ${clean(offer.path)}` : sentText(offer);
   const note = offer.note ? `   ${clean(offer.note)}` : "";

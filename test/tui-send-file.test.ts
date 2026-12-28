@@ -43,6 +43,7 @@ test("a guest sends only to the owner's computer, from the folder it lends", () 
   writeFileSync(join(dir.path, "out.txt"), "x");
   const state = testState(110, 24);
   state.local = false;
+  state.owner = false;
   state.reach = "own";
   state.machine = "nook";
   state.device = { id: "d-box", name: "box" };

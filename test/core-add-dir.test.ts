@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { nextFolders } from "../src/core/add-dir.ts";
 import { fromHex, toHex } from "../src/wire/bytes.ts";
@@ -63,18 +64,27 @@ test("/add-dir on the core's machine reaches the agent's next start and stays th
   expect(fake.factory.drivers.at(-1)!.configured.at(-1)).toEqual({ folders: [] });
 });
 
-test("no other device adds a folder on the core's machine, the owner's own phone included", async () => {
-  rig = new Rig();
-  const owner = await rig.start();
-  const docs = join(rig.dir.path, "docs");
-  mkdirSync(docs);
-  const { session } = await ask(owner, { type: "create_session", cwd: rig.dir.path });
+test("the owner's own phone adds a folder on the core's machine, and a device that may not approve cannot", async () => {
+  const here = new Rig();
+  rig = here;
+  const owner = await here.start();
+  const docs = mkdtempSync(join(tmpdir(), "wisp-docs-"));
+  here.ends.push(() => rmSync(docs, { recursive: true, force: true }));
+  const { session } = await ask(owner, { type: "create_session", cwd: here.dir.path });
   const info = await ask(owner, { type: "core_info" });
-  const keys = generateKeyPair();
-  await ask(owner, { type: "approve_device", key: toHex(keys.publicKey), name: "phone", approver: true });
-  const phone = await device({ url: `ws://${info.remote.address}/`, coreKey: fromHex(info.remote.key)! }, keys);
-  rig.ends.push(() => phone.close());
-  await expect(phone.request({ type: "configure_agent", session: session.id, addFolder: docs })).rejects.toThrow(
-    "folders are added at the computer that runs the agents",
+  const join_ = async (name: string, approver: boolean) => {
+    const keys = generateKeyPair();
+    await ask(owner, { type: "approve_device", key: toHex(keys.publicKey), name, approver });
+    const d = await device({ url: `ws://${info.remote.address}/`, coreKey: fromHex(info.remote.key)! }, keys);
+    here.ends.push(() => d.close());
+    return d;
+  };
+  const tablet = await join_("tablet", false);
+  await expect(tablet.request({ type: "configure_agent", session: session.id, addFolder: docs })).rejects.toThrow(
+    "folders are added only from your own devices",
   );
+  const phone = await join_("phone", true);
+  expect(await phone.request({ type: "configure_agent", session: session.id, addFolder: docs })).toEqual({
+    type: "done",
+  });
 });

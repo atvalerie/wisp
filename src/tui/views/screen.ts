@@ -1,4 +1,5 @@
 import type { Grid, Line } from "../grid.ts";
+import { parseChord } from "../keys.ts";
 import { offerRows } from "../offer.ts";
 import type { State } from "../state.ts";
 import { truncate } from "../text.ts";
@@ -67,12 +68,24 @@ function hidden(state: State, pane: Pane): { above: boolean; below: boolean } {
   return { above: false, below: false };
 }
 
-/** The footer under a screen: one dim line of keys, a mark when rows are hidden, a notice above. */
-export function drawFooter(state: State, grid: Grid, pane: Pane) {
+/**
+ * The hints as spans, each `key - words` clickable as that key. Several keys (`up/down`) and words
+ * for any key are not.
+ */
+export function hintLine(text: string): Line {
+  const line: Line = [];
+  text.split(/( {3})/).forEach((part) => {
+    const named = /^(\S+) - /.exec(part)?.[1];
+    const chord = named && !named.includes("/") ? parseChord(named) : undefined;
+    line.push({ text: part, style: { fg: "textMute" }, ...(chord ? { click: chord } : {}) });
+  });
+  return line;
+}
+
+/** The row the screen's keys are on, their line, and the mark that says rows are hidden. */
+export function footerKeys(state: State, pane: Pane): { y: number; line: Line; mark: string } {
   const { glyphs } = state.settings;
-  const y = pane.y + pane.height;
   const alert = screenAlert(state);
-  if (alert.length) grid.line(pane.x, y, alert, pane.x + pane.width);
   const { above, below } = hidden(state, pane);
   let mark = "";
   if (above && below) mark = `${glyphs.moreAbove}${glyphs.newBelow} more`;
@@ -80,8 +93,14 @@ export function drawFooter(state: State, grid: Grid, pane: Pane) {
   else if (below) mark = `${glyphs.newBelow} more`;
   const room = pane.width - (mark ? Bun.stringWidth(mark) + 3 : 0);
   const text = truncate(hints(state, above || below), Math.max(0, room), glyphs.ellipsis);
-  const line: Line = [{ text, style: { fg: "textMute" } }];
-  const keysY = y + (alert.length ? 1 : 0);
-  grid.line(pane.x, keysY, line, pane.x + pane.width);
-  if (mark) grid.put(pane.x + pane.width - Bun.stringWidth(mark), keysY, mark, { fg: "accent", bold: true });
+  return { y: pane.y + pane.height + (alert.length ? 1 : 0), line: hintLine(text), mark };
+}
+
+/** The footer under a screen: one dim line of keys, a mark when rows are hidden, a notice above. */
+export function drawFooter(state: State, grid: Grid, pane: Pane) {
+  const alert = screenAlert(state);
+  if (alert.length) grid.line(pane.x, pane.y + pane.height, alert, pane.x + pane.width);
+  const { y, line, mark } = footerKeys(state, pane);
+  grid.line(pane.x, y, line, pane.x + pane.width);
+  if (mark) grid.put(pane.x + pane.width - Bun.stringWidth(mark), y, mark, { fg: "accent", bold: true });
 }

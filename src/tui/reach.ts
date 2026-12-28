@@ -44,7 +44,7 @@ const OWN_CLOSED: Partial<Record<Action, string>> = {
 /** Why this device may not do `action` here: a guest, or a client away from the computer that runs the agents. */
 function closedWhy(state: State, action: Action): string | undefined {
   if (isOwn(state) && OWN_CLOSED[action]) return OWN_CLOSED[action];
-  if (!state.local && action === "invite") return `invites are made on ${nameOf(state, state.at)}`;
+  if (!state.owner && action === "invite") return `invites are made on ${nameOf(state, state.at)}`;
   if (!state.local && action === "note" && !state.note) return "no note";
   return undefined;
 }

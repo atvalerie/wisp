@@ -227,6 +227,7 @@ test("a gateway account of the same program can be asked, the agent's own accoun
   ];
   const cross = new CrossAgents({
     backend: "claude",
+    profile: () => "default",
     emit() {},
     refused: () => undefined,
     profiles: () => profiles,
@@ -254,6 +255,7 @@ test("a gateway account's subagent is named for the account, and its model shown
   const seen: any[] = [];
   const cross = new CrossAgents({
     backend: "claude",
+    profile: () => "default",
     emit: (out) => seen.push(out),
     refused: () => undefined,
     profiles: () => profiles,
@@ -284,4 +286,42 @@ test("a gateway account's subagent is named for the account, and its model shown
   await cross.run({ agent: "nexus", prompt: "more", continue: id }, o);
   expect(seen.find((e) => e.type === "subagent_started")).toMatchObject({ kind: "nexus", model: "deepseek-fast" });
   expect(seen.filter((e) => e.type === "subagent_model")).toEqual([]);
+});
+
+test("a session on a gateway account can ask the program's own account by its name", async () => {
+  const profiles = [
+    { id: "default", backend: "claude", available: true },
+    { id: "nexus", backend: "claude", gateway: "nexus", available: true },
+    { id: "fw", backend: "claude", gateway: "nexus", available: true },
+  ];
+  const started: string[] = [];
+  const cross = new CrossAgents({
+    backend: "claude",
+    profile: () => "nexus",
+    emit() {},
+    refused: () => undefined,
+    profiles: () => profiles,
+    backendAt: () => "claude",
+    atLimit: () => false,
+    folders: () => undefined,
+    makeDriver: (_backend, own) => {
+      started.push(own.chosen.profile!);
+      return {
+        configure: async () => {},
+        prompt() {
+          own.emit({ type: "turn_ended", reason: "completed" } as never);
+        },
+        cancel() {},
+        stop: async () => {},
+      } as unknown as Driver;
+    },
+    limits() {},
+    limited() {},
+  });
+  const o = { call: undefined, mode: "default", signal: signal() };
+  expect((await cross.run({ agent: "claude", prompt: "look" }, o)).ok).toBe(true);
+  expect(started).toEqual(["default"]);
+  expect((await cross.run({ agent: "nexus", prompt: "x" }, o)).text).toBe(
+    "No other agent is named nexus. These can be asked: default, fw.",
+  );
 });

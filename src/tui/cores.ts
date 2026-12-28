@@ -5,6 +5,7 @@ import type { Effect, State } from "./state.ts";
 export const PER_CORE = [
   "me",
   "local",
+  "owner",
   "core",
   "device",
   "cwd",
@@ -79,6 +80,7 @@ export function addCore(state: State, key: string): CoreState {
   const core: CoreState = {
     me: "",
     local: false,
+    owner: false,
     core: key,
     cwd: "",
     home: "",

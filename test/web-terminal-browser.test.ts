@@ -109,15 +109,16 @@ test.skipIf(!BROWSER)(
     await page.fill("#prompt", "/");
     await page.until(`${labels}.includes("/compact")`);
     const all = await page.evaluate<string[]>(labels);
-    expect(all.slice(0, 2)).toEqual(["/model", "/mode"]);
+    expect(all.slice(0, 3)).toEqual(["/model", "/effort", "/sub-model"]);
     expect(all).toContain("/review");
-    for (const gone of ["/invite", "/settings", "/folder", "/quit", "/exit"]) expect(all).not.toContain(gone);
+    for (const here of ["/invite", "/share", "/rewind", "/mcp", "/stats"]) expect(all).toContain(here);
+    for (const gone of ["/settings", "/folder", "/quit", "/exit"]) expect(all).not.toContain(gone);
     expect(await page.evaluate<string>(`document.querySelector("#complete .opt-desc").textContent`)).toBe(
       "model and effort",
     );
 
     await page.fill("#prompt", "/mo");
-    await page.until(`${labels}.join() === "/model,/mode"`);
+    await page.until(`${labels}.join() === "/model,/mode,/sub-model"`);
     const key = (k: string) =>
       page.evaluate(
         `document.querySelector("#prompt").dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(k)}, code: ${JSON.stringify(k)}, bubbles: true, cancelable: true }))`,

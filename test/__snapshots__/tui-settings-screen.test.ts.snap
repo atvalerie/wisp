@@ -33,6 +33,7 @@ exports[`the screen: accounts by label with plan and meters, the open profile ma
    showEmail         off
    promptRule        off
    accountLabel      auto
+   foldersByActivity on
    account pill      off
    sidebarWidth      28
    sidePanePercent   45
@@ -43,7 +44,6 @@ exports[`the screen: accounts by label with plan and meters, the open profile ma
    queueMaxRows      4
    wheelLines        3
    imageMaxRows      14
-   summaryWidth      48
  enter - switch   r - rename   escape - back                                                           ↓ more"
 `;
 
@@ -85,11 +85,11 @@ exports[`elsewhere: the core's listener has its place, and what needs the core's
    showEmail         off
    promptRule        off
    accountLabel      auto
+   foldersByActivity on
    account pill      off
    sidebarWidth      28
    sidePanePercent   45
    proseWidth        0
    promptMaxLines    10
-   promptPadding     0
  enter - switch   r - rename   escape - back                                                           ↓ more"
 `;

@@ -1,4 +1,5 @@
 import type { Item } from "../client/transcript.ts";
+import { wantEarlier } from "./earlier.ts";
 import * as ed from "./editor.ts";
 import { type Effect, openView, type State } from "./state.ts";
 import { geometry, helpLayout, helpPane, transcriptWindow } from "./views/frame.ts";
@@ -38,13 +39,15 @@ export function vertical(state: State, dir: -1 | 1): boolean {
   return true;
 }
 
-export function scroll(state: State, by: number) {
+/** Scrolls the transcript. Up at its top, with `effects`, asks for the earlier turns. */
+export function scroll(state: State, by: number, effects?: Effect[]) {
   const view = openView(state);
   if (!view) return;
   const { rows, top } = transcriptWindow(state, geometry(state));
   const bottom = Math.max(0, rows.length - geometry(state).pane.height);
   const next = Math.max(0, Math.min(bottom, top + by));
   view.scroll = { follow: next >= bottom, top: next, seen: rows.length };
+  if (effects && by < 0 && next === 0) wantEarlier(state, effects);
 }
 
 export function open(state: State, session: string, effects: Effect[]): boolean {

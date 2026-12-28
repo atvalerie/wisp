@@ -29,6 +29,7 @@ export const OWN_RULES: Record<RequestBody["type"], OwnRule> = {
   set_config: "closed",
   answer: "session",
   cancel: "shared",
+  stop_task: "shared",
   unqueue: "shared",
   run_queue: "shared",
   list_files: "shared",

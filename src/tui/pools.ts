@@ -283,8 +283,8 @@ export async function poolRequest(state: State, c: Connection, effect: Extract<E
       const name = [...(state.pools ?? []), ...(state.myPools ?? [])].find((p) => p.id === pool)?.name;
       notice(state, name ? `shared with ${name}` : "not shared", "textDim", 3000);
     }
-    // Only the computer that runs the agents lists every pool: a guest hears of its own by push.
-    if (state.local) state.pools = (await c.request({ type: "list_pools" })).pools;
+    // Only the owner's own devices list every pool: a guest hears of its own by push.
+    if (state.owner) state.pools = (await c.request({ type: "list_pools" })).pools;
     if (effect.request.type === "set_pool") notice(state, "pool saved", "textDim", 3000);
     if (effect.request.type === "delete_pool") notice(state, "pool deleted", "textDim", 3000);
   } catch (error) {

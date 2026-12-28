@@ -22,6 +22,7 @@ import { fakeBackend, press, send, typeText } from "./support/tui-pickers.ts";
 const own = (w = { name: "anns-pc", os: "win32", root: "C:\\proj", device: "me1" }) => {
   const state = testState(110, 24);
   state.local = false;
+  state.owner = false;
   state.reach = "own";
   state.cwd = state.newCwd = "";
   state.device = { id: "me1", name: "anns-pc" };
@@ -93,6 +94,7 @@ test("a guest's bar shows its folder, not its own computer's name", () => {
 test("a device of all reach that shares a folder starts new sessions there by default, and may still pick another", () => {
   const state = testState(110, 24);
   state.local = false;
+  state.owner = false;
   state.device = { id: "me1", name: "laptop" };
   workersArrived(state, {
     profiles: [],

@@ -1,6 +1,7 @@
 import type { CoreInfo, Profile } from "../protocol.ts";
 import type { Action } from "./defaults.ts";
-import { chord, type Input, type Key } from "./keys.ts";
+import { handle } from "./input.ts";
+import { chord, type Input, type Key, key } from "./keys.ts";
 import { openMenu } from "./menu.ts";
 import { choose, inputKey, moveOrder, startNumber, stepNumber } from "./settings-edit.ts";
 import { type Effect, notice, openAgent, type State } from "./state.ts";
@@ -127,7 +128,11 @@ export function settingsMouse(state: State, m: Extract<Input, { type: "mouse" }>
   }
   if (m.release || m.y < p.y || m.y >= p.y + p.height) return [];
   const row = rows[settingsTop(state, rows, p.height) + m.y - p.y];
-  if (m.button === "left" && row?.act && row.id && !state.settingsView!.input) state.settingsView!.selected = row.id;
+  const view = state.settingsView!;
+  // A click on the picked row is enter, as on /devices.
+  if (m.button === "left" && row?.act && row.id && !view.input && view.selected === row.id)
+    return handle(state, { type: "key", key: key("enter") });
+  if (m.button === "left" && row?.act && row.id && !view.input) view.selected = row.id;
   if (m.button === "right" && row?.copy) openMenu(state, { kind: "setting", text: row.copy }, m.x, m.y);
   return [];
 }

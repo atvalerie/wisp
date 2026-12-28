@@ -20,8 +20,9 @@ export function promptBox(state: State, width: number): { lines: Line[]; cursor?
       else if (c.kind === "allow_always") bound = keys.answerAlways;
       const chord = bound[0] ?? "";
       return [
-        { text: chord, style: { fg: "warn", bold: true } },
-        { text: ` ${choiceLabel(strings, question, c)}   `, style: { fg: "text" } },
+        { text: chord, style: { fg: "warn", bold: true }, click: chord },
+        { text: ` ${choiceLabel(strings, question, c)}`, style: { fg: "text" }, click: chord },
+        { text: "   " },
       ];
     });
     const room = width - 2 - textWidth(hints.map((s) => s.text).join(""));

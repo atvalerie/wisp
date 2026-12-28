@@ -54,16 +54,18 @@ test("a note is cleaned of control characters, kept to its lines, and refused pa
   expect(NOTE_MAX).toBe(2000);
 });
 
-test("notes are closed to guests, and set or read only at the computer that runs the agents", async () => {
+test("notes are closed to guests and to a device that may not approve, and open to the owner's phone", async () => {
   const owner = await setup();
   expect(OWN_RULES.set_note).toBe("closed");
   expect(OWN_RULES.list_notes).toBe("closed");
   const guest = await paired(owner, "ann", { worker: true });
-  const approver = await paired(owner, "phone", { approver: true });
-  for (const d of [guest, approver]) {
+  const tablet = await paired(owner, "tablet", { approver: false });
+  for (const d of [guest, tablet]) {
     expect(await code(ask(d, { type: "set_note", text: "mine now" }))).toBe(d === guest ? "forbidden" : "local_only");
     expect(await code(ask(d, { type: "list_notes" }))).toBe(d === guest ? "forbidden" : "local_only");
   }
+  const phone = await paired(owner, "phone", { approver: true });
+  expect(await ask(phone, { type: "list_notes" })).toEqual({ type: "notes", devices: {} });
   expect(await code(ask(owner, { type: "set_note", text: "x".repeat(NOTE_MAX + 1) }))).toBe("bad_request");
   expect(await code(ask(owner, { type: "set_note", device: "../../etc", text: "x" }))).toBe("bad_request");
   expect(await ask(owner, { type: "list_notes" })).toEqual({ type: "notes", devices: {} });

@@ -9,7 +9,8 @@ export type Style = {
   underline?: boolean;
   strike?: boolean;
 };
-export type Span = { text: string; style?: Style };
+/** `click`: what a click on it does, as a key's chord, or `row:N` and `tab:N` in the agent's questions. */
+export type Span = { text: string; style?: Style; click?: string };
 export type Line = Span[];
 
 export const BOLD = 1;

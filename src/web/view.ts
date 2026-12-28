@@ -26,7 +26,7 @@ import {
   sessionsScreen,
 } from "./screens.ts";
 import { draftsEls, drawTurns, queueEls, sheetEl } from "./session.ts";
-import { subagentSheet } from "./sheets.ts";
+import { backgroundSheet, subagentSheet } from "./sheets.ts";
 import { running, type Sheet, type WebState } from "./state.ts";
 import type { stickToEnd } from "./stick.ts";
 import { usageScreen } from "./usage.ts";
@@ -135,6 +135,7 @@ export function render(state: WebState, d: ViewDeps) {
     main(state, d);
   }
   if (state.sheet?.kind === "subagents") state.sheet = subagentSheet(state);
+  if (state.sheet?.kind === "background") state.sheet = backgroundSheet(state);
   const own = state.sheet && ownSheet(state, state.sheet.kind);
   const sheet = region($("sheet"), JSON.stringify([state.sheet ?? null, own?.key]), () =>
     state.sheet ? [sheetEl(state.sheet, own?.build())] : [],

@@ -4,6 +4,7 @@ import type { SessionId, SessionInfo } from "../../protocol.ts";
 import { coreKeys, isCurrent, nameOf, scoped } from "../cores.ts";
 import type { Editor } from "../editor.ts";
 import { fieldView } from "../field.ts";
+import { lastActive, shownSessions } from "../folds.ts";
 import type { Line, Span } from "../grid.ts";
 import { wrap } from "../inline.ts";
 import { shut } from "../pairings.ts";
@@ -26,6 +27,8 @@ export type SidebarRow = {
   cursor?: number;
   /** A pool's `new session` row: its `place` is where the session starts. */
   pool?: string;
+  /** A folder's `more` row, which lists the rest of its sessions: the folder. */
+  more?: Place;
 };
 
 /** The row of the open session, or of where the next one starts. */
@@ -116,6 +119,12 @@ export function placesOf(state: State, here = isCurrent(state)): Computer[] {
   // The next new session's folder is listed even before it is anyone's.
   const next: Place = { ...(state.newWorker ? { worker: state.newWorker } : {}), cwd: state.newCwd };
   const on = list.find((c) => (c.worker ?? "") === (next.worker ?? ""));
+  if (state.settings.layout.foldersByActivity) {
+    for (const c of list) {
+      const at = new Map(c.folders.map((f) => [f, lastActive(f.sessions, state.now)]));
+      c.folders.sort((a, b) => at.get(b)! - at.get(a)!);
+    }
+  }
   if (here && state.newCwd && on && !state.onComputer && !on.folders.some((f) => f.cwd === next.cwd)) {
     on.folders.unshift({ cwd: next.cwd, sessions: [] });
   }
@@ -155,18 +164,30 @@ function coreRows(state: State, width: number, here: boolean): SidebarRow[] {
       const place: Place = { ...(c.worker ? { worker: c.worker } : {}), cwd: f.cwd };
       const picked = !state.onComputer && !state.newPool && samePlace(place, chosen);
       const unshared = lends !== undefined && !lent.some((r) => withinRoot(r, f.cwd, c.os));
+      const { shown, hidden, folded } = shownSessions(state, place, f.sessions);
+      const count = folded && f.sessions.length ? `  ${f.sessions.length}` : "";
       const tag = unshared ? "  not shared" : "";
-      const path = shortPath(f.cwd, c.home, Math.max(5, width - 2 - tag.length));
+      const path = shortPath(f.cwd, c.home, Math.max(5, width - 2 - tag.length - count.length));
       const line: Line = [
-        { text: picked ? glyphs.active : " ", style: { fg: "accent" } },
+        {
+          text: picked ? glyphs.active : folded ? glyphs.collapsed : " ",
+          style: { fg: picked ? "accent" : "textMute" },
+        },
         { text: ` ${path}`, style: { fg: picked ? "accent" : "textMute", bold: picked } },
       ];
+      if (count) line.push({ text: count, style: { fg: "textMute" } });
       if (tag) line.push({ text: tag, style: { fg: "warn" } });
       rows.push({ line, place });
       if (typing && !typing.computer && samePlace(typing.place, place)) {
         rows.push(typingRow(typing.editor, width, state.settings.glyphs.ellipsis));
       }
-      for (const info of f.sessions) rows.push(sessionRow(state, info, width - 4, here, "    "));
+      for (const info of shown) rows.push(sessionRow(state, info, width - 4, here, "    "));
+      if (hidden && !folded) {
+        rows.push({
+          line: [{ text: `    ${glyphs.ellipsis} ${hidden} more`, style: { fg: "textMute" } }],
+          more: place,
+        });
+      }
     }
   }
   return rows;

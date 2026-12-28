@@ -8,6 +8,7 @@ import { devicesKey, openDevices } from "./devices.ts";
 import * as ed from "./editor.ts";
 import { fileOfferKey } from "./file-offers.ts";
 import { folderKeyFree, newFolderKey, startNewFolder } from "./folders.ts";
+import { toggleFold } from "./folds.ts";
 import { joinEffects } from "./join-effects.ts";
 import { chord, type Input, type Key, key } from "./keys.ts";
 import { lendsPicked, removeLentFolder, startAddFolder } from "./lend-folders.ts";
@@ -121,7 +122,10 @@ function typed(state: State, key: Key, effects: Effect[]) {
   const focus = state.placeFocus;
   state.placeFocus = undefined;
   for (const action of state.settings.bindings.get(chord(key)) ?? []) {
-    if (focus && (action === "newFolder" || action === "addFolder" || action === "removeFolder"))
+    if (
+      focus &&
+      (action === "newFolder" || action === "addFolder" || action === "removeFolder" || action === "foldFolder")
+    )
       state.placeFocus = true;
     if (perform(state, action, key, effects)) return;
     state.placeFocus = undefined;
@@ -192,6 +196,11 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
     }
     case "suspend":
       effects.push({ kind: "suspend" });
+      return true;
+    case "foldFolder":
+      if (!folderKeyFree(state) || state.onComputer || state.newPool !== undefined) return false;
+      toggleFold(state, { ...(state.newWorker ? { worker: state.newWorker } : {}), cwd: state.newCwd }, effects);
+      state.placeFocus = true;
       return true;
     case "newFolder":
       if (typing && !folderKeyFree(state)) return false;
@@ -298,6 +307,7 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       return true;
     case "modelPicker":
     case "effortPicker":
+    case "subagentModelPicker":
     case "modePicker":
     case "profilePicker":
       if (typing && state.editor.text) return false;
@@ -307,6 +317,7 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
           {
             modelPicker: "model",
             effortPicker: "effort",
+            subagentModelPicker: "subagentModel",
             modePicker: "mode",
             profilePicker: "profile",
           } as const
@@ -384,7 +395,7 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       const by = { scrollUp: -1, scrollDown: 1, pageUp: -page, pageDown: page, top: -Infinity, bottom: Infinity }[
         action
       ];
-      scroll(state, by);
+      scroll(state, by, effects);
       return true;
     }
   }

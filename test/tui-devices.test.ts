@@ -241,6 +241,7 @@ test("at the core's machine a device's worker flag and reach show and toggle, an
     { kind: "device", request: { type: "create_ticket", worker: true, reach: "all" } },
   ]);
   state.local = false;
+  state.owner = false;
   state.devicesView!.selected = "device.d4e5f6";
   expect(await send(state, backend, press("w"))).toEqual([]);
   expect(shot(state).text).not.toContain("make a worker ticket");

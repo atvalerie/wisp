@@ -1,8 +1,9 @@
 import type { ImageInput } from "../protocol.ts";
+import { typedDir } from "./add-dir.ts";
 import { keepCore } from "./identity.ts";
 import type { Deps } from "./pairing.ts";
 import { rememberChange } from "./remember.ts";
-import { agentOf, changesSheet, sheetFor, subagentSheet } from "./sheets.ts";
+import { agentOf, backgroundSheet, changesSheet, SAME_MODEL, sheetFor, subagentSheet } from "./sheets.ts";
 import { notice, type Sheet } from "./state.ts";
 
 export type { Deps } from "./pairing.ts";
@@ -11,6 +12,7 @@ export { confirmed, startPairing } from "./pairing.ts";
 export async function send(d: Deps, text: string, images: ImageInput[] = []): Promise<boolean> {
   const { state } = d;
   if (!state.open || (!text.trim() && !images.length)) return false;
+  if (!images.length && (await typedDir(d, text))) return true;
   const sent = await d.link.request({
     type: "prompt",
     session: state.open,
@@ -51,8 +53,9 @@ export async function openSheet(d: Deps, kind: Sheet["kind"], model?: string) {
   }
   if (!open) return;
   const ask = ++asks;
-  if (kind === "subagents" || kind === "changes") {
-    state.sheet = kind === "subagents" ? subagentSheet(state) : changesSheet(state);
+  if (kind === "subagents" || kind === "changes" || kind === "background") {
+    state.sheet =
+      kind === "subagents" ? subagentSheet(state) : kind === "changes" ? changesSheet(state) : backgroundSheet(state);
     d.changed();
     return;
   }
@@ -88,6 +91,7 @@ function configureChange(sheet: Sheet, id: string, ultracode: boolean) {
   if (sheet.kind === "effort" && id === "ultracode") return { model: sheet.model, ultracode: !ultracode };
   if (sheet.kind === "effort") return { model: sheet.model, effort: id };
   if (sheet.kind === "mode") return { mode: id };
+  if (sheet.kind === "subagentModel") return { subagentModel: id === SAME_MODEL ? null : id };
   return { profile: id };
 }
 

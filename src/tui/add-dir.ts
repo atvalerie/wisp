@@ -1,8 +1,9 @@
 // `/add-dir PATH` and `/remove-dir PATH`: another folder for the open session (kb/add-dir.md).
-// On the core's machine it is the session's own list, set from that machine only. On another
+// On the core's machine it is the session's own list, set from the owner's own devices. On another
 // computer it is what that computer lends, set by the person there, at its own screen.
 import { homedir } from "node:os";
 import { resolve } from "node:path";
+import { corePath } from "../client/places.ts";
 import { ownWorker } from "./reach.ts";
 import { type Effect, notice, openAgent, openView, type State } from "./state.ts";
 
@@ -15,8 +16,10 @@ export function addDirCommand(state: State, arg: string, effects: Effect[], remo
   if (worker) return lent(state, worker, arg, remove);
   const folders = openAgent(state)?.folders ?? [];
   if (!arg) return listed(state, folders);
-  if (!state.local) return notice(state, "folders are added at the computer that runs the agents", "warn", 6000);
-  const path = resolve(state.cwd, arg.replace(/^~(?=$|[\\/])/, homedir()));
+  if (!state.owner) return notice(state, "folders are added from your own devices", "warn", 6000);
+  const path = state.local
+    ? resolve(state.cwd, arg.replace(/^~(?=$|[\\/])/, homedir()))
+    : corePath(arg, state.home, state.cwd);
   effects.push({
     kind: "configure",
     change: remove ? { removeFolder: path } : { addFolder: path },

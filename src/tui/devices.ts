@@ -2,10 +2,11 @@ import type { CoreInfo, CoreMessage, Device, PendingDevice } from "../protocol.t
 import { nameOf } from "./cores.ts";
 import { accountsKey, startAccounts } from "./guest-accounts.ts";
 import { limitsKey, startLimits } from "./guest-limits.ts";
+import { handle } from "./input.ts";
 import { introduceKey, startIntroducing } from "./introduce.ts";
 import { invite } from "./invite.ts";
 import { openJoin } from "./join-effects.ts";
-import { chord, type Input, type Key } from "./keys.ts";
+import { chord, type Input, type Key, key } from "./keys.ts";
 import { copy } from "./menu.ts";
 import { startNoteEdit } from "./note.ts";
 import { pairingKey } from "./pairings.ts";
@@ -13,7 +14,7 @@ import { poolKey, startPool } from "./pools.ts";
 import { isOwn } from "./reach.ts";
 import { editLine } from "./rename.ts";
 import { type Effect, notice, type State } from "./state.ts";
-import { deviceRows, devicesTop } from "./views/devices.ts";
+import { deviceRows, devicesTop, selectedRow, selectRow } from "./views/devices.ts";
 import { geometry, helpPane } from "./views/frame.ts";
 import type { SettingRow } from "./views/settings.ts";
 
@@ -37,7 +38,7 @@ export function listGuests(
   c: { request(r: { type: "list_devices" }): Promise<unknown> },
   changed: () => void,
 ) {
-  if (!state.local) return;
+  if (!state.owner) return;
   void c.request({ type: "list_devices" }).then(
     (r) => {
       const got = r as { devices?: Device[]; pending?: PendingDevice[] };
@@ -191,9 +192,9 @@ export function devicesKey(state: State, key: Key, effects: Effect[]): boolean {
   } else if (selected.startsWith("pool.") && key.name === "enter") {
     const pool = state.pools?.find((p) => `pool.${p.id}` === selected);
     if (pool) startPool(state, pool);
-  } else if (device && actions.includes("guestLimits") && state.local) {
+  } else if (device && actions.includes("guestLimits") && state.owner) {
     startLimits(state, device);
-  } else if (device && actions.includes("guestAccounts") && state.local && device.reach === "own") {
+  } else if (device && actions.includes("guestAccounts") && state.owner && device.reach === "own") {
     startAccounts(state, device);
   } else if (selected === "workerTicket" && key.name === "enter") {
     invite(state, effects);
@@ -203,7 +204,7 @@ export function devicesKey(state: State, key: Key, effects: Effect[]): boolean {
     send({ type: "reject_device", pending: waiting.pending });
   } else if (device && actions.includes("relabel")) {
     view.input = { id: selected, editor: { text: device.name, cursor: device.name.length } };
-  } else if (device && actions.includes("note") && state.local && device.reach === "own") {
+  } else if (device && actions.includes("note") && state.owner && device.reach === "own") {
     startNoteEdit(state, effects, device);
   } else if (device && toggles && !state.local) {
     notice(state, `changed only on ${nameOf(state, state.at)}`, "warn", 6000);
@@ -246,7 +247,13 @@ export function devicesMouse(state: State, m: Extract<Input, { type: "mouse" }>)
     view.top = Math.max(0, Math.min(rows.length - p.height, devicesTop(state, rows, p.height) + by));
     return [];
   }
+  if (m.release || m.button !== "left" || m.y < p.y || m.y >= p.y + p.height) return [];
   const row = rows[devicesTop(state, rows, p.height) + m.y - p.y];
-  if (!m.release && m.button === "left" && row?.id && !view.input && !view.ticket) view.selected = row.id;
+  // The ticket's line copies, as enter does.
+  if (view.ticket) return handle(state, { type: "key", key: key("enter") });
+  if (!row?.id || view.input) return [];
+  // A click on the picked row is enter, so a row is chosen with two clicks and never by accident.
+  if (selectedRow(state) === row.id) return handle(state, { type: "key", key: key("enter") });
+  selectRow(state, row.id);
   return [];
 }

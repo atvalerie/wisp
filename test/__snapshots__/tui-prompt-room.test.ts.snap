@@ -17,15 +17,15 @@ exports[`the default is a rule with no padding, and zeros give the old compact l
 
 exports[`a picker takes the status line's place under the padded prompt, with no second rule 1`] = `
 "                           │                                                                        
-                           │                                                                        
                            ├────────────────────────────────────────────────────────────────────────
                            │                                                                        
                            │ › /mo                                                                  
                            │                                                                        
                            ├────────────────────────────────────────────────────────────────────────
-                           │ Commands                                                       2 of 32 
- ───────────────────────── │   /model   model and effort                                            
- settings           ctrl+, │   /mode    permission mode                                             "
+                           │ Commands                                                       3 of 33 
+                           │   /model       model and effort                                        
+ ───────────────────────── │   /mode        permission mode                                         
+ settings           ctrl+, │   /sub-model   the model subagents run on                              "
 `;
 
 exports[`queued prompts sit above the padded box and the file list below it 1`] = `

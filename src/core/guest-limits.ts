@@ -209,6 +209,9 @@ export function capRefusal(rule: GuestRule, change: AgentChoice): string | undef
     return `effort above ${rule.effort} is outside your limits`;
   }
   if (change.ultracode === true && rule.effort) return "ultracode is outside your limits";
+  if (change.subagentModel && rule.models && !rule.models.includes(change.subagentModel)) {
+    return `${change.subagentModel.slice(0, 40)} is outside your limits`;
+  }
   return undefined;
 }
 
@@ -220,6 +223,9 @@ export function turnRefusal(rule: GuestRule, now: TurnChoice, running: number): 
   if (rule.effort && !effortWithin(now.effort, rule.effort))
     return `effort above ${rule.effort} is outside your limits: /effort`;
   if (rule.effort && now.ultracode) return "ultracode is outside your limits";
+  if (rule.models && now.subagentModel && !rule.models.includes(now.subagentModel)) {
+    return `subagents on ${now.subagentModel.slice(0, 40)} are outside your limits`;
+  }
   if (rule.sessions !== undefined && running >= rule.sessions) {
     return rule.sessions === 1 ? "one session at a time" : `${rule.sessions} sessions at a time`;
   }

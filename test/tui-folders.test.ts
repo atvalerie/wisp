@@ -63,7 +63,9 @@ test("n after a pick in the sidebar asks for a name in place, under a computer o
     { kind: "newFolder", core: "", place: { worker: "ann", cwd: "/srv/work" }, name: "site/v2" },
   ]);
   expect(state.newFolder).toBeUndefined();
-  await send(state, backend, press("down", { alt: true }));
+  // Folders with sessions come first (kb/tui-folds.md): the empty shared one is after /srv/old's session.
+  for (let i = 0; i < 4 && !(state.newCwd === "/srv/work" && !state.onComputer); i++)
+    await send(state, backend, press("down", { alt: true }));
   await typeText(state, backend, "n");
   expect(state.newFolder).toMatchObject({ place: { worker: "ann", cwd: "/srv/work" } });
   expect(state.newFolder?.computer).toBeUndefined();
@@ -76,6 +78,7 @@ test("n after a pick in the sidebar asks for a name in place, under a computer o
 test("a guest makes folders only on its own computer", async () => {
   const state = testState(100, 20);
   state.local = false;
+  state.owner = false;
   state.reach = "own";
   state.device = { id: "me1", name: "anns-pc" };
   state.newCwd = "/home/bob";
@@ -92,6 +95,7 @@ test("opened in a home folder: nothing shared, n - new folder here makes one the
   const moved: string[] = [];
   const state = testState(100, 16);
   state.local = false;
+  state.owner = false;
   state.lending = { root, refused: true, broad: true, move: (to) => moved.push(to) };
   const { backend } = fakeBackend(state);
   const s = shot(state).text;
@@ -120,6 +124,7 @@ test("/folder PATH shares another folder of this computer, and refuses one that 
   const moved: string[] = [];
   const state = testState(100, 16);
   state.local = false;
+  state.owner = false;
   state.lending = { root, move: (to) => moved.push(to) };
   const { backend } = fakeBackend(state);
   state.editor = { text: "/folder b", cursor: 9 };
@@ -158,6 +163,7 @@ test("the folder shared moves while wisp runs: a session in the old one is refus
   };
   const state = testState(100, 16);
   state.local = false;
+  state.owner = false;
   const stop = new AbortController();
   stops.push(stop);
   void lendHere(state, () => {}, state.at, "main", stop.signal, { core, keyPair, root: join(root, "a") });

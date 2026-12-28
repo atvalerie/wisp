@@ -5,7 +5,7 @@ import { ANSWER_CHOICE, DISMISS_CHOICE, type QuestionAnswer } from "../protocol.
 import * as ed from "./editor.ts";
 import { fieldView } from "./field.ts";
 import type { Line } from "./grid.ts";
-import { chord, type Key } from "./keys.ts";
+import { chord, chordKey, type Key } from "./keys.ts";
 import { editLine } from "./rename.ts";
 import { type Effect, openQuestion, openView, type State } from "./state.ts";
 import { clean, width as textWidth, truncate } from "./text.ts";
@@ -139,6 +139,30 @@ export function formKey(state: State, key: Key, effects: Effect[]): boolean {
   return true;
 }
 
+/**
+ * A click on the questions: a tab goes to that question, an option picks it as enter does (a
+ * multiple choice turns it on or off), another answer starts typing. Other clicks are their key.
+ */
+export function formClick(state: State, click: string, effects: Effect[]): boolean {
+  const open = formOf(state);
+  if (!open) return false;
+  const { question: q, form } = open;
+  const [kind, n] = click.split(":");
+  const at = Number(n);
+  if (kind === "tab" && Number.isInteger(at)) {
+    step(q, form, at - form.at);
+    return true;
+  }
+  if (kind !== "row" || !Number.isInteger(at)) return formKey(state, chordKey(click), effects);
+  const question = q.questions![form.at];
+  if (!question) return true;
+  form.row = at;
+  form.typing = false;
+  if (question.multiSelect && at < question.options.length) toggle(form, question.options[at]!.label);
+  else formKey(state, chordKey("enter"), effects);
+  return true;
+}
+
 function toggle(form: AskForm, label: string) {
   const now = form.picked[form.at]!;
   form.picked[form.at] = now.includes(label) ? now.filter((l) => l !== label) : [...now, label];
@@ -162,11 +186,17 @@ export function formLines(state: State, width: number): { lines: Line[]; cursor?
     qs.forEach((x, i) => {
       const here = i === form.at;
       tabs.push({
-        text: `${answered(form, i) ? glyphs.current : " "}${x.header || `${i + 1}`}  `,
+        text: `${answered(form, i) ? glyphs.current : " "}${x.header || `${i + 1}`}`,
         style: { fg: here ? "accent" : "textDim", bold: here },
+        click: `tab:${i}`,
       });
+      tabs.push({ text: "  " });
     });
-    tabs.push({ text: "send", style: { fg: form.at >= qs.length ? "accent" : "textDim", bold: form.at >= qs.length } });
+    tabs.push({
+      text: "send",
+      style: { fg: form.at >= qs.length ? "accent" : "textDim", bold: form.at >= qs.length },
+      click: `tab:${qs.length}`,
+    });
     lines.push(tabs);
   }
   const hint = (text: string): Line => [{ text: fit(text, width), style: { fg: "textMute" } }];
@@ -175,11 +205,22 @@ export function formLines(state: State, width: number): { lines: Line[]; cursor?
       const a = answers(q, form)[i]!;
       const said = [...a.picked, ...(a.other ? [a.other] : [])].join(", ") || "no answer yet";
       lines.push([
-        { text: fit(`${x.header || x.question}  `, Math.floor(width / 3)), style: { fg: "textDim" } },
-        { text: fit(said, width - Math.floor(width / 3) - 2), style: { fg: answered(form, i) ? "text" : "warn" } },
+        {
+          text: fit(`${x.header || x.question}  `, Math.floor(width / 3)),
+          style: { fg: "textDim" },
+          click: `tab:${i}`,
+        },
+        {
+          text: fit(said, width - Math.floor(width / 3) - 2),
+          style: { fg: answered(form, i) ? "text" : "warn" },
+          click: `tab:${i}`,
+        },
       ]);
     });
-    lines.push(hint("enter - send   shift+tab - back   esc - dismiss"));
+    lines.push([
+      { text: fit("enter - send", width), style: { fg: "textMute" }, click: "enter" },
+      { text: fit("   shift+tab - back   esc - dismiss", width - 12), style: { fg: "textMute" } },
+    ]);
     return { lines };
   }
   const question = qs[form.at]!;
@@ -194,10 +235,13 @@ export function formLines(state: State, width: number): { lines: Line[]; cursor?
     const lead = `${here ? glyphs.prompt : " "} ${mark}`;
     const label = fit(o.label, width - textWidth(lead));
     const room = width - textWidth(lead) - textWidth(label) - 2;
+    const click = `row:${i}`;
     return [
-      { text: lead, style: { fg: "accent" } },
-      { text: label, style: { fg: here ? "accent" : "text", bold: here } },
-      ...(room > 6 && o.description ? [{ text: `  ${fit(o.description, room)}`, style: { fg: "textMute" } }] : []),
+      { text: lead, style: { fg: "accent" }, click },
+      { text: label, style: { fg: here ? "accent" : "text", bold: here }, click },
+      ...(room > 6 && o.description
+        ? [{ text: `  ${fit(o.description, room)}`, style: { fg: "textMute" }, click }]
+        : []),
     ];
   });
   const typed = form.other[form.at]!;
@@ -205,11 +249,12 @@ export function formLines(state: State, width: number): { lines: Line[]; cursor?
   const lead = `${otherHere ? glyphs.prompt : " "} `;
   // Scrolled, not wrapped: a taller row would push the options out of a short panel.
   const field = fieldView(typed, Math.max(4, width - textWidth(lead)), glyphs.ellipsis);
+  const other = `row:${question.options.length}`;
   rows.push([
-    { text: lead, style: { fg: "accent" } },
+    { text: lead, style: { fg: "accent" }, click: other },
     ...(typed.text || form.typing
-      ? field.spans
-      : [{ text: "another answer", style: { fg: otherHere ? "accent" : "textMute" } }]),
+      ? field.spans.map((s) => ({ ...s, click: other }))
+      : [{ text: "another answer", style: { fg: otherHere ? "accent" : "textMute" }, click: other }]),
   ]);
   // A short terminal shows as many rows as leave the conversation its least, around the cursor.
   const room = Math.max(2, state.size.height - 14);

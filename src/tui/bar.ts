@@ -14,6 +14,7 @@ export const BAR_STOPS: Partial<Record<Segment, PanelKind>> = {
   mode: "mode",
   changes: "changes",
   subagents: "subagents",
+  background: "background",
 };
 
 /** The stops shown now, left to right. A pill given way or hidden is not one. */

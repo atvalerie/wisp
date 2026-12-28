@@ -2,9 +2,9 @@
 
 exports[`/model and enter opens the model picker under the prompt, the current one marked and selected 1`] = `
 " this machine  (here)      │  ada  hello
+   ~/x                     │
+     ▌ tidy                │ Hi.
    ~/Projects/wisp         │
-   ~/x                     │ Hi.
-     ▌ tidy                │
                            │ 0.9s   3 in  5 out   $0.0010
                            │
                            │
@@ -29,9 +29,9 @@ exports[`/model and enter opens the model picker under the prompt, the current o
 
 exports[`typing filters the list, the prompt comes back after 1`] = `
 " this machine  (here)      │  ada  hello
+   ~/x                     │
+     ▌ tidy                │ Hi.
    ~/Projects/wisp         │
-   ~/x                     │ Hi.
-     ▌ tidy                │
                            │ 0.9s   3 in  5 out   $0.0010
                            │
                            │
@@ -56,9 +56,9 @@ exports[`typing filters the list, the prompt comes back after 1`] = `
 
 exports[`typing / lists wisp's commands, then the backend's; enter runs ours and inserts theirs 1`] = `
 " this machine  (here)      │  ada  hello
+   ~/x                     │
+     ▌ tidy                │ Hi.
    ~/Projects/wisp         │
-   ~/x                     │ Hi.
-     ▌ tidy                │
                            │ 0.9s   3 in  5 out   $0.0010
                            │
                            │
@@ -73,12 +73,12 @@ exports[`typing / lists wisp's commands, then the backend's; enter runs ours and
                            │ Commands
                            │   /model       model and effort
                            │   /effort      effort and ultracode
+                           │   /sub-model   the model subagents run on
                            │   /mode        permission mode
                            │   /profile     account
                            │   /rename      rename the session
-                           │   /new         new session here
- ───────────────────────── │   /join        join with an invite
- settings           ctrl+, │   /invite      invite a guest or your own computer"
+ ───────────────────────── │   /new         new session here
+ settings           ctrl+, │   /join        join with an invite"
 `;
 
 exports[`the picker on a narrow terminal, capped in height and scrolled to the selection 1`] = `
@@ -94,8 +94,8 @@ exports[`the picker on a narrow terminal, capped in height and scrolled to the s
  › /
 ────────────────────────────────────────
  Commands
-   /profile     account
-   /rename      rename the session"
+   /mode        permission mode
+   /profile     account"
 `;
 
 exports[`leaving plan mode shows the plan as Markdown and asks to approve it or keep planning 1`] = `

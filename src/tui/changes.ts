@@ -32,7 +32,7 @@ export function changesRows(state: State): PanelRow[] {
 export function showChange(state: State, path: string) {
   const view = openView(state);
   const file = changedFiles(view).find((f) => f.path === path);
-  if (!view || !file) return;
+  if (!view || !file?.call) return;
   view.expanded.add(file.call);
   const { rows } = transcriptWindow(state, geometry(state));
   const at = rows.findIndex((r) => r.target === file.call);

@@ -40,6 +40,7 @@ function folders() {
 function guest(f: ReturnType<typeof folders>) {
   const state = testState(110, 20);
   state.local = false;
+  state.owner = false;
   state.reach = "own";
   state.device = { id: "d1", name: "box" };
   const lent = new Lent(f.app);

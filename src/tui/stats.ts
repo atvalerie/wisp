@@ -68,7 +68,7 @@ export function statsRows(
 
 /** From a person's row at the core's machine, that device's limits on the devices screen. */
 export function statsLimits(state: State, row: PanelRow | undefined, effects: Effect[]): boolean {
-  if (!state.local || !row?.device) return false;
+  if (!state.owner || !row?.device) return false;
   openDevices(state, effects);
   state.devicesView!.selected = `device.${row.device}`;
   startLimits(state, { id: row.device, name: row.label });

@@ -104,6 +104,7 @@ test("a pool's page makes an invite that joins the pool, shown with the pool's n
 test("/share lists a guest's pools and shares the open session", async () => {
   const state = testState(100, 20);
   state.local = false;
+  state.owner = false;
   state.reach = "own";
   const { backend } = fakeBackend(state);
   opened(state, session("s1", "/srv/ann/app", "app", 1));
@@ -175,6 +176,7 @@ test("shared sessions are listed under their pool above the computers, not in th
 test("a guest's sidebar lists sessions shared from the owner's computer and another guest's under the pool", () => {
   const state = testState(100, 24);
   state.local = false;
+  state.owner = false;
   state.reach = "own";
   state.core = "paws";
   state.device = { id: "me1", name: "anns-pc" };

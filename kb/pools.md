@@ -1,10 +1,10 @@
 ---
 anchors: [src/core/pools.ts#Pools, src/core/reach.ts#seesSession, src/core/session.ts#Session.memberRefusal, src/core/handler.ts#handle]
-date: 2026-12-23
+date: 2026-12-26
 ---
 # A pool is a group of guests who open the sessions shared with it
 
-`pools.json` holds pools the core's machine makes: a name, member devices, accounts and a share.
+`pools.json` holds pools the owner's own devices make (kb/owner-devices.md): a name, member devices, accounts and a share.
 `share_session` puts a session in one pool, from the core's machine, a device of full access, or a
 guest for its own session and a pool it is in. A member then lists, opens and prompts it
 (`shared` in `OWN_RULES`), but answers no asks and changes no mode, title aside. Its prompt runs only

@@ -118,6 +118,9 @@ export function devicesScreen(state: WebState): Child[] {
           ),
         ),
       ),
+    view.core === state.core &&
+      state.welcome?.owner &&
+      h("button", { class: "primary", "data-invite": "1", text: "Invite someone" }),
     h("button", { "data-go": "cores", text: "Back" }),
   ];
 }

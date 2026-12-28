@@ -1,6 +1,6 @@
 ---
 anchors: [src/core/claude-worker.ts#workerAgents]
-date: 2026-12-13
+date: 2026-12-28
 ---
 # A worker session's subagents have the wisp tools only
 

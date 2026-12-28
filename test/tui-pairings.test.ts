@@ -8,6 +8,7 @@ import { fakeBackend, press, send, sessionState, typeText } from "./support/tui-
 function paired() {
   const state = sessionState(120, 30);
   state.local = false;
+  state.owner = false;
   state.core = "nook";
   state.connection = { state: "connected" };
   state.reach = "own";
@@ -62,6 +63,7 @@ test("the only computer removed this device: the sidebar and the main pane say s
   const state = sessionState(100, 20);
   const { backend } = fakeBackend(state);
   state.local = false;
+  state.owner = false;
   state.core = "nook";
   state.open = undefined;
   state.connection = { state: "removed", reason: "nook removed this device", retryAt: state.now + 60_000 };
@@ -73,10 +75,11 @@ test("the only computer removed this device: the sidebar and the main pane say s
   expect(handle(state, press("f"))).toEqual([{ kind: "forgetCore", name: "nook" }]);
 });
 
-test("a device away from the computer that runs the agents is not offered /invite, and typed it answers in one sentence", async () => {
+test("a device that may not approve is not offered /invite, and typed it answers in one sentence", async () => {
   const state = sessionState(100, 20);
   const { backend } = fakeBackend(state);
   state.local = false;
+  state.owner = false;
   state.core = "nook";
   await typeText(state, backend, "/");
   const offered = state.panel!.rows!.map((r) => r.label);
@@ -86,4 +89,18 @@ test("a device away from the computer that runs the agents is not offered /invit
   state.editor = { text: "/invite", cursor: 7 };
   await send(state, backend, press("enter"));
   expect(state.notice?.text).toBe("invites are made on nook");
+});
+
+test("the owner's approver laptop, away from the computer that runs the agents, makes invites", async () => {
+  const state = sessionState(100, 20);
+  const { backend } = fakeBackend(state);
+  state.local = false;
+  state.owner = true;
+  state.core = "nook";
+  await typeText(state, backend, "/");
+  expect(state.panel!.rows!.map((r) => r.label)).toContain("/invite");
+  state.panel = undefined;
+  state.editor = { text: "/invite", cursor: 7 };
+  await send(state, backend, press("enter"));
+  expect((state.panel as { kind?: string } | undefined)?.kind).toBe("invite");
 });

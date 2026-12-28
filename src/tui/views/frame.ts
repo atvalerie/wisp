@@ -5,6 +5,7 @@ import { nameOf } from "../cores.ts";
 import { type Action, DESCRIPTIONS } from "../defaults.ts";
 import { draftRows } from "../drafts.ts";
 import { fieldView } from "../field.ts";
+import { foldKey } from "../folds.ts";
 import { Grid, type Line } from "../grid.ts";
 import { drawJoin } from "../join-view.ts";
 import { type Box, idColor, placeholder } from "../kitty.ts";
@@ -219,6 +220,7 @@ export function viewCtx(state: State, view: SessionView): Ctx {
     account: accountOf(state, view.transcript),
     speaker: (turn) => view.transcript.speaker(turn),
     side: view.side?.sub,
+    ...(view.staging ? { loadingEarlier: true } : {}),
   };
 }
 
@@ -288,10 +290,9 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
     empty(state, grid, g, images);
   } else {
     if (!g.side?.full && !g.notes?.full) {
-      const { rows, top, newBelow } = transcriptWindow(state, g);
+      const { rows, top } = transcriptWindow(state, g);
       paintRows(grid, rows, top, g.pane, images);
       if (state.selection) lightSelection(state.selection, grid, top, g.pane);
-      if (newBelow) newBelowMark(grid, g.pane, glyphs.newBelow);
     }
     if (g.side) drawSide(state, grid, g, images, rule);
   }
@@ -310,6 +311,8 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
   const mainX = g.prompt.x - 1;
   const mainW = g.prompt.width + 2;
   rule(mainX, g.promptTop - 1, mainW, glyphs.rule);
+  const below = newBelowAt(state, g);
+  if (below) grid.put(below.x, below.y, below.text, { fg: "accent", bold: true });
   if (g.promptRule !== undefined) rule(mainX, g.promptRule, mainW, glyphs.rule);
   const box = promptBox(state, g.prompt.width);
   box.lines.forEach((line, y) => {
@@ -352,6 +355,18 @@ function lightSelection(sel: Selection, grid: Grid, top: number, pane: Rect) {
     const to = Math.min(cols.to, pane.width);
     for (let x = cols.from; x < to; x++) grid.bg[(pane.y + y) * grid.width + pane.x + x] = "selection";
   }
+}
+
+/**
+ * Where the transcript says text arrived below while it is scrolled up: in the middle of the rule
+ * over the prompt box, where the eye goes to type. A click on it goes to the end (mouse.ts).
+ */
+export function newBelowAt(state: State, g: Geometry): { x: number; y: number; text: string } | undefined {
+  if (!openView(state) || shut(state) || g.side?.full || g.notes?.full) return undefined;
+  if (!transcriptWindow(state, g).newBelow) return undefined;
+  const text = ` ${state.settings.glyphs.newBelow} new below `;
+  const x = g.prompt.x - 1 + Math.max(0, Math.floor((g.prompt.width + 2 - Bun.stringWidth(text)) / 2));
+  return { x, y: g.promptTop - 1, text };
 }
 
 function newBelowMark(grid: Grid, box: Rect, glyph: string) {
@@ -410,6 +425,10 @@ function empty(state: State, grid: Grid, g: Geometry, images: Map<number, Box>) 
     lines.push([{ text: `${keys.send[0] ?? "enter"} - start one in ${where}${shared}`, style: { fg: "textMute" } }]);
     if (state.placeFocus) {
       const hints = [`${keys.newFolder[0] ?? ""} - new folder`];
+      if (!state.onComputer && state.newPool === undefined) {
+        const place = { ...(state.newWorker ? { worker: state.newWorker } : {}), cwd: state.newCwd };
+        hints.push(`${keys.foldFolder[0] ?? ""} - ${state.folded.has(foldKey(state, place)) ? "open" : "fold"}`);
+      }
       if (lendsPicked(state)) hints.push(`${keys.addFolder[0] ?? ""} - add folder`);
       if (lendsPicked(state) && state.newCwd !== state.lending?.root) {
         hints.push(`${keys.removeFolder[0] ?? ""} - remove folder`);

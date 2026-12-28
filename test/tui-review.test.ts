@@ -241,7 +241,7 @@ test("a code block's rule on the last pane row does not join the separator under
       text: `\`\`\`\n${Array.from({ length: 30 }, (_, i) => `code ${i}`).join("\n")}\n\`\`\``,
     },
   ]);
-  state.views.get("s1")!.scroll = { follow: false, top: 5, seen: 0 };
+  state.views.get("s1")!.scroll = { follow: false, top: 5, seen: Number.MAX_SAFE_INTEGER };
   const g = geometry(state);
   const rows = shot(state).grid.rows();
   expect(rows[g.pane.height - 1]).toContain("│ code");

@@ -21,6 +21,7 @@ const SERVERS: McpServerInfo[] = [
 function lending(): State {
   const state = testState(110, 24);
   state.local = false;
+  state.owner = false;
   state.reach = "own";
   state.device = { id: "d1", name: "box" };
   workersArrived(state, {
@@ -45,6 +46,7 @@ function core(servers: McpServerInfo[]) {
 test("a client elsewhere that lends nothing gets one short line", () => {
   const away = testState(110, 24);
   away.local = false;
+  away.owner = false;
   const effects: Effect[] = [];
   openMcp(away, effects);
   expect(away.notice?.text).toBe("this computer lends no folder now");

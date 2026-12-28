@@ -124,6 +124,7 @@ test("away from the core's machine, l on a person's row does nothing", async () 
   const state = sessionState(140, 24);
   const { backend } = fakeBackend(state);
   state.local = false;
+  state.owner = false;
   const stats: Stats = { people: [STATS.people[0]!, { ...STATS.people[1]!, who: "bo" }], accounts: [] };
   const c = { request: async () => ({ type: "stats", ...stats }) } as unknown as Connection;
   openStats(state, []);

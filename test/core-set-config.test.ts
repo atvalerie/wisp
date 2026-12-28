@@ -73,7 +73,7 @@ test("set_config refuses what the core does not own, and values it cannot use", 
 });
 
 test("a remote device may set [agent] and labels, never folders, [remote] or removals", () => {
-  const remote = { local: false, allowBypass: false, profiles: ["default", "work"] };
+  const remote = { local: false, owner: false, allowBypass: false, profiles: ["default", "work"] };
   expect(editProblem({ table: "agent", key: "model", value: "opus" }, remote)).toBeUndefined();
   expect(editProblem({ table: "profiles.work", key: "label", value: "W" }, remote)).toBeUndefined();
   for (const edit of [
@@ -84,11 +84,11 @@ test("a remote device may set [agent] and labels, never folders, [remote] or rem
     { table: "profiles.fw", key: "gateway", value: "nexus" },
   ] as const)
     expect(editProblem(edit, remote)?.code).toBe("local_only");
-  const here = { ...remote, local: true };
+  const here = { ...remote, local: true, owner: true };
   expect(editProblem({ table: "profiles.fw", key: "gateway", value: "nexus" }, here)).toBeUndefined();
   expect(editProblem({ table: "profiles.fw", key: "gateway", value: "other" }, here)?.code).toBe("bad_request");
   expect(
-    editProblem({ table: "remote", key: "listen", value: "[::1]:7000" }, { ...remote, local: true }),
+    editProblem({ table: "remote", key: "listen", value: "[::1]:7000" }, { ...remote, local: true, owner: true }),
   ).toBeUndefined();
 });
 
@@ -120,14 +120,18 @@ test("set_config with edits checks the whole list, writes once and reloads once"
 });
 
 test("a remote device's list is refused whole when one edit in it is local only", () => {
-  const remote = { local: false, allowBypass: false, profiles: ["default"] };
+  const remote = { local: false, owner: false, allowBypass: false, profiles: ["default"] };
   const model = { table: "agent", key: "model", value: "opus" } as const;
   expect(editsProblem([model, { table: "agent", key: "effort", value: "high" }], remote)).toBeUndefined();
   expect(editsProblem([model, { table: "remote", key: "listen", value: "0.0.0.0:7000" }], remote)?.code).toBe(
     "local_only",
   );
   expect(
-    editsProblem([model, { table: "remote", key: "listen", value: "[::1]:7000" }], { ...remote, local: true }),
+    editsProblem([model, { table: "remote", key: "listen", value: "[::1]:7000" }], {
+      ...remote,
+      local: true,
+      owner: true,
+    }),
   ).toBeUndefined();
   expect(editsProblem(Array(33).fill(model), remote)?.code).toBe("bad_request");
 });

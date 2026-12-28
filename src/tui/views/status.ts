@@ -3,6 +3,7 @@ import type { AgentView } from "../../client/transcript.ts";
 import { runningSubagents } from "../../client/transcript.ts";
 import type { LimitWindow, StandingWindow } from "../../protocol.ts";
 import { profileLabel } from "../accounts.ts";
+import { backgroundTasks } from "../background.ts";
 import { changeTotals } from "../changes.ts";
 import type { Segment } from "../defaults.ts";
 import type { Line, Span } from "../grid.ts";
@@ -141,6 +142,11 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
           { text: ` ${glyphs.minus}${totals.removed}`, style: { fg: "diffRemoved" } },
         ],
       ];
+    }
+    case "background": {
+      const n = backgroundTasks(state).length;
+      if (!n) return [];
+      return [[{ text: `${n} in background`, style: { fg: "accent2" } }]];
     }
     case "subagents": {
       const n = view ? runningSubagents(view.transcript.turns.flatMap((t) => t.items)).length : 0;

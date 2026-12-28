@@ -471,6 +471,8 @@ export function codexDriver(ctx: DriverContext, options: CodexOptions): Driver {
   async function configure(change: AgentChoice): Promise<AgentChoice> {
     const { model, effort, mode: wanted } = change;
     if (change.ultracode) throw new Error("ultracode is Claude Code's own: Codex has no such setting");
+    if (change.subagentModel !== undefined)
+      throw new Error("a subagent model is Claude Code's own: Codex has no such setting");
     if (wanted !== undefined && !modes.some((m) => m.id === wanted)) {
       if (wanted === BYPASS) throw new Error("yolo is off on this core");
       throw new Error(`mode must be one of ${modes.map((m) => m.id).join(" ")}`);

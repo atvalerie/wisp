@@ -2,9 +2,9 @@
 
 exports[`each response ends with its account's label, dim, after its time and cost 1`] = `
 " this machine  (here)      │ Hi.
+   ~/x                     │
+     ▌ tidy                │ 0.9s   3 in  5 out   $0.0010
    ~/Projects/wisp         │
-   ~/x                     │ 0.9s   3 in  5 out   $0.0010
-     ▌ tidy                │
                            │  ada  first
                            │
                            │ Done.

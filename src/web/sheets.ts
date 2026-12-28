@@ -1,4 +1,5 @@
 import { accountKind, profileLabel } from "../client/accounts.ts";
+import { BACKGROUND_TITLE, backgroundOf, taskKind, taskRow } from "../client/background.ts";
 import { changedFiles } from "../client/changes.ts";
 import { subagentList } from "../client/subagents.ts";
 import { type AgentView, type Item, inner } from "../client/transcript.ts";
@@ -16,6 +17,9 @@ export function onWorker(state: WebState): boolean {
   const view = state.open ? state.views.get(state.open) : undefined;
   return !!(view?.transcript.worker ?? state.sessions.find((s) => s.id === state.open)?.worker);
 }
+
+/** The subagent model sheet's first row: the agent's own model, which clears the choice. */
+export const SAME_MODEL = "same";
 
 /** Accounts are listed by label only. */
 export function sheetFor(kind: Sheet["kind"], options: AgentOptions, state: WebState, model?: string): Sheet {
@@ -53,6 +57,17 @@ export function sheetFor(kind: Sheet["kind"], options: AgentOptions, state: WebS
                 detail: "agent workflows, uses much more of the plan",
               },
             ]),
+      ],
+    };
+  }
+  if (kind === "subagentModel") {
+    const own = a?.modelName ?? a?.model;
+    return {
+      title: "Subagent model",
+      kind,
+      options: [
+        { id: SAME_MODEL, label: "Same as the agent", ...(own ? { detail: own } : {}), current: !a?.subagentModel },
+        ...options.models.map((m) => ({ id: m.id, label: m.name, current: m.id === a?.subagentModel })),
       ],
     };
   }
@@ -130,6 +145,19 @@ export function subagentPath(state: WebState, id: string): string[] {
   );
 }
 
+/** The open session's background tasks: picking one stops it. */
+export function backgroundSheet(state: WebState): Sheet {
+  return {
+    title: BACKGROUND_TITLE,
+    kind: "background",
+    options: backgroundOf(state.sessions.find((s) => s.id === state.open)).map(({ agent, task }) => ({
+      id: taskRow(agent, task.id),
+      label: task.description || task.id,
+      detail: taskKind(task.kind),
+    })),
+  };
+}
+
 /** The changed files as a picker: picking one opens its last call and scrolls to it. */
 export function changesSheet(state: WebState): Sheet {
   const view = state.open ? state.views.get(state.open) : undefined;
@@ -137,7 +165,7 @@ export function changesSheet(state: WebState): Sheet {
     title: "Changes",
     kind: "changes",
     options: changedFiles(view?.transcript.turns ?? []).map((f) => ({
-      id: f.call,
+      id: f.call || f.path,
       label: f.path,
       detail: `+${f.added} −${f.removed}`,
     })),

@@ -69,7 +69,7 @@ function reachRows(state: State, withJoin: boolean): SettingRow[] {
     line: [{ text: `  ${state.settings.glyphs.plus} pairing ticket`, style: { fg: "text" } }],
     hint: "enter - new ticket",
   });
-  if (state.local) {
+  if (state.owner) {
     rows.push({
       id: "workerTicket",
       act: { kind: "keys" },
@@ -158,6 +158,8 @@ function deviceRow(state: State, d: Device): SettingRow {
     hints.push(`${keys.toggleApprover[0] ?? ""} - ${d.approver ? "stop approving" : "let approve"}`);
     hints.push(`${keys.toggleWorker[0] ?? ""} - ${d.worker ? "stop sharing" : "let share folders"}`);
     hints.push(`${keys.toggleReach[0] ?? ""} - ${d.reach === "own" ? "make mine" : "make a guest"}`);
+  }
+  if (state.owner) {
     if (d.reach === "own") hints.push(`${keys.note[0] ?? ""} - note`);
     if (d.reach === "own") hints.push(`${keys.guestAccounts[0] ?? ""} - accounts`);
     hints.push(`${keys.guestLimits[0] ?? ""} - limits`);
@@ -224,7 +226,20 @@ export function devicesTop(state: State, rows: SettingRow[], height: number): nu
   return Math.max(0, Math.min(state.devicesView!.top, rows.length - height));
 }
 
-function selectedRow(state: State): string | undefined {
+/** Selects the row `id` names, on the page shown: what a click on a row does. */
+export function selectRow(state: State, id: string) {
+  const view = state.devicesView!;
+  const n = Number(id.slice(id.lastIndexOf(".") + 1));
+  if (view.introduce) {
+    const at = view.introduce.rows.findIndex((r) => `intro.${r.key}` === id);
+    if (at !== -1) view.introduce.selected = at;
+  } else if (view.accounts && id.startsWith("account.")) view.accounts.selected = n;
+  else if (view.limits && id.startsWith("limit.")) view.limits.selected = n;
+  else if (view.pool && id.startsWith("pool.item.")) view.pool.selected = n;
+  else if (!view.introduce && !view.accounts && !view.limits && !view.pool) view.selected = id;
+}
+
+export function selectedRow(state: State): string | undefined {
   const view = state.devicesView!;
   if (view.introduce) return `intro.${view.introduce.rows[view.introduce.selected]?.key}`;
   if (view.accounts) return `account.${view.accounts.selected}`;

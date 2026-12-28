@@ -7,6 +7,7 @@ import { isCurrent } from "./cores.ts";
 import { effortRows } from "./effort.ts";
 import { DEFAULT_EFFORT, shownRows, slashRows } from "./panel.ts";
 import { type Effect, modesOf, notice, openAgent, type PanelRow, pickerAgent, type State, withYolo } from "./state.ts";
+import { readableModel } from "./views/parts.ts";
 
 /** Runs the pickers' effects. `session` creates the session when there is none, since choices are per session. */
 export async function runPicker(
@@ -40,6 +41,7 @@ export async function runPicker(
     if (change.addFolder !== undefined || change.removeFolder !== undefined) what = "folders";
     else if (change.profile !== undefined) what = "profile";
     else if (change.ultracode !== undefined) what = "ultracode";
+    else if (change.subagentModel !== undefined) what = "subagent model";
     else if (change.mode !== undefined) what = "mode";
     else if (change.model !== undefined) what = "model";
     if (error instanceof CoreError && error.code === "turn_running") {
@@ -63,6 +65,8 @@ function fill(state: State, choices: Choices) {
     panel.rows = profileRows(state);
   } else if (panel.kind === "effort") {
     panel.rows = effortRows(state, choices.models);
+  } else if (panel.kind === "subagentModel") {
+    panel.rows = subagentModelRows(choices.models, agent);
   } else if (panel.kind === "mode") {
     panel.rows = withYolo(state, choices.modes).map((m) => ({
       id: m.id,
@@ -79,6 +83,25 @@ function fill(state: State, choices: Choices) {
       0,
       shownRows(state).findIndex((r) => r.current),
     );
+}
+
+/** "Same as the agent" first, then the models, the one subagents run on now marked. */
+export function subagentModelRows(models: ModelOption[], agent: Partial<AgentView> | undefined): PanelRow[] {
+  const chosen = agent?.subagentModel;
+  const rows = modelRows(models, chosen ? { model: chosen } : undefined).map(({ efforts: _, ...row }) => row);
+  const own = agent?.modelName ?? (agent?.model ? readableModel(agent.model) : undefined);
+  return [
+    { id: SAME_MODEL, label: "Same as the agent", ...(own ? { description: own } : {}), current: !chosen },
+    ...rows,
+  ];
+}
+
+export const SAME_MODEL = "same";
+
+export function chooseSubagentModel(state: State, row: PanelRow, effects: Effect[]) {
+  if (row.current) return notice(state, `${row.label} is already in use`);
+  const subagentModel = row.id === SAME_MODEL ? null : row.id;
+  effects.push({ kind: "configure", change: { subagentModel }, label: `subagents: ${row.label}` });
 }
 
 /** The core's profiles, the agent's marked, one that cannot be used dimmed with the reason. */

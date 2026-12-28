@@ -61,7 +61,9 @@ export type PanelKind =
   | "effort"
   | "stats"
   | "share"
-  | "rewind";
+  | "rewind"
+  | "background"
+  | "subagentModel";
 
 /** A row of the picker: `action` runs a wisp command, otherwise `id` is what is chosen. */
 export type PanelRow = {
@@ -135,14 +137,18 @@ export type Effect =
   | { kind: "cancel"; session: SessionId }
   | { kind: "answer"; session: SessionId; ask: AskId; choice: string; answers?: QuestionAnswer[] }
   | { kind: "open"; session: SessionId }
+  /** Load the outlined turns before the whole ones (kb/attach-outline.md). */
+  | { kind: "earlier"; session: SessionId }
   | { kind: "rename"; session: SessionId; title: string }
   | { kind: "copy"; text: string }
   | { kind: "openFile"; path: string }
   | { kind: "saveSizes" }
+  | { kind: "saveFolds" }
   | { kind: "load"; panel: PanelKind }
   | { kind: "configure"; change: Change; label: string }
   | { kind: "cycleMode" }
   | { kind: "unqueue"; session: SessionId; queued: string }
+  | { kind: "stopTask"; session: SessionId; agent: string; task: string }
   | { kind: "runQueue"; session: SessionId }
   | { kind: "listFiles"; query: string }
   | { kind: "archive"; session: SessionId; archived: boolean }

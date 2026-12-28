@@ -1,5 +1,7 @@
+import { BACKGROUND_TITLE } from "../client/background.ts";
 import type { ConfigEdit } from "../config-edit.ts";
 import type { Change } from "./backend.ts";
+import { backgroundRows, stopTask } from "./background.ts";
 import { changesRows, showChange } from "./changes.ts";
 import { configWrites } from "./config-owner.ts";
 import type { Action } from "./defaults.ts";
@@ -13,7 +15,7 @@ import { mcpChoose, mcpKey } from "./mcp-panel.ts";
 import { dismissMention, insertMention } from "./mentions.ts";
 import { noteRows } from "./note.ts";
 import { openOverview, overviewKey, overviewRows, showSubagent } from "./overview.ts";
-import { profileRows } from "./pickers.ts";
+import { chooseSubagentModel, profileRows } from "./pickers.ts";
 import { offered } from "./reach.ts";
 import { chooseRewind } from "./rewind.ts";
 import { chooseShare, shareRows } from "./share.ts";
@@ -45,6 +47,8 @@ const TITLES: Record<PanelKind, string> = {
   stats: "Stats",
   share: "Share with",
   rewind: "Rewind",
+  background: BACKGROUND_TITLE,
+  subagentModel: "Subagent model",
 };
 
 /** Opens a picker under the prompt box. The prompt is kept and becomes the filter until it closes. */
@@ -64,6 +68,7 @@ export function openPanel(state: State, kind: PanelKind, effects: Effect[], defa
   else if (kind === "update") rows = updateRows(state.launch);
   else if (kind === "changelog") rows = changelogRows();
   else if (kind === "share") rows = shareRows(state);
+  else if (kind === "background") rows = backgroundRows(state);
   state.panel = {
     kind,
     title:
@@ -75,7 +80,14 @@ export function openPanel(state: State, kind: PanelKind, effects: Effect[], defa
     ...(defaults ? { defaults } : {}),
   };
   if (kind === "profile") state.panel.rows = profileRows(state);
-  if (kind === "model" || kind === "effort" || kind === "mode" || kind === "profile" || kind === "slash") {
+  if (
+    kind === "model" ||
+    kind === "effort" ||
+    kind === "mode" ||
+    kind === "profile" ||
+    kind === "slash" ||
+    kind === "subagentModel"
+  ) {
     effects.push({ kind: "load", panel: kind });
   }
   if (kind === "profile")
@@ -212,6 +224,8 @@ export function choose(
   closePanel(state);
   if (panel.kind === "files") return insertMention(state, row, effects);
   if (panel.kind === "changes") return showChange(state, row.id);
+  if (panel.kind === "background") return stopTask(state, row, effects);
+  if (panel.kind === "subagentModel") return chooseSubagentModel(state, row, effects);
   if (panel.kind === "arrivals") return copyArrival(state, row, effects);
   if (panel.kind === "update") return void effects.push({ kind: "update" });
   if (panel.kind === "changelog" || panel.kind === "stats") return;

@@ -3,7 +3,7 @@ import { idleCompactProblem, limitsEveryProblem, messageCapProblem, REMOTE_KEYS,
 import { BACKENDS, DEFAULT_PROFILE, GATEWAYS, isBackend } from "./profiles.ts";
 
 /** What a `set_config` may change, by whom: a client elsewhere may set `[agent]` and profile labels only. */
-export type EditRights = { local: boolean; allowBypass: boolean; profiles: string[] };
+export type EditRights = { local: boolean; owner: boolean; allowBypass: boolean; profiles: string[] };
 
 const AGENT_NAMES = new Set(["model", "effort", "mode", "profile"]);
 /** The other `[agent]` keys, which may be unset. */
@@ -18,7 +18,7 @@ const AGENT_OTHER = new Set([
 
 /**
  * Why the core will not write `edit`, or undefined when it will. Paths and the remote listener are
- * the core machine's business, so only a local client may set them.
+ * the owner's business, so only the owner's own devices set them. The listener stays the core machine's.
  */
 export function editProblem(
   edit: ConfigEdit,
@@ -26,6 +26,7 @@ export function editProblem(
 ): { code: "bad_request" | "local_only"; message: string } | undefined {
   const bad = (message: string) => ({ code: "bad_request" as const, message });
   const local = (message: string) => (rights.local ? undefined : { code: "local_only" as const, message });
+  const owner = (message: string) => (rights.owner ? undefined : { code: "local_only" as const, message });
   if (typeof edit !== "object" || edit === null || typeof edit.table !== "string") {
     return bad("set_config needs an edit with a table");
   }
@@ -35,7 +36,7 @@ export function editProblem(
     const name = profileName(edit.table);
     if (name === undefined) return bad("only a [profiles.<name>] table can be removed");
     if (name === DEFAULT_PROFILE) return bad("the default profile is built in and cannot be removed");
-    return local("only a client on the core's machine may remove a profile");
+    return owner("only your own devices may remove a profile");
   }
   if (typeof edit.key !== "string" || !edit.key) return bad("set_config needs a key");
   if (!unset && !("value" in edit)) return bad("set_config needs a value, unset or drop");
@@ -96,17 +97,17 @@ export function editProblem(
   }
   if (edit.key === "agent") {
     if (!unset && !isBackend(value)) return bad(`profiles.${name}.agent should be one of ${BACKENDS.join(" ")}`);
-    return local("only a client on the core's machine may set a profile's agent");
+    return owner("only your own devices may set a profile's agent");
   }
   if (edit.key === "gateway") {
     if (!unset && !GATEWAYS.includes(value as never)) {
       return bad(`profiles.${name}.gateway should be one of ${GATEWAYS.join(" ")}`);
     }
-    return local("only a client on the core's machine may set a profile's gateway");
+    return owner("only your own devices may set a profile's gateway");
   }
   if (unset) return bad(`profiles.${name} needs dir: remove the profile instead`);
   if (typeof value !== "string" || !value) return bad(`profiles.${name}.dir should be a path`);
-  return local("only a client on the core's machine may set a profile's folder");
+  return owner("only your own devices may set a profile's folder");
 }
 
 /**

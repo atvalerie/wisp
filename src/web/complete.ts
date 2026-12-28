@@ -6,12 +6,21 @@ import { type Child, h } from "./dom.ts";
 import type { Completion, WebState } from "./state.ts";
 
 /**
- * The terminal's commands the page runs, by name. Left out: `/invite`, made only on the computer that
- * runs the agent, `/settings`, which edits its config file, `/folder`, since a browser has no folder
- * to lend, and `/quit` and `/exit`, since a tab is closed instead.
+ * The terminal's commands the page runs, by name. Left out: `/settings`, the terminal's own screen,
+ * `/folder` and `/send`, since a browser has no folder to lend, `/update`, run where the core is, and
+ * `/quit` and `/exit`, since a tab is closed instead.
  */
 export const WEB_COMMANDS = new Set([
   "/model",
+  "/effort",
+  "/sub-model",
+  "/invite",
+  "/share",
+  "/add-dir",
+  "/mcp",
+  "/stats",
+  "/rewind",
+  "/id",
   "/mode",
   "/profile",
   "/rename",
@@ -35,7 +44,22 @@ function offered(state: WebState, name: string): boolean {
   const guest = ownCore(state);
   if (name === "/devices" || name === "/profile") return !guest && (name !== "/profile" || state.profiles.length > 1);
   if (name === "/note") return guest && !!state.note;
-  if (["/new", "/clear", "/rename", "/changes", "/archive", "/delete"].includes(name)) return !!state.open;
+  if (name === "/invite") return !!state.welcome?.owner;
+  if (name === "/mcp" || name === "/add-dir") return !!state.welcome?.owner && !!state.open;
+  const session = [
+    "/new",
+    "/clear",
+    "/rename",
+    "/changes",
+    "/archive",
+    "/delete",
+    "/effort",
+    "/sub-model",
+    "/share",
+    "/rewind",
+    "/id",
+  ];
+  if (session.includes(name)) return !!state.open;
   return true;
 }
 

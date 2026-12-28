@@ -1,4 +1,5 @@
 import { agentName } from "../../client/accounts.ts";
+import { earlierText } from "../../client/earlier.ts";
 import { compactedHow, linkedText, peerHead, rewoundText } from "../../client/landmarks.ts";
 import type { Item, Subagent, Transcript, Turn } from "../../client/transcript.ts";
 import { sizeText } from "../../files/names.ts";
@@ -39,6 +40,8 @@ export type Ctx = {
   side?: string;
   /** The turn drawn has ended: a subagent still running there runs in the background. */
   turnEnded?: boolean;
+  /** The outlined turns are being loaded whole. */
+  loadingEarlier?: boolean;
   /** Each subagent's description by id, for saying who asks. */
   subagentNames?: Map<string, string>;
   /** The account label a turn's response is shown with, if responses are labelled. */
@@ -48,6 +51,9 @@ export type Ctx = {
 };
 
 export type Push = (line: Line, extra?: Partial<Row>) => void;
+
+/** The target of the row standing for outlined turns. */
+export const EARLIER = "earlier";
 
 const cache = new WeakMap<object, { key: string; settings: Settings; rows: Row[] }>();
 
@@ -67,7 +73,13 @@ export function transcriptRows(t: Transcript, ctx: Ctx, width: number): Row[] {
   const leading = (ctx.marks ?? []).filter((c) => c.turn === -1);
   for (const c of leading) rows.push(...markRows(c, width, ctx.settings.glyphs));
   if (leading.length && t.turns.length) rows.push({ line: [] });
-  t.turns.forEach((turn, n) => {
+  // Outlined turns are one row, a click or a scroll up loads them (kb/attach-outline.md).
+  const outlined = t.outlined().length;
+  if (outlined) {
+    const text = earlierText(outlined, !!ctx.loadingEarlier);
+    rows.push({ line: [{ text, style: { fg: "textMute" } }], target: EARLIER }, { line: [] });
+  }
+  t.whole().forEach((turn, n) => {
     if (n > 0) rows.push({ line: [] });
     turnRows(turn, ctx, width, rows);
   });

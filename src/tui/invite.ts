@@ -12,11 +12,11 @@ export const INVITE_ROWS: PanelRow[] = [
 ];
 
 /**
- * `/invite`: at the core's machine, asks who it is for, then a worker ticket on the devices screen,
- * copied as one line when it comes. Elsewhere a notice: the worker flag is granted only there.
+ * `/invite`: on the owner's own devices, asks who it is for, then a worker ticket on the devices screen,
+ * copied as one line when it comes. Elsewhere a notice.
  */
 export function invite(state: State, effects: Effect[]) {
-  if (!state.local) return notice(state, `invites are made on ${nameOf(state, state.at)}`, "warn", 6000);
+  if (!state.owner) return notice(state, `invites are made on ${nameOf(state, state.at)}`, "warn", 6000);
   openPanel(state, "invite", effects);
 }
 

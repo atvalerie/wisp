@@ -13,6 +13,7 @@ const panelOf = (state: State) => state.panel;
 function guest(): State {
   const state = testState(90, 16);
   state.local = false;
+  state.owner = false;
   state.reach = "own";
   state.core = "paws";
   state.device = { id: "me1", name: "anns-pc" };

@@ -77,14 +77,14 @@ const told = (events: Event[], from = 0) =>
               : [],
     );
 
-test("only the computer that runs the agent sets guests' accounts, naming profiles it has", async () => {
+test("only the owner's own devices set guests' accounts, naming profiles it has", async () => {
   const { owner, ann, id } = await setup();
   expect([OWN_RULES.list_guest_accounts, OWN_RULES.set_guest_accounts]).toEqual(["closed", "closed"]);
-  const { ticket } = await ask(owner, { type: "create_ticket", approver: true });
-  const phone = await device({ ticket, name: "phone" });
-  open.push(phone);
-  await phone.next((m) => m.type === "welcome");
-  for (const who of [ann, phone]) {
+  const { ticket } = await ask(owner, { type: "create_ticket", approver: false });
+  const tablet = await device({ ticket, name: "tablet" });
+  open.push(tablet);
+  await tablet.next((m) => m.type === "welcome");
+  for (const who of [ann, tablet]) {
     expect(await code(ask(who, { type: "set_guest_accounts", profiles: ["c"] }))).toMatch(/^(forbidden|local_only):/);
     expect(await code(ask(who, { type: "list_guest_accounts" }))).toMatch(/^(forbidden|local_only):/);
   }

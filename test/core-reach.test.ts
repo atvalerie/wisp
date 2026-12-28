@@ -78,7 +78,8 @@ test("a worker ticket makes an own device, told so in its welcome, and the reach
   const phone = await paired(owner, "phone", { approver: true });
   expect((phone.seen.find((m) => m.type === "welcome") as { reach?: string }).reach).toBe("all");
   expect(await code(ask(owner, { type: "create_ticket", worker: true, approver: true }))).toBe("bad_request");
-  expect(await code(ask(phone, { type: "create_ticket", reach: "own" }))).toBe("forbidden");
+  // An approver invites with a reach (kb/owner-devices.md), and changes no paired device's.
+  expect((await ask(phone, { type: "create_ticket", reach: "own" })).ticket).toBeString();
   expect(await code(ask(phone, { type: "set_device", device: id, reach: "all" }))).toBe("forbidden");
   expect(await code(ask(owner, { type: "set_device", device: id, approver: true }))).toBe("bad_request");
   expect(await code(ask(owner, { type: "set_device", device: deviceId(phone.keyPair.publicKey), reach: "own" }))).toBe(

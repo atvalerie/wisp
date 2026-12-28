@@ -121,7 +121,7 @@ test("wisp limits --refresh asks, waits for the new numbers, then prints them", 
 test("[agent] limitsEvery is whole minutes, 0 for off", () => {
   for (const ok of [0, 1, 10, 1440]) expect(limitsEveryProblem(ok)).toBeUndefined();
   for (const bad of [-1, 0.5, "10", 1441, true]) expect(limitsEveryProblem(bad)).toBeString();
-  const rights = { local: true, allowBypass: false, profiles: ["default"] };
+  const rights = { local: true, owner: true, allowBypass: false, profiles: ["default"] };
   expect(editProblem({ table: "agent", key: "limitsEvery", value: 5 }, rights)).toBeUndefined();
   expect(editProblem({ table: "agent", key: "limitsEvery", value: -2 }, rights)).toMatchObject({ code: "bad_request" });
   expect(editProblem({ table: "agent", key: "limitsEvery", unset: true }, rights)).toBeUndefined();

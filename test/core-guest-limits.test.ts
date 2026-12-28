@@ -114,6 +114,9 @@ test("caps refuse a model, an effort above the cap, ultracode with a cap, and on
   expect(turnRefusal(rule, { model: "fake-2", effort: "low", ultracode: false }, 1)).toBe("one session at a time");
   expect(turnRefusal(rule, { model: "fake-2", effort: "low", ultracode: false }, 0)).toBeUndefined();
   expect(turnRefusal({}, { model: "x", effort: null, ultracode: true }, 9)).toBeUndefined();
+  expect(turnRefusal(rule, { model: "fake-2", effort: "low", ultracode: false, subagentModel: "fake-3" }, 0)).toBe(
+    "subagents on fake-3 are outside your limits",
+  );
 });
 
 test("limits are kept in their own file, a device's parts over the general rule, and bad ones refused", () => {
@@ -299,7 +302,13 @@ test("a guest is offered and allowed only its models and efforts, whatever its c
   expect(options.models.map((m: any) => [m.id, m.efforts])).toEqual([["fake-1", ["low"]]]);
   const info = (await ask(ann, { type: "list_sessions" })).sessions.find((x: any) => x.id === s);
   expect(info.agents[0]).toMatchObject({ model: "fake-1", effort: "low" });
-  const sent = [{ model: "fake-2" }, { effort: "high" }, { effort: null }, { ultracode: true }];
+  const sent = [
+    { model: "fake-2" },
+    { effort: "high" },
+    { effort: null },
+    { ultracode: true },
+    { subagentModel: "fake-2" },
+  ];
   for (const change of sent) {
     expect(await refusal(ask(ann, { type: "configure_agent", session: s, ...change }))).toMatch(/^over_limit: /);
   }

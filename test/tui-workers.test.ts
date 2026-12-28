@@ -72,6 +72,7 @@ test("a folder row picked starts the next session there, on that computer, and t
 test("a guest's sidebar has only its own computer, with no heading", () => {
   const state = testState(110, 24);
   state.local = false;
+  state.owner = false;
   state.reach = "own";
   state.cwd = state.home = "";
   state.device = { id: DONS.device, name: "den-tower" };

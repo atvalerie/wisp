@@ -24,6 +24,7 @@ import type { GuestAccounts } from "./guest-accounts.ts";
 import { cappedChoice, capRefusal, effortWithin, type GuestLimits } from "./guest-limits.ts";
 import type { Links } from "./links.ts";
 import type { Notes } from "./notes.ts";
+import { outlineCut, outliner } from "./outline.ts";
 import { type Peer, stopFeed } from "./peer.ts";
 import { MODES } from "./permission-modes.ts";
 import type { Pools } from "./pools.ts";
@@ -122,6 +123,11 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
   const localOnly = (what: string) => {
     if (!peer.local) throw new WispError("local_only", `${what} only from the core's own machine`);
   };
+  // The owner's own devices: the core's machine, and a device that may approve others (kb/owner-devices.md).
+  const owner = peer.local || (ctx.manages?.(peer) ?? false);
+  const ownerOnly = (what: string) => {
+    if (!owner) throw new WispError("local_only", `${what} only from your own devices`);
+  };
   // A device lending a folder: deny by default, before anything else answers (reach.ts).
   const own = !peer.local && peer.device && ctx.reachOf?.(peer) === "own" ? peer.device.id : undefined;
   const around = {
@@ -178,7 +184,11 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       if (previous) session.detach(previous);
       stopFeed(peer, r.session);
       session.checkFrom(r.from);
-      const { subscriber, replayed } = feed(peer, session, r.from);
+      const outline = outlineOf(r.outline, session.events.length);
+      const cut = outline && outlineCut(session.events, outline.budget, outline.end);
+      if (cut !== undefined) peer.send({ type: "outline", session: r.session, before: cut });
+      const shape = cut ? outliner(session.events, cut) : undefined;
+      const { subscriber, replayed } = feed(peer, session, r.from, shape);
       session.subscribe(subscriber);
       peer.attached.set(r.session, subscriber);
       // Before any change to them, which the subscriber now carries.
@@ -300,6 +310,11 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       need(optionalString(r.agent), "agent must be a string");
       find(ctx, r.session).cancel(by, r.agent);
       return done;
+    case "stop_task":
+      need(typeof r.agent === "string" && typeof r.task === "string", "stop_task needs agent and task");
+      return find(ctx, r.session)
+        .stopTask(r.agent, r.task)
+        .then(() => done);
     case "agent_options":
       need(optionalString(r.agent), "agent must be a string");
       return find(ctx, r.session)
@@ -325,14 +340,15 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
           };
         });
     case "core_mcp":
-      return coreMcp(ctx, peer, r);
+      ownerOnly("MCP servers are shown");
+      return coreMcp(ctx, r);
     case "configure_agent": {
       need(optionalString(r.agent), "agent must be a string");
       if (r.addFolder !== undefined || r.removeFolder !== undefined) {
         need(optionalString(r.addFolder) && optionalString(r.removeFolder), "a folder is a path");
         need((r.addFolder === undefined) !== (r.removeFolder === undefined), "add or remove one folder at a time");
         // Only the person at a computer widens what it lends (kb/add-dir.md).
-        if (!peer.local) throw new WispError("local_only", "folders are added at the computer that runs the agents");
+        ownerOnly("folders are added");
         const change = r.addFolder !== undefined ? { add: r.addFolder } : { remove: r.removeFolder! };
         return find(ctx, r.session)
           .changeFolders(by, r.agent, change)
@@ -347,12 +363,19 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       need(r.profile === undefined || (typeof r.profile === "string" && r.profile !== ""), "profile must be a name");
       need(r.ultracode === undefined || typeof r.ultracode === "boolean", "ultracode is on or off");
       need(
+        r.subagentModel === undefined ||
+          r.subagentModel === null ||
+          (typeof r.subagentModel === "string" && r.subagentModel !== ""),
+        "subagentModel must be a model or null",
+      );
+      need(
         r.model !== undefined ||
           r.effort !== undefined ||
           r.mode !== undefined ||
           r.profile !== undefined ||
-          r.ultracode !== undefined,
-        "configure_agent needs a model, an effort, a mode, a profile or ultracode",
+          r.ultracode !== undefined ||
+          r.subagentModel !== undefined,
+        "configure_agent needs a model, an effort, a mode, a profile, ultracode or a subagent model",
       );
       const change: AgentChoice = {};
       if (r.model !== undefined) change.model = r.model;
@@ -360,6 +383,7 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       if (r.mode !== undefined) change.mode = r.mode;
       if (r.profile !== undefined) change.profile = r.profile;
       if (r.ultracode !== undefined) change.ultracode = r.ultracode;
+      if (r.subagentModel !== undefined) change.subagentModel = r.subagentModel;
       const session = find(ctx, r.session);
       const refused = limited && ctx.guestLimits ? capRefusal(ctx.guestLimits.ruleFor(limited), change) : undefined;
       if (refused) throw new WispError("over_limit", refused);
@@ -400,6 +424,7 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       const edits = "edit" in r ? [r.edit] : r.edits;
       const problem = editsProblem(edits, {
         local: peer.local,
+        owner,
         allowBypass: ctx.allowBypass,
         profiles: settings.specs.map((s) => s.id),
       });
@@ -441,18 +466,18 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       find(ctx, r.session).notes.setForAgent(by, r.note, r.forAgent);
       return done;
     case "list_notes":
-      localOnly("notes are read");
+      ownerOnly("notes are read");
       return { type: "notes", ...ctx.notes.list() };
     case "set_note":
-      localOnly("notes are written");
+      ownerOnly("notes are written");
       ctx.notes.set(r.device, r.text);
       ctx.notesChanged();
       return done;
     case "list_guest_accounts":
-      localOnly("guests' accounts are read");
+      ownerOnly("guests' accounts are read");
       return { type: "guest_accounts", ...ctx.guestAccounts.list() };
     case "set_guest_accounts":
-      localOnly("guests' accounts are set");
+      ownerOnly("guests' accounts are set");
       ctx.guestAccounts.set(
         r.device,
         r.profiles,
@@ -460,10 +485,10 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       );
       return done;
     case "list_pools":
-      localOnly("pools are read");
+      ownerOnly("pools are read");
       return { type: "pools", pools: ctx.pools?.list() ?? [] };
     case "set_pool": {
-      localOnly("pools are set");
+      ownerOnly("pools are set");
       const pools = needPools(ctx);
       const known = (ctx.hooks.profiles?.list() ?? []).map((p) => p.id);
       let pool: ReturnType<Pools["set"]> | undefined;
@@ -474,7 +499,7 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       return { type: "pool", pool: pool! };
     }
     case "delete_pool": {
-      localOnly("pools are deleted");
+      ownerOnly("pools are deleted");
       const pools = needPools(ctx);
       ctx.reshaped!(() => {
         const gone = pools.remove(r.pool);
@@ -532,10 +557,10 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
     case "list_shares":
       return { type: "shares", shares: ctx.shares?.list() ?? [] };
     case "list_guest_limits":
-      localOnly("guests' limits are read");
+      ownerOnly("guests' limits are read");
       return { type: "guest_limits", ...(ctx.guestLimits?.list() ?? { devices: {} }) };
     case "set_guest_limits":
-      localOnly("guests' limits are set");
+      ownerOnly("guests' limits are set");
       if (!ctx.guestLimits) throw new WispError("unsupported", "this core keeps no guest limits");
       ctx.guestLimits.set(r);
       ctx.guestsChanged?.();
@@ -648,9 +673,8 @@ function workerFor(
   };
 }
 
-/** The agent's own servers, listed or switched only by the person at this machine (kb/host-mcp.md). */
-async function coreMcp(ctx: HandlerContext, peer: Peer, r: Extract<Request, { type: "core_mcp" }>): Promise<Result> {
-  if (!peer.local) throw new WispError("local_only", "MCP servers are shown at the computer that runs the agents");
+/** The agent's own servers, listed or switched only from the owner's own devices (kb/host-mcp.md). */
+async function coreMcp(ctx: HandlerContext, r: Extract<Request, { type: "core_mcp" }>): Promise<Result> {
   need(["list", "on", "off"].includes(r.action), "action is list, on or off");
   need(r.action === "list" || (typeof r.server === "string" && r.server !== ""), "server is the name of one of them");
   const ask = { action: r.action, ...(r.server ? { server: r.server } : {}) };
@@ -690,4 +714,18 @@ export function unshared(ctx: HandlerContext, session: Session) {
   if (w && w.device === session.workerDevice && !withinLent(w, info.cwd)) {
     throw new WispError("bad_request", `folder not shared: ${w.name} shares ${w.root} now`);
   }
+}
+
+/** An attach's `outline`, checked. */
+function outlineOf(raw: unknown, length: number): { budget: number; end?: number } | undefined {
+  if (raw === undefined) return undefined;
+  const o = raw as { budget?: unknown; end?: unknown };
+  need(typeof o === "object" && o !== null, "outline needs a budget");
+  need(typeof o.budget === "number" && o.budget > 0, "outline needs a budget");
+  if (o.end === undefined) return { budget: o.budget as number };
+  need(
+    Number.isInteger(o.end) && (o.end as number) >= 0 && (o.end as number) <= length,
+    "outline end is not in the log",
+  );
+  return { budget: o.budget as number, end: o.end as number };
 }

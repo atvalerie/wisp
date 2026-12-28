@@ -53,6 +53,8 @@ export type Sizes = { sidebar?: number; side?: number };
 
 export type Scroll = { follow: boolean; top: number; seen: number };
 
+export type Staged = Pick<SessionView, "transcript" | "lastSeq" | "marks">;
+
 export type SessionView = {
   transcript: Transcript;
   lastSeq: number;
@@ -74,6 +76,8 @@ export type SessionView = {
    * `kept`: the transcript's scroll before it opened and the one it was given then, to go back to on close.
    */
   side?: { sub: string; scroll: Scroll; focus: boolean; kept?: { was: Scroll; set: Scroll } };
+  /** Earlier turns being loaded whole: the session replayed again into this, which takes the view's place once done. */
+  staging?: Staged;
   /** The session's shared notes as this client holds them, once attached (kb/session-notes.md). */
   notes?: NoteBook;
   /** What the others attached are typing, oldest first (kb/drafts.md). */
@@ -112,6 +116,8 @@ export type State = {
   me: string;
   /** The connection is on the core's machine, so its paths are this machine's. True until a welcome says otherwise. */
   local: boolean;
+  /** The core's machine or an approver device: it invites and runs pools, MCP and folders (kb/owner-devices.md). */
+  owner: boolean;
   core?: string;
   device?: { id: string; name: string };
   cwd: string;
@@ -184,6 +190,10 @@ export type State = {
   onRemember?: () => void;
   /** Sizes set by dragging a divider or by its keys, kept across restarts. They override `[layout]` until reset. */
   sizes: Sizes;
+  /** Sidebar folders folded, by `foldKey`, kept in folds.json. */
+  folded: Set<string>;
+  /** Folders opened past `[layout] folderSessions` with their `more` row, for this run. */
+  unfoldedAll: Set<string>;
   /** The divider being dragged, from the press until the release. */
   drag?: Divider;
   /** The transcript text picked by dragging, shown until the next click, key or scroll. */
@@ -247,6 +257,7 @@ export function initialState(settings: Settings, size: State["size"], cwd: strin
   const local: CoreState = {
     me: "",
     local: true,
+    owner: true,
     cwd,
     home,
     sessions: [],
@@ -273,6 +284,8 @@ export function initialState(settings: Settings, size: State["size"], cwd: strin
     configProblems: [],
     helpTop: 0,
     sizes: {},
+    folded: new Set(),
+    unfoldedAll: new Set(),
     remembered: {},
     startedAt: Date.now(),
   } as unknown as State;
@@ -351,26 +364,27 @@ export function openAgent(state: State): AgentView | undefined {
 
 export function applyUpdate(state: State, session: SessionId, update: Update) {
   const view = viewOf(state, session);
+  const into = view.staging ?? view;
   if (update.type === "event") {
-    if (update.event.seq <= view.lastSeq) return;
-    view.lastSeq = update.event.seq;
+    if (update.event.seq <= into.lastSeq) return;
+    into.lastSeq = update.event.seq;
   }
-  view.transcript.apply(update);
+  into.transcript.apply(update);
   if (update.type !== "event") return;
   const e = update.event;
   noteChoice(state, view, e);
   // The models and commands listed were the other agent's.
   if (e.type === "agent_addressed") state.choices.delete(session);
   if (e.type === "file_received") {
-    const turn = view.transcript.turns.at(-1);
+    const turn = into.transcript.turns.at(-1);
     const at = { turn: turn?.seq ?? -1, at: turn?.items.length ?? 0 };
-    view.marks.push({ ...at, kind: "file", from: e.from, name: e.name, path: e.path, bytes: e.bytes });
+    into.marks.push({ ...at, kind: "file", from: e.from, name: e.name, path: e.path, bytes: e.bytes });
     return;
   }
-  const mark = landmarkOf(view.transcript, e);
+  const mark = landmarkOf(into.transcript, e);
   if (!mark) return;
-  if (mark.kind === "profile") view.marks.push({ ...mark, profile: profileLabel(state.profiles, mark.profile) });
-  else view.marks.push(mark);
+  if (mark.kind === "profile") into.marks.push({ ...mark, profile: profileLabel(state.profiles, mark.profile) });
+  else into.marks.push(mark);
 }
 
 export function applySession(state: State, info: SessionInfo) {

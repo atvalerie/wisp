@@ -391,9 +391,9 @@ exports[`a rejected call reads as rejected by the person, in warn, not as a fail
 
 exports[`an open question sits right under its call. A withdrawn one is a dim word on the call 1`] = `
 " this machine  (here)      │  ada  two things
-   ~/Projects/wisp         │
-   ~/x                     │ ▶ Edit a.ts   +1 −2
-     ▌ q ?                 │ ⠋ Bash: rm -rf build
+   ~/x                     │
+     ▌ q ?                 │ ▶ Edit a.ts   +1 −2
+   ~/Projects/wisp         │ ⠋ Bash: rm -rf build
                            │ │ ? Bash: rm -rf build
                            │ │ y Allow   a Always allow   n Reject
                            │

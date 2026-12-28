@@ -4,6 +4,7 @@ import type { Action } from "./defaults.ts";
 export const WISP_COMMANDS: { name: string; description: string; action: Action }[] = [
   { name: "/model", description: "model and effort", action: "modelPicker" },
   { name: "/effort", description: "effort and ultracode", action: "effortPicker" },
+  { name: "/sub-model", description: "the model subagents run on", action: "subagentModelPicker" },
   { name: "/mode", description: "permission mode", action: "modePicker" },
   { name: "/profile", description: "account", action: "profilePicker" },
   { name: "/rename", description: "rename the session", action: "rename" },

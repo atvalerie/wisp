@@ -1103,6 +1103,15 @@ button.seg:focus-visible {
 .sheet .row-main.current .row-title::after {
   content: "  ✓";
 }
+.sheet .rows-heading {
+  color: var(--textDim);
+  padding: 6px 8px 0;
+}
+/* An invite is copied whole: it wraps instead of being cut. */
+.sheet-invite .row-title {
+  white-space: normal;
+  word-break: break-all;
+}
 /* A session's notes: each a box everyone attached types in at once. */
 .note-card {
   padding: 4px 8px 0;
@@ -1350,4 +1359,11 @@ button.notice {
   max-width: 40ch;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* The outlined turns, one row at the top of the conversation (kb/attach-outline.md). */
+button.earlier {
+  display: block;
+  margin: 8px auto 16px;
+  color: var(--textMute);
 }

@@ -247,3 +247,83 @@ test("the Claude driver gives each subagent's text, calls, results and questions
   expect(asked).toBeDefined();
   await driver.stop();
 });
+
+test("the Claude driver passes on the background work Claude Code lists, without its own watchers", async () => {
+  using dir = tempDir();
+  const out: DriverOutput[] = [];
+  const changed = (tasks: unknown[]) => ({ type: "system", subtype: "background_tasks_changed", tasks, ...S });
+  const messages = [
+    changed([
+      { task_id: "b1", task_type: "local_bash", description: "bun run dev" },
+      { task_id: "w1", task_type: "monitor", description: "watch", ambient: true },
+      { task_id: "t1", task_type: "local_agent", description: "review", subagent_type: "general-purpose" },
+    ]),
+    changed([{ task_id: "t1", task_type: "local_agent", description: "review" }]),
+  ];
+  const ctx = {
+    session: "s",
+    agent: "a1",
+    cwd: dir.path,
+    blobs: dir.path,
+    chosen: {},
+    remember() {},
+    emit: (o: DriverOutput) => void out.push(o),
+  };
+  const driver = claudeDriver(ctx, { keepApiKey: false, query: recorded(messages, {}) });
+  driver.prompt("go");
+  const lists = () => out.filter((o) => o.type === "background");
+  const end = Date.now() + 3000;
+  while (lists().length < 2 && Date.now() < end) await Bun.sleep(5);
+  expect(lists()).toEqual([
+    {
+      type: "background",
+      tasks: [
+        { id: "b1", kind: "local_bash", description: "bun run dev" },
+        { id: "t1", kind: "local_agent", description: "review" },
+      ],
+    },
+    { type: "background", tasks: [{ id: "t1", kind: "local_agent", description: "review" }] },
+  ]);
+  await driver.stop();
+});
+
+test("a subagent model reaches Claude Code at its start, and a new one starts it again on the next prompt", async () => {
+  using dir = tempDir();
+  const out: DriverOutput[] = [];
+  const envs: (string | undefined)[] = [];
+  const query = ((params: { options: { env?: Record<string, string | undefined> } }) => {
+    envs.push(params.options.env?.CLAUDE_CODE_SUBAGENT_MODEL);
+    let closed = false;
+    // biome-ignore lint/correctness/useYield: a stream that stays open and says nothing
+    const gen = (async function* () {
+      while (!closed) await Bun.sleep(5);
+    })();
+    return Object.assign(gen, {
+      close: () => {
+        closed = true;
+      },
+      interrupt: async () => {},
+      supportedModels: async () => [{ value: "claude-opus-5-5", displayName: "Opus 5.5", description: "" }],
+      supportedCommands: async () => [],
+      getContextUsage: async () => Promise.reject(new Error("not in tests")),
+    });
+  }) as unknown as typeof sdkQuery;
+  const ctx = {
+    session: "s",
+    agent: "a1",
+    cwd: dir.path,
+    blobs: dir.path,
+    chosen: {},
+    remember() {},
+    emit: (o: DriverOutput) => void out.push(o),
+  };
+  const driver = claudeDriver(ctx, { keepApiKey: false, query });
+  driver.prompt("go");
+  while (envs.length < 1) await Bun.sleep(5);
+  await expect(driver.configure({ subagentModel: "claude-nope" })).rejects.toThrow("does not offer the model");
+  expect(await driver.configure({ subagentModel: "claude-opus-5-5" })).toEqual({ subagentModel: "claude-opus-5-5" });
+  driver.prompt("again");
+  while (envs.length < 2) await Bun.sleep(5);
+  expect(envs).toEqual([undefined, "claude-opus-5-5"]);
+  await driver.stop();
+});

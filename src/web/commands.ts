@@ -2,8 +2,13 @@
 
 import { type Deps, openSheet } from "./actions.ts";
 import { openDevices } from "./introduce.ts";
+import { openInvite } from "./invite.ts";
+import { openMcp } from "./mcp.ts";
 import { phone } from "./phone.ts";
 import { applyRemembered } from "./remember.ts";
+import { openRewind } from "./rewind.ts";
+import { copy, openShare } from "./share.ts";
+import { agentOf } from "./sheets.ts";
 import { notice } from "./state.ts";
 
 export type CommandDeps = Deps & {
@@ -21,6 +26,32 @@ export async function runCommand(d: CommandDeps, name: string): Promise<boolean>
     case "/model":
       await openSheet(d, "model");
       return true;
+    case "/effort":
+      await openSheet(d, "effort", agentOf(state)?.model);
+      return true;
+    case "/sub-model":
+      await openSheet(d, "subagentModel");
+      return true;
+    case "/rewind":
+      await openRewind(d);
+      return true;
+    case "/share":
+      await openShare(d);
+      return true;
+    case "/mcp":
+      await openMcp(d);
+      return true;
+    case "/invite":
+      openInvite(d);
+      return true;
+    case "/stats":
+      await openSheet(d, "usage");
+      return true;
+    case "/id":
+      if (session) await copy(d, session, "session id copied");
+      return true;
+    case "/add-dir":
+      return false;
     case "/mode":
       await openSheet(d, "mode");
       return true;

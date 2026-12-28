@@ -195,11 +195,12 @@ test("a worker that drops mid-call fails the call, leaves the list, and a sessio
   expect((await said(owner, 2)).text).toContain("is not connected");
 });
 
-test("a ticket made at the core's machine can carry the worker flag, and its device may offer at once", async () => {
+test("an invite from the core's machine or an approver can carry the worker flag, and its device may offer at once", async () => {
   const owner = await setup();
   const approver = await paired(owner, "phone", true);
-  expect(await fails(ask(approver, { type: "create_ticket", worker: true }))).toBe("forbidden");
+  expect((await ask(approver, { type: "create_ticket", worker: true })).ticket).toBeString();
   const plain = await paired(owner, "plain");
+  expect(await fails(ask(plain, { type: "create_ticket", worker: true }))).toBe("forbidden");
   expect(await fails(offer(plain, "plain"))).toBe("forbidden");
   const { ticket } = await ask(owner, { type: "create_ticket", approver: false, worker: true });
   const box = await device({ ticket, name: "box" });

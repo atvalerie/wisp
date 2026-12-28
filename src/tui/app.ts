@@ -9,6 +9,7 @@ import { codexProgram } from "../codex-program.ts";
 import { runAttach } from "./attach-run.ts";
 import { coreKeys, forEachCore, scoped } from "./cores.ts";
 import { draftNow } from "./drafts.ts";
+import { loadFolds, saveFolds } from "./folds.ts";
 import { forgetPairing, pairingsHere } from "./forget.ts";
 import type { Grid } from "./grid.ts";
 import { handle } from "./input.ts";
@@ -64,6 +65,7 @@ export async function runApp(opts: AppOptions): Promise<"firstRun" | undefined> 
   const state = initialState(loaded.settings, size(), process.cwd(), homedir());
   state.pairings = () => pairingsHere();
   state.sizes = loadSizes();
+  state.folded = loadFolds();
   state.remembered = loadRemembered();
   state.onRemember = () => saveRemembered(state.remembered);
   configProblems(state, loaded.problems);
@@ -259,6 +261,8 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
         );
       } else if (effect.kind === "saveSizes") {
         saveSizes(state.sizes);
+      } else if (effect.kind === "saveFolds") {
+        saveFolds(state.folded);
       } else if (effect.kind === "openFile") {
         openHere(state, effect.path);
       } else if (effect.kind === "attachPath" || effect.kind === "pasteImage") {

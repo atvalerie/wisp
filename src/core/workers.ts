@@ -8,6 +8,7 @@ import {
   type Request,
   type Result,
   type WorkChange,
+  type WorkerAgent,
   type WorkerInfo,
   type WorkImage,
   type WorkOp,
@@ -16,6 +17,7 @@ import {
 import { cleanName, printable } from "../wire/text.ts";
 import type { Peer } from "./peer.ts";
 import { WispError } from "./session.ts";
+import { workerAgentList } from "./worker-agents.ts";
 
 /** `data`: what a file operation brings back (transfers.ts). `image`: a picture `read` found. */
 export type WorkResult = { ok: boolean; text: string; change?: WorkChange; data?: string; image?: WorkImage };
@@ -88,6 +90,8 @@ type Live = {
   calls: Map<string, (result: WorkResult) => void>;
   /** Its MCP servers' tools (kb/worker-mcp.md). */
   tools: McpToolInfo[];
+  /** Its own Claude Code custom agents (kb/worker-custom-agents.md). */
+  agents: WorkerAgent[];
 };
 
 const MCP_NAME = /^[A-Za-z0-9_-]{1,64}$/;
@@ -213,6 +217,8 @@ export class Workers {
     }
     const tools = r.tools === undefined ? [] : mcpTools(r.tools);
     if (!tools) throw new WispError("bad_request", "tools is a list of MCP tools");
+    const agents = r.agents === undefined ? [] : workerAgentList(r.agents);
+    if (!agents) throw new WispError("bad_request", "agents is a list of agent definitions");
     const folders = r.folders === undefined ? [] : workFolders(r.folders);
     if (!folders) throw new WispError("bad_request", `folders is a list of at most ${FOLDERS_MAX} absolute paths`);
     const info: WorkerInfo = {
@@ -226,7 +232,7 @@ export class Workers {
     const back = this.away.get(device.id);
     if (back) clearTimeout(back.timer);
     this.away.delete(device.id);
-    this.live.set(device.id, { peer, info, calls: new Map(), tools });
+    this.live.set(device.id, { peer, info, calls: new Map(), tools, agents });
     this.around.note(`worker ${name} offered by device ${printable(device.name)}`);
     const first = this.around.firstOffer?.(peer) ?? false;
     // The same worker again after a blip, or a link it replaced, is no news.
@@ -303,6 +309,11 @@ export class Workers {
   /** The tools of a device's worker's MCP servers, now. */
   toolsOf(device: string): McpToolInfo[] {
     return [...(this.live.get(device)?.tools ?? [])];
+  }
+
+  /** The custom agents of a device's worker, as it offered them. */
+  agentsOf(device: string): WorkerAgent[] {
+    return [...(this.live.get(device)?.agents ?? [])];
   }
 
   /** The folders a device's worker lends beside its root, now. */

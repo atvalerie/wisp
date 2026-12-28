@@ -36,10 +36,11 @@ export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result 
     throw new WispError("forbidden", refusal);
   }
   const sets = r.type === "set_device" || r.type === "create_ticket";
-  if (!peer.local && sets && r.worker !== undefined) {
+  // An approver invites like the core's machine does (kb/owner-devices.md). Changing a paired device stays there.
+  if (!peer.local && r.type === "set_device" && r.worker !== undefined) {
     throw new WispError("forbidden", "only the core's machine may let a device take work: do it there");
   }
-  if (!peer.local && sets && r.reach !== undefined) {
+  if (!peer.local && r.type === "set_device" && r.reach !== undefined) {
     throw new WispError("forbidden", "only the core's machine may set what a device reaches: do it there");
   }
   const limited = (r as { limited?: unknown }).limited;
@@ -73,7 +74,6 @@ export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result 
       ticket.approver = reach === "own" ? false : approverFlag(r.approver);
       if (reach === "own") ticket.reach = "own";
       if (r.pool !== undefined) {
-        if (!peer.local) throw new WispError("forbidden", "pool invites are made on the core's machine");
         if (typeof r.pool !== "string" || reach !== "own") {
           throw new WispError("bad_request", "a pool invite is a guest's ticket for one pool");
         }

@@ -12,6 +12,7 @@ export type Change = {
   addFolder?: string;
   removeFolder?: string;
   ultracode?: boolean;
+  subagentModel?: string | null;
 };
 
 /** What the pickers ask of the core. A refused change rejects with the core's error. */

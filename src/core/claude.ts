@@ -574,6 +574,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     if (stopping || run) return;
     const message = oom ? "stopped: out of memory" : tail ? `${why}: ${tail}` : why;
     subagents.processEnded("the agent's process ended");
+    ctx.emit({ type: "background", tasks: [] });
     dropSteers();
     if (turn) end("failed", message);
     ctx.emit({
@@ -677,6 +678,12 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
             tokensBefore: pre_tokens,
             ...(post_tokens ? { tokensAfter: post_tokens } : {}),
           });
+        } else if (m.subtype === "background_tasks_changed") {
+          // Ambient tasks are watchers Claude Code starts itself, not work (kb/background-tasks.md).
+          const tasks = m.tasks
+            .filter((t) => !t.ambient)
+            .map((t) => ({ id: t.task_id, kind: t.task_type, description: t.description }));
+          ctx.emit({ type: "background", tasks });
         } else if (m.subtype === "task_started") {
           if (!subagents.started(m)) tasks.set(m.task_id, m.description);
         } else if (m.subtype === "task_progress") {
@@ -970,7 +977,10 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   }
 
   function childEnv() {
-    return claudeEnv(options.keepApiKey, profile().dir);
+    const env = claudeEnv(options.keepApiKey, profile().dir);
+    // Read once at its start: a new choice closes the process, and the next prompt starts it with this.
+    if (chosen.subagentModel) env.CLAUDE_CODE_SUBAGENT_MODEL = chosen.subagentModel;
+    return env;
   }
 
   /** The running process's lists, or those of a process started only to ask: about 100 ms, no model turn. */
@@ -999,13 +1009,16 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
       if (mode === BYPASS) throw new Error("yolo is off on this core");
       throw new Error(`mode must be one of ${modes.map((m) => m.id).join(" ")}`);
     }
-    if (model !== undefined && !run) {
+    const sub = change.subagentModel;
+    if ((model !== undefined && !run) || sub) {
       const spec = profile();
       const known = spec.gateway
         ? (await gatewayModels(spec)).map((m) => ({ value: m.id, resolvedModel: m.id }))
         : (await lists()).models;
-      if (!known.some((m) => m.value === model || m.resolvedModel === model)) {
-        throw new Error(`Claude Code does not offer the model ${model}`);
+      for (const wanted of [model !== undefined && !run ? model : undefined, sub]) {
+        if (wanted && !known.some((m) => m.value === wanted || m.resolvedModel === wanted)) {
+          throw new Error(`Claude Code does not offer the model ${wanted}`);
+        }
       }
     }
     const applied: AgentChoice = {};
@@ -1037,6 +1050,12 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
       if (away && mode === BYPASS) now = BYPASS;
       chosen.mode = now;
       applied.mode = now;
+    }
+    if (sub !== undefined) {
+      const same = sub === (chosen.subagentModel ?? null);
+      chosen.subagentModel = sub;
+      applied.subagentModel = sub;
+      if (!same) close();
     }
     if (change.folders !== undefined) {
       const same = JSON.stringify(change.folders) === JSON.stringify(chosen.folders ?? []);
@@ -1087,6 +1106,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     run = undefined;
     for (const settle of asks.values()) settle(null);
     if (!stopping) subagents.processEnded("the agent's process was closed");
+    ctx.emit({ type: "background", tasks: [] });
     inbox.end();
     q.close();
   }
@@ -1168,6 +1188,10 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     },
     mcp,
     configure,
+    async stopTask(task) {
+      if (!run) throw new Error("the agent's process is not running");
+      await run.q.stopTask(task);
+    },
     async stop() {
       stopping = true;
       const done = run?.done;

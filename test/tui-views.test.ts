@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { handle } from "../src/tui/input.ts";
 import { key } from "../src/tui/keys.ts";
 import { idColor, imageId, PLACEHOLDER } from "../src/tui/kitty.ts";
+import { geometry } from "../src/tui/views/frame.ts";
 import { meter } from "../src/tui/views/parts.ts";
 import { feed, HOME, opened, session, shot, testState } from "./support/tui.ts";
 
@@ -187,9 +188,20 @@ test("scrolled up, the view stays put as text arrives and says there is more bel
   feed(state, "s1", [{ type: "message", agent: "a1", id: "m99", text: "late" }]);
   const after = shot(state);
   expect(after.text.split("\n").slice(0, 5)).toEqual(before.split("\n").slice(0, 5));
-  expect(after.text).toContain("↓ new below");
-  handle(state, { type: "key", key: key("end", { ctrl: true }) });
+  // In the middle of the rule over the prompt box, where a click goes to the end.
+  const lines = after.text.split("\n");
+  const y = lines.findIndex((l) => l.includes("↓ new below"));
+  const x = lines[y]!.indexOf("↓ new below");
+  expect(y).toBe(geometry(state).promptTop - 1);
+  expect(Math.abs(x + 5 - (80 + geometry(state).prompt.x) / 2)).toBeLessThan(4);
+  handle(state, { type: "mouse", button: "left", release: false, x, y });
   expect(shot(state).text).toContain("late");
+  expect(shot(state).text).not.toContain("new below");
+  handle(state, { type: "key", key: key("pageup") });
+  feed(state, "s1", [{ type: "message", agent: "a1", id: "m100", text: "later" }]);
+  expect(shot(state).text).toContain("↓ new below");
+  handle(state, { type: "key", key: key("end", { ctrl: true }) });
+  expect(shot(state).text).toContain("later");
   expect(shot(state).text).not.toContain("new below");
 });
 

@@ -1,6 +1,7 @@
 import type {
   AgentId,
   AskId,
+  BackgroundTask,
   CallId,
   Command,
   EventBody,
@@ -16,6 +17,7 @@ import type {
   SubagentId,
   SubagentUsage,
   WorkChange,
+  WorkerAgent,
   WorkImage,
   WorkTool,
 } from "../protocol.ts";
@@ -62,6 +64,8 @@ export type DriverOutput =
   | { type: "limit_status"; rejected: boolean; resetsAt?: number }
   /** The conversation could not be carried to another profile. The next turn starts fresh. */
   | { type: "fresh"; reason: string }
+  /** Every task the agent has running in the background now, replacing the last such list. */
+  | { type: "background"; tasks: BackgroundTask[] }
   /** The backend started a turn on its own, for example because a background task finished. */
   | { type: "woke"; text: string }
   /** The agent took a prompt given by `steer` (kb/prompt-steer.md). With no turn open, it starts one. */
@@ -98,6 +102,8 @@ export type AgentChoice = {
   folders?: string[];
   /** Claude Code's standing workflows, off unless a person turned them on (kb/ultracode.md). */
   ultracode?: boolean;
+  /** The model Claude Code's subagents default to. `null` or unset: the agent's own (kb/subagent-model.md). */
+  subagentModel?: string | null;
 };
 
 export type DriverContext = {
@@ -142,6 +148,8 @@ export type DriverContext = {
     folders?(): string[];
     /** The tools of that computer's own MCP servers, now (kb/worker-mcp.md). */
     tools?(): McpToolInfo[];
+    /** That computer's own Claude Code custom agents (kb/worker-custom-agents.md). */
+    customAgents?(): WorkerAgent[];
     call(
       tool: WorkTool | "mcp_call",
       input: Record<string, unknown>,
@@ -215,6 +223,8 @@ export type Driver = {
   configure(change: AgentChoice): Promise<AgentChoice>;
   /** Ends the process. Nothing is emitted once it resolves. */
   stop(): Promise<void>;
+  /** Stops one of the tasks it reported running in the background. */
+  stopTask?(task: string): Promise<void>;
 };
 
 export type DriverFactory = (backend: string, ctx: DriverContext) => Driver;

@@ -1,10 +1,12 @@
 import { KeyMismatch } from "../client/channel.ts";
 import type { KnownCore } from "../client/cores.ts";
 import { draftPushed } from "../client/drafts.ts";
+import { EARLIER_BYTES, OPEN_BYTES } from "../client/earlier.ts";
 import { dialFailure, knownFailure, retryAfter } from "../client/failures.ts";
 import { type Connection, CoreError, connectOver, type Dial, Unpaired } from "../client/lines.ts";
 import { isNotePush, newBook, notePushed } from "../client/note-sync.ts";
 import { refusedText, replyText } from "../client/reach.ts";
+import { Transcript } from "../client/transcript.ts";
 import { workersNow } from "../client/workers.ts";
 import type { CoreInfo, IntroducedCore, RequestBody, SessionId } from "../protocol.ts";
 import { scoped } from "./cores.ts";
@@ -81,6 +83,8 @@ export function startLink(state: WebState, deps: LinkDeps) {
       if (name !== undefined && name !== state.core) this.attachCore(name);
       await shown()?.open(session);
     },
+    /** The open session's outlined turns, loaded whole. */
+    earlier: (session: SessionId) => shown()?.earlier(session),
     /** A request to the core shown, or to the core named. A refusal becomes a notice and `undefined`. */
     async request<T extends RequestBody>(body: T, name = state.core) {
       const l = name === undefined ? undefined : links.get(name);
@@ -109,8 +113,12 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
     const view = viewOf(state, session);
     // The core sends the drafts open now as it attaches.
     view.drafts = undefined;
+    // A load of earlier turns this attach replaces is given up.
+    view.staging = undefined;
+    // Opened for the first time: older turns come as an outline.
+    const outline = view.lastSeq === 0 ? { outline: { budget: OPEN_BYTES } } : {};
     try {
-      await c.request({ type: "attach", session, from: view.lastSeq + 1 });
+      await c.request({ type: "attach", session, from: view.lastSeq + 1, ...outline });
     } catch (error) {
       if (c === conn && !(error instanceof CoreError && error.code === "cancelled")) {
         notice(state, `could not open the session: ${(error as Error).message}`, "error");
@@ -144,6 +152,8 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
         else if (p.type === "session_deleted") state.sessions = state.sessions.filter((s) => s.id !== p.session);
         else if (p.type === "profiles") state.profiles = p.profiles;
         else if (p.type === "note") state.note = p.note;
+        else if (p.type === "my_pools") state.myPools = p.pools;
+        else if (p.type === "pools") state.pools = p.pools;
         else if (p.type === "worker_joined" || p.type === "worker_left" || p.type === "worker_replaced")
           workerPushed(state, p);
         else if (p.type === "core_info") infoArrived(p);
@@ -312,6 +322,30 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
         deps.changed();
         return undefined;
       }
+    },
+    /** The open session replayed again with its earlier turns whole, into a view that takes the old one's place. */
+    async earlier(session: SessionId) {
+      const c = conn;
+      const view = viewOf(state, session);
+      if (!c || view.staging || !view.transcript.outlined().length) return;
+      const end = view.transcript.outlineBefore;
+      const staged = { transcript: new Transcript(), lastSeq: 0, marks: [] };
+      view.staging = staged;
+      deps.changed();
+      try {
+        await c.request({ type: "attach", session, from: 1, outline: { budget: EARLIER_BYTES, end } });
+        if (view.staging !== staged) return;
+        Object.assign(view, staged);
+        view.staging = undefined;
+      } catch (error) {
+        if (view.staging !== staged) return;
+        view.staging = undefined;
+        if (c === conn && !(error instanceof CoreError && error.code === "cancelled"))
+          notice(state, `could not load earlier turns: ${(error as Error).message}`, "error");
+        // What came while staging went to the view let go: attach again from where it stopped.
+        if (c === conn && state.open === session && !away) await attach(c, session);
+      }
+      deps.changed();
     },
     hide() {
       const c = conn;

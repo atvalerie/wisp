@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Your own devices can invite people and manage pools, MCP servers and session folders from anywhere, not only at the computer that runs the agents
+- The web page has /invite, /share, /rewind, /mcp, /add-dir, /effort, /stats and /id, and an invite button on its devices screen
+- Sidebar folders fold with f or a second click, list their 8 newest sessions with a row for the rest, and the folder you worked in last comes first
+- /devices and /settings rows open with a second click, and the keys under the screen, the agent's questions and permission choices click too
+- A session on a gateway account such as Nexus can ask your own Claude or Codex account for help
+- Long sessions open at once on their last turns, and earlier turns load as you scroll up to them
+- In the terminal, text that arrives while you're scrolled up is marked in the middle of the prompt box's top line. Click it to jump to the end
+- Background work, such as a command or subagent left running, shows as "N in background". Click it to see the list and stop one
+- /sub-model picks the model subagents run on, so an Opus 5 session can hand work to a newer model
+- A guest's own Claude Code agents, from its .claude/agents folders, are offered to the agent working on its computer
+
 ## 2026.12.10 (2026-12-25)
 
 - One line installs wisp: install.sh on Linux, install.ps1 on Windows, which also puts it on your PATH

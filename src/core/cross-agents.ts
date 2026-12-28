@@ -13,6 +13,8 @@ const MAX_REPLY = 60_000;
 export type CrossAround = {
   /** The agent that asks. */
   backend: Backend;
+  /** The account it asks from. */
+  profile(): string;
   emit(out: DriverOutput): void;
   /** Why this session may not have another agent work, or undefined. */
   refused(): string | undefined;
@@ -104,12 +106,19 @@ export class CrossAgents implements SessionAgents {
   /** Accounts another agent runs on, usable now, those not at their limit first. */
   private others(): string[] {
     const { around } = this;
+    const mine = around.profile();
+    const onGateway = this.gateway(mine);
     const ids = around
       .profiles()
       // A gateway account runs other models, so it is another agent even on the same program.
-      .filter((p) => p.available && (around.backendAt(p.id) !== around.backend || p.gateway !== undefined))
+      .filter((p) => p.available && p.id !== mine)
+      .filter((p) => around.backendAt(p.id) !== around.backend || p.gateway !== undefined || onGateway)
       .map((p) => p.id);
     return [...ids.filter((id) => !around.atLimit(id)), ...ids.filter((id) => around.atLimit(id))];
+  }
+
+  private gateway(profile: string): boolean {
+    return this.around.profiles().find((p) => p.id === profile)?.gateway !== undefined;
   }
 
   private known(id: string): Child | string {
@@ -122,8 +131,12 @@ export class CrossAgents implements SessionAgents {
     const name = wanted.toLowerCase();
     let profile = others.find((id) => id === wanted);
     if (!profile && isBackend(name)) {
-      if (name === this.around.backend) return `You are ${NAMES[name]} yourself: use your own subagents for that.`;
-      profile = others.find((id) => this.around.backendAt(id) === name);
+      const mine = this.gateway(this.around.profile());
+      if (name === this.around.backend && !mine)
+        return `You are ${NAMES[name]} yourself: use your own subagents for that.`;
+      // By the program's name, its own account before a gateway's.
+      const named = others.filter((id) => this.around.backendAt(id) === name);
+      profile = named.find((id) => !this.gateway(id)) ?? named[0];
     }
     if (!profile) return `No other agent is named ${wanted}. These can be asked: ${others.join(", ")}.`;
     const backend = this.around.backendAt(profile);

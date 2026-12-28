@@ -79,7 +79,7 @@ export function noteRows(state: State): { id: string; label: string }[] {
 
 /** /note: a guest reads the note, and the computer that runs the agents opens its row on /devices. */
 export function noteAction(state: State, effects: Effect[]): boolean {
-  if (state.local) {
+  if (state.owner) {
     openDevices(state, effects);
     state.devicesView!.selected = "guestNote";
   } else if (state.note) openNote(state);

@@ -67,6 +67,15 @@ export function key(name: string, mods: Partial<Omit<Key, "name">> = {}): Key {
   return { name, ctrl: false, alt: false, shift: false, super: false, ...mods };
 }
 
+/** The key a chord as `chord` writes it names: what a click on a key's hint presses. */
+export function chordKey(text: string): Key {
+  const parts = text.split("+");
+  const name = parts.pop() || "+";
+  const has = (m: string) => parts.includes(m);
+  const k = key(name, { ctrl: has("ctrl"), alt: has("alt"), shift: has("shift"), super: has("super") });
+  return [...name].length === 1 && !k.ctrl && !k.alt && !k.super ? { ...k, text: name } : k;
+}
+
 /** `ctrl+alt+shift+super+name`, the form `[keys]` uses. */
 export function chord(k: Key): string {
   return `${k.ctrl ? "ctrl+" : ""}${k.alt ? "alt+" : ""}${k.shift ? "shift+" : ""}${k.super ? "super+" : ""}${k.name}`;

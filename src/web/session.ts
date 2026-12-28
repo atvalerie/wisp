@@ -1,3 +1,4 @@
+import { earlierText } from "../client/earlier.ts";
 import { type Child, h } from "./dom.ts";
 import { shownDrafts } from "./drafts.ts";
 import { agentOf, sheetFor } from "./sheets.ts";
@@ -24,16 +25,18 @@ export function sheetEl(sheet: Sheet, body?: Child[]): HTMLElement {
         "ul",
         { class: "rows" },
         sheet.options.map((o) =>
-          h(
-            "li",
-            {},
-            h(
-              "button",
-              { class: `row-main${o.current ? " current" : ""}`, "data-pick": o.id, disabled: o.disabled },
-              h("span", { class: "row-title", text: o.label }),
-              o.detail && h("span", { class: "row-sub", text: o.detail }),
-            ),
-          ),
+          o.heading
+            ? h("li", { class: "rows-heading", text: o.label })
+            : h(
+                "li",
+                {},
+                h(
+                  "button",
+                  { class: `row-main${o.current ? " current" : ""}`, "data-pick": o.id, disabled: o.disabled },
+                  h("span", { class: "row-title", text: o.label }),
+                  o.detail && h("span", { class: "row-sub", text: o.detail }),
+                ),
+              ),
         ),
       ),
   );
@@ -52,7 +55,10 @@ export function drawTurns(box: HTMLElement, view: SessionView, ctx: TurnContext)
   const folds = [...ctx.unfolded].join(",");
   const lead = leadingMarks(ctx);
   const wanted: HTMLElement[] = [...lead];
-  for (const turn of view.transcript.turns) {
+  const outlined = view.transcript.outlined().length;
+  if (outlined) wanted.push(earlierEl(box, earlierText(outlined, !!view.staging)));
+  const firstTurn = wanted.length;
+  for (const turn of view.transcript.whole()) {
     const had = cache.get(turn.seq);
     const marks = ctx.marks.filter((m) => m.turn === turn.seq).length;
     if (had && turn.ended && had.seq === view.lastSeq && had.sig.startsWith(`${folds}|${marks}|`)) {
@@ -64,12 +70,29 @@ export function drawTurns(box: HTMLElement, view: SessionView, ctx: TurnContext)
     cache.set(turn.seq, { el, sig, seq: view.lastSeq });
     wanted.push(el);
   }
+  // Turns put in above the first one already shown push nothing it shows down.
+  const kept = wanted.slice(firstTurn).find((el) => el.parentElement === box);
+  const was = kept?.getBoundingClientRect().top;
   // Only what changed moves: a turn taken out and put back forgets the height it was drawn at.
   wanted.forEach((el, i) => {
     const at = box.children[i];
     if (at !== el) box.insertBefore(el, at ?? null);
   });
   while (box.children.length > wanted.length) box.lastElementChild!.remove();
+  if (kept && was !== undefined) box.scrollTop += kept.getBoundingClientRect().top - was;
+}
+
+const earlierEls = new WeakMap<Element, HTMLElement>();
+
+/** The row standing for the outlined turns, one per box so a redraw does not move it. */
+function earlierEl(box: HTMLElement, text: string): HTMLElement {
+  let el = earlierEls.get(box);
+  if (!el) {
+    el = h("button", { class: "earlier quiet", "data-earlier": "1" });
+    earlierEls.set(box, el);
+  }
+  if (el.textContent !== text) el.textContent = text;
+  return el;
 }
 
 /** What the others attached are typing, a line each (kb/drafts.md). */

@@ -3,6 +3,7 @@ import { KeyMismatch } from "../client/channel.ts";
 import { type Connection, CoreError, Unpaired } from "../client/connection.ts";
 import { dialFailure, knownFailure, retryAfter } from "../client/failures.ts";
 import type { CoreMessage, WorkOp } from "../protocol.ts";
+import { readAgents } from "./agents.ts";
 import { Lent } from "./lent.ts";
 import type { McpHub } from "./mcp.ts";
 import { runTool, shellName } from "./tools.ts";
@@ -36,6 +37,7 @@ export async function serveWorker(
   const lent = opts.lent ?? new Lent(opts.root);
   const folders = lent.added;
   const tools = opts.mcp?.tools() ?? [];
+  const agents = readAgents(opts.root);
   try {
     await conn.request({
       type: "offer_worker",
@@ -45,6 +47,7 @@ export async function serveWorker(
       shell: shellName(),
       ...(folders.length ? { folders } : {}),
       ...(tools.length ? { tools } : {}),
+      ...(agents.length ? { agents } : {}),
     });
   } catch (error) {
     conn.close();

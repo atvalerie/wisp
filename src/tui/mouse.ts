@@ -1,10 +1,14 @@
+import { formClick } from "./ask-form.ts";
 import { chipClicked } from "./attach.ts";
-import { openOn, switchCore } from "./cores.ts";
+import { openOn, scoped, switchCore } from "./cores.ts";
 import type { Action } from "./defaults.ts";
 import { devicesMouse } from "./devices.ts";
+import { wantEarlier } from "./earlier.ts";
 import { pickedOwnFolder } from "./folders.ts";
-import { act } from "./input.ts";
-import type { Input } from "./keys.ts";
+import { foldKey, toggleFold } from "./folds.ts";
+import type { Line } from "./grid.ts";
+import { act, handle } from "./input.ts";
+import { chordKey, type Input } from "./keys.ts";
 import { menuMouse, openMenu } from "./menu.ts";
 import { scroll, scrollHelp, toggle } from "./navigate.ts";
 import { notesClick } from "./notes.ts";
@@ -19,11 +23,13 @@ import { type Effect, openView, type State } from "./state.ts";
 import type { Target } from "./targets.ts";
 import { current } from "./targets.ts";
 import { width } from "./text.ts";
-import { geometry, sideWindow, transcriptWindow } from "./views/frame.ts";
-import { onScreen } from "./views/screen.ts";
-import { pinSidebar, sidebarRows, sidebarWindow } from "./views/sidebar.ts";
+import { geometry, helpPane, newBelowAt, sideWindow, transcriptWindow } from "./views/frame.ts";
+import { promptBox } from "./views/prompt.ts";
+import { footerKeys, onScreen } from "./views/screen.ts";
+import { isPicked, pinSidebar, sidebarRows, sidebarWindow } from "./views/sidebar.ts";
 import { sidebarFoot } from "./views/sidebar-foot.ts";
 import { statusLayout } from "./views/status.ts";
+import { EARLIER } from "./views/transcript.ts";
 
 type Mouse = Extract<Input, { type: "mouse" }>;
 
@@ -39,7 +45,7 @@ export function onMouse(state: State, m: Mouse): Effect[] {
     const effects: Effect[] = [];
     dragSelection(state, m.x, m.y);
     const click = releaseSelection(state, effects);
-    if (click) clickRow(state, transcriptWindow(state, geometry(state)).rows[click.row]?.target);
+    if (click) clickRow(state, transcriptWindow(state, geometry(state)).rows[click.row]?.target, effects);
     return effects;
   }
   if (!m.release) state.selection = undefined;
@@ -56,6 +62,14 @@ export function onMouse(state: State, m: Mouse): Effect[] {
   }
   const wheel = m.button === "wheelUp" || m.button === "wheelDown";
   const by = (m.button === "wheelUp" ? -1 : 1) * state.settings.layout.wheelLines;
+  if (onScreen(state) && m.button === "left" && !m.release && !state.joinView) {
+    const pane = helpPane(state, geometry(state));
+    const keys = footerKeys(state, pane);
+    if (m.y === keys.y) {
+      const click = clickAt(keys.line, m.x - pane.x);
+      return click ? handle(state, { type: "key", key: chordKey(click) }) : [];
+    }
+  }
   if (state.offers?.length) return [];
   if (state.settingsView) return settingsMouse(state, m);
   if (state.devicesView) return devicesMouse(state, m);
@@ -63,6 +77,16 @@ export function onMouse(state: State, m: Mouse): Effect[] {
     if (wheel) scrollHelp(state, by);
     else if (!m.release) state.help = false;
     return [];
+  }
+  const below = m.button === "left" && !m.release ? newBelowAt(state, geometry(state)) : undefined;
+  if (below && m.y === below.y && m.x >= below.x && m.x < below.x + width(below.text)) {
+    scroll(state, Number.MAX_SAFE_INTEGER);
+    return [];
+  }
+  const p = geometry(state).prompt;
+  if (m.button === "left" && !m.release && m.y >= p.y && m.y < p.y + p.height && m.x >= p.x) {
+    const click = clickAt(promptBox(state, p.width).lines[m.y - p.y], m.x - p.x);
+    if (click) return clicked(state, click);
   }
   if (state.renaming && !wheel && !m.release) state.renaming = undefined;
   if (state.newFolder && !wheel && !m.release) state.newFolder = undefined;
@@ -117,7 +141,9 @@ export function onMouse(state: State, m: Mouse): Effect[] {
     } else if (inSide) {
       sideScroll(state, by);
     } else {
-      scroll(state, by);
+      const effects: Effect[] = [];
+      scroll(state, by, effects);
+      return effects;
     }
     return [];
   }
@@ -150,6 +176,7 @@ export function onMouse(state: State, m: Mouse): Effect[] {
     if (hit?.segment === "model" || hit?.segment === "mode" || hit?.segment === "profile")
       openPanel(state, hit.segment, effects);
     if (hit?.segment === "changes") openPanel(state, "changes", effects);
+    if (hit?.segment === "background") openPanel(state, "background", effects);
     return effects;
   }
   if (inSidebar) {
@@ -158,7 +185,21 @@ export function onMouse(state: State, m: Mouse): Effect[] {
     else if (foot?.target === "usage") openPanel(state, "profile", effects);
     const row = sidebarRow();
     keepSidebar(state, () => {
-      if (row?.core !== undefined && row.place) {
+      const scope = row?.core !== undefined ? scoped(state, row.core) : state;
+      if (row?.more) {
+        scope.unfoldedAll.add(foldKey(scope, row.more));
+      } else if (
+        row?.core !== undefined &&
+        row.place &&
+        !row.computer &&
+        row.pool === undefined &&
+        row.core === state.at &&
+        isPicked(state, row)
+      ) {
+        // A second click on the picked folder folds it, or opens it again.
+        toggleFold(scope, row.place, effects);
+        state.placeFocus = true;
+      } else if (row?.core !== undefined && row.place) {
         pickPlace(state, row.core, row.place, row.computer, row.pool);
         state.placeFocus = true;
         pickedOwnFolder(state, row.place);
@@ -176,12 +217,31 @@ export function onMouse(state: State, m: Mouse): Effect[] {
   if (state.notesPane && m.y < g.pane.y + g.pane.height) state.notesPane.focus = false;
   // A press in the transcript waits for the release: a drag selects, a click on one cell acts.
   if (!inSide && pressTranscript(state, m.x, m.y)) return effects;
-  clickRow(state, paneRow()?.target);
+  clickRow(state, paneRow()?.target, effects);
   return effects;
 }
 
+/** The `click` of the span under column `x` of a drawn line. */
+export function clickAt(line: Line | undefined, x: number): string | undefined {
+  let at = 0;
+  for (const span of line ?? []) {
+    const w = width(span.text);
+    if (x >= at && x < at + w) return span.click;
+    at += w;
+  }
+  return undefined;
+}
+
+/** A click on a hint is its key, pressed. The agent's questions also take their rows and tabs. */
+function clicked(state: State, click: string): Effect[] {
+  const effects: Effect[] = [];
+  if (formClick(state, click, effects)) return effects;
+  return handle(state, { type: "key", key: chordKey(click) });
+}
+
 /** A click on a transcript row: opens a subagent, folds steps, shows all of an output or expands an item. */
-function clickRow(state: State, target: string | undefined) {
+function clickRow(state: State, target: string | undefined, effects: Effect[]) {
+  if (target === EARLIER) return wantEarlier(state, effects);
   if (target?.startsWith("sub:")) return toggleSide(state, target.slice(4));
   const view = openView(state);
   if (!view || !target) return;

@@ -55,6 +55,7 @@ export const NUMBERS = [
   "wheelLines",
   "imageMaxRows",
   "summaryWidth",
+  "folderSessions",
 ] as const;
 
 /** What enter steps `[agent] idleCompact` through: off, then the context it compacts from (kb/idle-compact.md). */
@@ -105,6 +106,7 @@ export function settingsRows(state: State): SettingRow[] {
   set("showEmail", [false, true]);
   set("promptRule", [true, false]);
   set("accountLabel", ["auto", "always", "never"]);
+  set("foldersByActivity", [true, false]);
   rows.push(row("layout.account", "account pill", shown(layout.status.includes("account")), { kind: "segment" }));
   for (const key of NUMBERS) {
     const input = view.input?.id === `layout.${key}` ? view.input : undefined;

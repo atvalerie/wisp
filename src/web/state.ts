@@ -15,6 +15,8 @@ import type {
   LimitWindow,
   ModelOption,
   Option,
+  Pool,
+  PoolSeen,
   Profile,
   SessionId,
   SessionInfo,
@@ -47,10 +49,14 @@ export type FileMark = {
 };
 
 /** `notes`: the session's shared notes as this page holds them, once attached. `drafts`: what the others type. */
+export type Staged = Pick<SessionView, "transcript" | "lastSeq" | "marks">;
+
 export type SessionView = {
   transcript: Transcript;
   lastSeq: number;
   marks: (Landmark | FileMark)[];
+  /** Earlier turns being loaded whole: the session replayed again into this, which takes the view's place once done. */
+  staging?: Staged;
   notes?: NoteBook;
   drafts?: Draft[];
 };
@@ -64,18 +70,30 @@ export type Sheet = {
   kind:
     | "model"
     | "effort"
+    | "subagentModel"
     | "mode"
     | "account"
     | "subagents"
+    | "background"
     | "changes"
     | "bar"
     | "files"
     | "usage"
     | "keys"
     | "cores"
-    | "notes";
-  options: { id: string; label: string; detail?: string; current?: boolean; disabled?: boolean }[];
+    | "notes"
+    | "rewind"
+    | "share"
+    | "mcp"
+    | "invite";
+  /** A `heading` row only names the rows under it. */
+  options: { id: string; label: string; detail?: string; current?: boolean; disabled?: boolean; heading?: boolean }[];
   model?: string;
+  /** The rewind sheet: files changed since the agents' last turn, the prompts whose files were saved, and the one asked about. */
+  rewind?: { changed: number; saved: number[]; confirm?: number };
+  /** The share sheet's session, and the line a picked row copies. */
+  session?: SessionId;
+  copy?: string;
 };
 
 export type Pairing = {
@@ -177,6 +195,8 @@ export type WebState = {
   limits: Limits;
   /** Its own allowance by profile, when the core holds this device to one. */
   standing: Standing;
+  myPools?: PoolSeen[];
+  pools?: Pool[];
   /** Who used how much, asked each time the usage page opens. */
   stats?: Stats;
   completion?: Completion;
@@ -240,23 +260,24 @@ export function viewOf(state: WebState, session: SessionId): SessionView {
 /** An event or delta: an event already seen, as replay after a reconnect can resend, is skipped. */
 export function applyUpdate(state: WebState, update: Update) {
   const view = viewOf(state, update.session);
+  const into = view.staging ?? view;
   if (update.type === "event") {
-    if (update.event.seq <= view.lastSeq) return;
-    view.lastSeq = update.event.seq;
+    if (update.event.seq <= into.lastSeq) return;
+    into.lastSeq = update.event.seq;
   }
-  view.transcript.apply(update);
+  into.transcript.apply(update);
   if (update.type !== "event") return;
   const e = update.event;
   // The models and commands listed were the other agent's.
   if (e.type === "agent_addressed" && update.session === state.open) state.options = undefined;
   if (e.type === "file_received") {
-    const turn = view.transcript.turns.at(-1);
+    const turn = into.transcript.turns.at(-1);
     const at = { turn: turn?.seq ?? -1, at: turn?.items.length ?? 0 };
-    view.marks.push({ ...at, kind: "file", from: e.from, name: e.name, path: e.path, bytes: e.bytes });
+    into.marks.push({ ...at, kind: "file", from: e.from, name: e.name, path: e.path, bytes: e.bytes });
     return;
   }
-  const mark = landmarkOf(view.transcript, e);
-  if (mark) view.marks.push(mark);
+  const mark = landmarkOf(into.transcript, e);
+  if (mark) into.marks.push(mark);
 }
 
 export function applySession(state: WebState, info: SessionInfo) {

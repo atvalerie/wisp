@@ -4,6 +4,7 @@ import type {
   AgentState,
   AskId,
   AskQuestion,
+  BackgroundTask,
   CallId,
   Choice,
   Event,
@@ -71,6 +72,8 @@ export type Agent = {
   /** Text streamed for blocks whose finished event has not come yet, by delta id. */
   partial: Map<string, { kind: "message" | "thinking"; text: string; parent?: CallId; subagent?: SubagentId }>;
   subagents: Set<SubagentId>;
+  /** What the backend last said runs in the background. Live only: none is logged. */
+  background: BackgroundTask[];
   driver?: Driver;
   /** Where its conversation stood as the running turn ended, until `turn_ended` is recorded. */
   point?: ConversationPoint;
@@ -99,6 +102,7 @@ export function newAgent(id: AgentId, backend: string): Agent {
     asks: new Map(),
     partial: new Map(),
     subagents: new Set(),
+    background: [],
   };
 }
 
@@ -128,6 +132,9 @@ export function trackAgent(agent: Agent, event: Event): void {
     }
     case "agent_ultracode":
       agent.chosen.ultracode = event.on;
+      break;
+    case "agent_subagent_model":
+      agent.chosen.subagentModel = event.model;
       break;
     case "agent_profile": {
       agent.profile = event.profile;

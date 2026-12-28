@@ -1,5 +1,6 @@
 import { type Connection, CoreError } from "../client/connection.ts";
 import { draftPushed } from "../client/drafts.ts";
+import { EARLIER_BYTES, OPEN_BYTES } from "../client/earlier.ts";
 import { dialFailure, type Failure, knownFailure, retryAfter } from "../client/failures.ts";
 import { isNotePush } from "../client/note-sync.ts";
 import { refusedText, replyText } from "../client/reach.ts";
@@ -11,6 +12,7 @@ import { ownBuild } from "./build.ts";
 import { isCurrent } from "./cores.ts";
 import { deviceRequest } from "./device-link.ts";
 import { devicePaired, devicesArrived, listGuests, remoteKnown } from "./devices.ts";
+import { stage, swapIn } from "./earlier.ts";
 import { offerArrived, offerEnded, progressArrived } from "./file-offers.ts";
 import { newFolderRequest } from "./folders.ts";
 import { accountsRequest } from "./guest-accounts.ts";
@@ -66,8 +68,10 @@ export function startLink(state: State, opts: LinkOptions) {
     const view = viewOf(state, session);
     // The core sends the drafts open now as it attaches.
     view.drafts = undefined;
+    // Opened for the first time: older turns come as an outline.
+    const outline = view.lastSeq < 0 ? { outline: { budget: OPEN_BYTES } } : {};
     try {
-      await c.request({ type: "attach", session, from: view.lastSeq + 1 });
+      await c.request({ type: "attach", session, from: view.lastSeq + 1, ...outline });
     } catch (error) {
       if (c !== conn) return;
       attached.delete(session);
@@ -78,13 +82,38 @@ export function startLink(state: State, opts: LinkOptions) {
     opts.changed();
   }
 
+  /** The session replayed again with the earlier turns whole, into a view that takes the old one's place. */
+  async function earlier(c: Connection, session: SessionId) {
+    const view = viewOf(state, session);
+    if (view.staging || !view.transcript.outlined().length) return;
+    const end = view.transcript.outlineBefore;
+    stage(state, session);
+    opts.changed();
+    try {
+      await c.request({ type: "attach", session, from: 0, outline: { budget: EARLIER_BYTES, end } });
+      if (c === conn) swapIn(state, session);
+    } catch (error) {
+      view.staging = undefined;
+      if (c !== conn) return;
+      if (!(error instanceof CoreError && error.code === "cancelled"))
+        notice(state, `could not load earlier turns: ${(error as Error).message}`, "error");
+      // What came while staging went to the view let go: attach again from where it stopped.
+      attached.delete(session);
+      await attach(session);
+    }
+    opts.changed();
+  }
+
   async function connected(c: Connection) {
     conn = c;
     attached.clear();
+    // A replay cut off with the old connection starts over: the session attaches again from what was there.
+    for (const view of state.views.values()) view.staging = undefined;
     if (failure && state.notice === failure) state.notice = undefined;
     state.connection = { state: "connected" };
     state.me = c.welcome.user;
     state.local = c.welcome.local !== false;
+    state.owner = c.welcome.owner ?? state.local;
     state.core = opts.core;
     state.device = c.welcome.device;
     state.reach = c.welcome.reach;
@@ -307,6 +336,9 @@ export function startLink(state: State, opts: LinkOptions) {
         case "open":
           await attach(effect.session);
           return;
+        case "earlier":
+          await earlier(c, effect.session);
+          return;
         case "rename": {
           const info = state.sessions.find((s) => s.id === effect.session);
           if (info) applySession(state, { ...info, title: effect.title });
@@ -379,6 +411,9 @@ export function startLink(state: State, opts: LinkOptions) {
           return;
         case "unqueue":
           await c.request({ type: "unqueue", session: effect.session, queued: effect.queued });
+          return;
+        case "stopTask":
+          await c.request({ type: "stop_task", session: effect.session, agent: effect.agent, task: effect.task });
           return;
         case "runQueue":
           await c.request({ type: "run_queue", session: effect.session });

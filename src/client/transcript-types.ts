@@ -95,6 +95,8 @@ export type Turn = {
   ended?: { reason: EndReason; message?: string; usage?: Usage };
   /** The profile whose account finished the turn. Absent while it runs and in old logs. */
   profile?: string;
+  /** The files an outlined turn changed, since its calls are not there to hold them. */
+  changes?: FileChange[];
 };
 
 export type AgentView = {
@@ -110,6 +112,8 @@ export type AgentView = {
   effort?: string;
   /** Claude Code's standing workflows are on (kb/ultracode.md). */
   ultracode?: true;
+  /** The model its subagents run on, when not its own (kb/subagent-model.md). */
+  subagentModel?: string;
   mode?: string;
   profile?: string;
   /** Folders on the core's machine it may use beside the session's (kb/add-dir.md). */

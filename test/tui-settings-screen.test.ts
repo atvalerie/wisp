@@ -72,7 +72,7 @@ test("enter on a switch writes the one key to the config file and applies it, or
   using dir = tempDir();
   const path = join(dir.path, "config.toml");
   writeFileSync(path, "# mine\n[layout]\nwheelLines = 5 # slow\n");
-  const { state, backend } = await opened();
+  const { state, backend } = await opened(110, 50);
   infoArrived(state, structuredClone(INFO));
   state.settingsView!.selected = "layout.showEmail";
   const effects = await send(state, backend, press("enter"));
@@ -182,6 +182,7 @@ test("a profile added from the screen is written by a real core, comes back in i
 test("elsewhere: the core's listener has its place, and what needs the core's machine says so", async () => {
   const { state, backend } = await opened(110, 44);
   state.local = false;
+  state.owner = false;
   infoArrived(state, {
     ...structuredClone(INFO),
     remote: {
@@ -285,6 +286,7 @@ test("the relay: its link is shown, and on the core's machine its address is set
     { kind: "setConfig", edits: [{ table: "remote", key: "relay", value: "off" }] },
   ]);
   state.local = false;
+  state.owner = false;
   infoArrived(state, {
     ...structuredClone(INFO),
     remote: { listening: false, key: "k3y-made-up", showEmail: false, relay: { ...relay, connected: true } },

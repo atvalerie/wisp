@@ -11,6 +11,7 @@ const EMPTY: Partial<Record<PanelKind, string>> = {
   slash: "no command matches   enter - send as text",
   files: "no file matches   escape - close",
   changes: "no changes yet",
+  background: "nothing runs in the background",
   stats: "no turns yet",
   mcp: MCP_NONE,
 };
@@ -31,7 +32,7 @@ export function drawPanel(state: State, grid: Grid, area: { x: number; y: number
   const { rows, top, visible } = panelWindow(state);
   const end = area.x + area.width;
   let x = grid.put(area.x, area.y, panel.title, { fg: "text", bold: true }, end);
-  if (panel.kind === "stats" && state.local && rows[panel.selected]?.device) {
+  if (panel.kind === "stats" && state.owner && rows[panel.selected]?.device) {
     x = grid.put(x, area.y, `   ${state.settings.keys.guestLimits[0] ?? ""} - limits`, { fg: "textMute" }, end);
   }
   const levels = effortsOf(rows[panel.selected]);
