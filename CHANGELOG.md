@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2026.12.11 (2026-12-28)
+
 - Your own devices can invite people and manage pools, MCP servers and session folders from anywhere, not only at the computer that runs the agents
 - The web page has /invite, /share, /rewind, /mcp, /add-dir, /effort, /stats and /id, and an invite button on its devices screen
 - Sidebar folders fold with f or a second click, list their 8 newest sessions with a row for the rest, and the folder you worked in last comes first
