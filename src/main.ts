@@ -43,6 +43,7 @@ const USAGE = `usage:
   wisp update [--socket PATH]                               pull the newest wisp, or download the newest release
   wisp changelog                                            what changed in wisp
   wisp version                                              this wisp's version and commit
+  wisp keys                                                 what each key press sends, and what wisp reads it as
   wisp relay [--listen HOST:PORT] [--files DIR] ...         run a relay (wisp relay --help)
   wisp install [--to DIR]                                   copy this built wisp into ~/.local/bin or DIR`;
 
@@ -406,6 +407,7 @@ if (command === "send") {
   const socket = parse([]).socket;
   process.exit(await (await import("./client/send-cli.ts")).sendCli(argv, { out, cwd: process.cwd(), socket }));
 }
+if (command === "keys") process.exit(await (await import("./tui/keys-cli.ts")).keysCommand());
 if (command === "web") process.exit(await (await import("./web/serve.ts")).webCommand(argv));
 if (command === "install") process.exit((await import("./install.ts")).installCommand(argv));
 if (command === "tray") process.exit(await (await import("./tray/main.ts")).trayCommand(argv));

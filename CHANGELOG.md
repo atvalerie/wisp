@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `wisp keys` shows what each key press sends, for keys that don't work in your terminal
+- Running a held queue is also ctrl+r, for machines where something else takes alt+r
+
 ## 2026.12.12 (2026-12-30)
 
 - An iPhone app, built and installed from Linux with xtool

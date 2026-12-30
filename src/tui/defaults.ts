@@ -197,7 +197,7 @@ export const DEFAULTS = {
     unarchive: [],
     deleteSession: [],
     toggleArchived: [],
-    runQueue: ["alt+r"],
+    runQueue: ["alt+r", "ctrl+r"],
     editQueued: [],
     removeQueued: [],
     complete: ["tab"],
