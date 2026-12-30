@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2026.12.13 (2026-12-30)
+
 - `wisp keys` shows what each key press sends, for keys that don't work in your terminal
 - Running a held queue is also ctrl+r, for machines where something else takes alt+r
 
