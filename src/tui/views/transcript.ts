@@ -1,6 +1,6 @@
 import { agentName } from "../../client/accounts.ts";
 import { earlierText } from "../../client/earlier.ts";
-import { compactedHow, linkedText, peerHead, rewoundText } from "../../client/landmarks.ts";
+import { compactedHow, linkedText, peerHead, peerWay, rewoundText } from "../../client/landmarks.ts";
 import type { Item, Subagent, Transcript, Turn } from "../../client/transcript.ts";
 import { sizeText } from "../../files/names.ts";
 import type { Actor, PeerSession } from "../../protocol.ts";
@@ -144,7 +144,10 @@ function promptRows(
   const { by } = prompt;
   const menu = { kind: "prompt" as const, seq: prompt.seq };
   if (prompt.from)
-    return peerRows(peerHead("from", prompt.from.title), prompt.text, width).map((line) => ({ line, menu }));
+    return peerRows(peerHead(peerWay(prompt.from), prompt.from.title), prompt.text, width).map((line) => ({
+      line,
+      menu,
+    }));
   if (by.kind === "agent") {
     // One row: what woke the agent is often a whole shell command. The menu copies it in full.
     const text = truncate(clean(prompt.text).replace(/\s+/g, " ").trim(), width, "…");

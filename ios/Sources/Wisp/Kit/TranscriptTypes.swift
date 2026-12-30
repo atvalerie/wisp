@@ -292,8 +292,9 @@ final class Turn: Identifiable {
     let by: Actor
     let prompt: String
     let images: [ImageRef]
-    /// Another session's agent sent the prompt.
+    /// Another session's agent sent the prompt, or wisp did with news about that session (`notice`).
     let from: String?
+    var notice = false
     let at: Double
     var items: [Item] = []
     var cancelRequested = false

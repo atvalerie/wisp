@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A session that messaged another hears from wisp when that session's turn is refused or stops before answering, instead of waiting for good
+- The `sessions` tool lists each session's model and account, so an agent can tell an Opus session from a DeepSeek one
+- The iPhone app marks wisp's notes about another session as "About", as the terminal and web page do
+
 ## 2026.12.13 (2026-12-30)
 
 - `wisp keys` shows what each key press sends, for keys that don't work in your terminal

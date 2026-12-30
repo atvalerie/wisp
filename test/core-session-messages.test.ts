@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { Update } from "../src/client/connection.ts";
 import { type MessageToolsAround, messageDecision, messageGuard, messageTools } from "../src/core/message-tools.ts";
 import type { Session } from "../src/core/session.ts";
-import { sessionMessages } from "../src/core/session-messages.ts";
+import { leftText, sessionMessages } from "../src/core/session-messages.ts";
 import type { Event, SessionId } from "../src/protocol.ts";
 import { type FakeCore, startFake, tempDir, type Watched } from "./support/harness.ts";
 
@@ -43,7 +43,7 @@ async function two(messageCap?: number) {
 
 test("a message to an idle session starts a turn there, marked as the other agent's, and both logs keep it", async () => {
   const { c, a, b, driver, messages } = await two();
-  expect(messages(a).list()).toBe(`${b}: hv   ${dir.path}   claude   idle`);
+  expect(messages(a).list()).toBe(`${b}: hv   ${dir.path}   claude fake-1   idle`);
   const prepared = messages(a).prepare("hv");
   if ("refused" in prepared) throw new Error(prepared.refused);
   expect(prepared).toMatchObject({ title: 'message session "hv"', linked: false });
@@ -74,7 +74,9 @@ test("sessions lists those in this folder and linked ones by default, all of the
   await ends(c, far.id, 1);
   // Opened and never prompted: not listed anywhere.
   await c.request({ type: "create_session", cwd: dir.path });
-  expect(messages(a).list()).toBe(`${b}: hv   ${dir.path}   claude   idle\n1 more elsewhere: all: true lists them.`);
+  expect(messages(a).list()).toBe(
+    `${b}: hv   ${dir.path}   claude fake-1   idle\n1 more elsewhere: all: true lists them.`,
+  );
   const all = messages(a).list(true).split("\n");
   expect(all).toHaveLength(2);
   expect(all.some((line) => line.startsWith(`${far.id}: far   ${away}`))).toBe(true);
@@ -278,4 +280,57 @@ test("a session left blank for a day is removed when the core starts, and a prom
   expect(ids).toContain(used.id);
   await Bun.sleep(50);
   expect(existsSync(log(blank.id))).toBe(false);
+});
+
+test("a refused turn on a message tells the sender's agent, as wisp, and its own refusal tells nobody", async () => {
+  const { c, a, b, driver, messages } = await two();
+  const prepared = messages(a).prepare(b);
+  if ("refused" in prepared) throw new Error(prepared.refused);
+  prepared.send("refuse", false);
+  await ends(c, b, 2);
+  await c.waitFor(() => of(c, a).filter((e) => e.type === "prompt").length >= 2);
+  const told = of(c, a).findLast((e) => e.type === "prompt")!;
+  const text = leftText({ session: b, title: "hv" }, "refused");
+  expect(told).toMatchObject({ text, by: { kind: "agent" }, from: { session: b, title: "hv", notice: true } });
+  expect(text).toContain("the model refused to go on");
+  // No message head: wisp wrote it, not the other agent.
+  expect(driver(a).texts.at(-1)).toBe(text);
+  // A notice is never answered by another notice.
+  await Bun.sleep(50);
+  expect(of(c, b).filter((e) => e.type === "prompt")).toHaveLength(2);
+});
+
+test("a turn that answers the sender, or finishes, tells it nothing", async () => {
+  const { c, a, b, messages } = await two();
+  const prepared = messages(a).prepare(b);
+  if ("refused" in prepared) throw new Error(prepared.refused);
+  prepared.send("hello", false);
+  await ends(c, b, 2);
+  await Bun.sleep(50);
+  expect(of(c, a).filter((e) => e.type === "prompt")).toHaveLength(1);
+});
+
+test("each way a turn ends unfinished says why", () => {
+  const hv = { session: "s1", title: "hv" };
+  expect(leftText(hv, "cancelled")).toContain("a person stopped it");
+  expect(leftText(hv, "max_tokens")).toContain("it ran out of output tokens");
+  expect(leftText(hv, "failed", "fake process died")).toContain("it failed: fake process died");
+});
+
+test("a turn stopped after its agent answered the sender tells it nothing more", async () => {
+  const { c, a, b, messages } = await two();
+  const toB = messages(a).prepare(b);
+  if ("refused" in toB) throw new Error(toB.refused);
+  toB.send("hang", false);
+  await c.waitFor((u: Update) => u.type === "delta" && u.session === b && u.text === "thinking forever");
+  const toA = messages(b).prepare(a);
+  if ("refused" in toA) throw new Error(toA.refused);
+  toA.send("hang", false);
+  await c.request({ type: "cancel", session: b });
+  await ends(c, b, 2);
+  await Bun.sleep(50);
+  const prompts = of(c, a).filter((e) => e.type === "prompt");
+  expect(prompts).toHaveLength(2);
+  expect(prompts.at(-1)).toMatchObject({ text: "hang", from: { session: b } });
+  expect(of(c, a).filter((e) => "from" in e && (e.from as { notice?: true })?.notice)).toEqual([]);
 });

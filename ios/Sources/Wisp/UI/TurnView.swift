@@ -9,7 +9,7 @@ struct TurnView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            UserBubble(text: turn.prompt, images: turn.images, session: session, from: turn.from)
+            UserBubble(text: turn.prompt, images: turn.images, session: session, from: turn.from, notice: turn.notice)
             ItemsView(items: turn.items, session: session)
             if let ended = turn.ended { footer(ended) }
         }
@@ -85,11 +85,12 @@ struct UserBubble: View {
     let images: [ImageRef]
     let session: SessionContext
     var from: String? = nil
+    var notice = false
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
             if let from {
-                Text("From \(from)")
+                Text(notice ? "About \(from)" : "From \(from)")
                     .font(Theme.caption)
                     .foregroundStyle(Theme.textMute)
             }

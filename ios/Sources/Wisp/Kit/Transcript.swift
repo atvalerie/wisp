@@ -173,10 +173,11 @@ final class Transcript {
             return
         case "prompt":
             if let q = e["queued"]?.string { change(agentId) { a in a.queue.removeAll { $0.queued == q } } }
-            turns.append(
-                Turn(
-                    seq: seq, agent: agentId ?? current, by: Actor(e["by"]), prompt: e["text"]?.string ?? "",
-                    images: ImageRef.list(e["images"]), from: e["from"]?["title"]?.string, at: e["at"]?.double ?? 0))
+            var turn = Turn(
+                seq: seq, agent: agentId ?? current, by: Actor(e["by"]), prompt: e["text"]?.string ?? "",
+                images: ImageRef.list(e["images"]), from: e["from"]?["title"]?.string, at: e["at"]?.double ?? 0)
+            turn.notice = e["from"]?["notice"]?.bool == true
+            turns.append(turn)
             return
         case "answered":
             if let ask = e["ask"]?.string, let q = questions[ask] {

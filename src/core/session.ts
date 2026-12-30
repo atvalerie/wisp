@@ -6,6 +6,7 @@ import type {
   AgentId,
   AskId,
   CoreMessage,
+  EndReason,
   ErrorCode,
   Event,
   EventBody,
@@ -86,6 +87,8 @@ export type SessionHooks = {
   recorded?(session: Session, event: Event): void;
   /** An account reached its limit during a turn of this session. */
   limited?(session: Session): void;
+  /** A turn that took `asker`'s message ended unfinished and without answering it. */
+  askerLeft?(asker: PeerSession, session: Session, reason: EndReason, message?: string): void;
   limits?(backend: string, profile: string, windows: LimitWindow[]): void;
   profiles?: {
     list(): Profile[];
@@ -488,9 +491,12 @@ export class Session {
     const { by, text, images, from } = prompt;
     const shown = { ...(images?.length ? { images } : {}), ...(from ? { from } : {}) };
     if (agent.turn) {
+      if (from) this.asked(agent, from);
       this.record(by, { type: "prompt_taken", agent: agent.id, queued, text, ...shown });
       return;
     }
+    agent.askers = [];
+    if (from) this.asked(agent, from);
     agent.last = { by, text, queued, images, ...(from ? { from } : {}) };
     agent.turnBy = by;
     agent.turnTokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
@@ -536,7 +542,15 @@ export class Session {
   peerSent(to: PeerSession, text: string, held: boolean): void {
     if (this.closed) return;
     const agent = this.current;
+    const own = this.agents.get(agent);
+    if (own) own.askers = own.askers.filter((a) => a.session !== to.session);
     this.record({ kind: "agent", agent }, { type: "peer_sent", agent, to, text, ...(held ? { held: true } : {}) });
+  }
+
+  /** Notes that the running turn took a message from `from`, once per session. */
+  private asked(agent: Agent, from: PeerSession): void {
+    if (from.notice) return;
+    if (!agent.askers.some((a) => a.session === from.session)) agent.askers.push(from);
   }
 
   /**
@@ -660,6 +674,8 @@ export class Session {
       this.record(CORE, { type: "agent_profile", agent: agent.id, profile: wanted, reason });
     }
     if (!retry) agent.tried = new Set([agent.profile ?? "default"]);
+    if (!retry) agent.askers = [];
+    if (from) this.asked(agent, from);
     agent.last = { by, text, queued, images, ...(from ? { from } : {}) };
     agent.turnBy = by;
     agent.turnTokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
@@ -1210,7 +1226,7 @@ export class Session {
    * session's message says whose it is, and waits for a person's prompt to carry what was missed.
    */
   private told(agent: Agent, text: string, from?: PeerSession): string {
-    if (from) return peerText(from, text);
+    if (from) return from.notice ? text : peerText(from, text);
     const named = addressed(text);
     const own = named?.backend === agent.backend ? named.rest : text;
     if (this.agents.size < 2 || isCommand(text)) return own;
@@ -1509,7 +1525,7 @@ export class Session {
         const from = agent.profile ?? "default";
         const next = this.nextProfile(agent);
         if (next) {
-          this.endTurn(agent, { kind: "agent", agent: agent.id }, out);
+          this.endTurn(agent, { kind: "agent", agent: agent.id }, out, true);
           void this.switchProfile(agent, next, from);
         } else {
           this.endTurn(agent, CORE, { ...out, message: this.allOut() });
@@ -1573,7 +1589,13 @@ export class Session {
   }
 
   /** Records what streamed without a finished block, withdraws open questions, then ends the turn. */
-  private endTurn(agent: Agent, by: Actor, end: Omit<Extract<EventBody, { type: "turn_ended" }>, "agent">): void {
+  /** `retrying`: the same prompt runs again on another profile, so nobody is told it ended. */
+  private endTurn(
+    agent: Agent,
+    by: Actor,
+    end: Omit<Extract<EventBody, { type: "turn_ended" }>, "agent">,
+    retrying = false,
+  ): void {
     for (const [id, { kind, text, parent, subagent }] of agent.partial) {
       if (!text) continue;
       this.record(
@@ -1585,6 +1607,12 @@ export class Session {
     agent.idleCompact = undefined;
     this.closeAsks(agent);
     const event = this.record(by, { ...end, agent: agent.id, profile: agent.profile ?? "default" });
+    if (!retrying) {
+      const askers = agent.askers;
+      agent.askers = [];
+      if (end.reason !== "completed")
+        for (const asker of askers) this.hooks.askerLeft?.(asker, this, end.reason, end.message);
+    }
     if (agent.point) this.rewinds.point(agent.id, event.seq, agent.point);
     agent.point = undefined;
     // How the agents left the folder, to tell a change made outside them since (kb/rewind.md).

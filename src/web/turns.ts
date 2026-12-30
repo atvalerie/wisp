@@ -1,5 +1,5 @@
 import { responseNamer } from "../client/accounts.ts";
-import { compactedHow, type Landmark, linkedText, peerHead, rewoundText } from "../client/landmarks.ts";
+import { compactedHow, type Landmark, linkedText, peerHead, peerWay, rewoundText } from "../client/landmarks.ts";
 import { plainLine } from "../client/plain.ts";
 import { type Item, inner, type Subagent, type Turn } from "../client/transcript.ts";
 import type { Profile } from "../protocol.ts";
@@ -200,7 +200,8 @@ function itemEl(item: Item, ctx: TurnContext, ended = false): HTMLElement {
   if (item.kind === "question") return question(item, ctx);
   // A prompt the agent took between tool calls, where it took it.
   if (item.kind === "prompt") {
-    if (item.from) return h("div", { class: "taken" }, peerEl(peerHead("from", item.from.title), item.text));
+    if (item.from)
+      return h("div", { class: "taken" }, peerEl(peerHead(peerWay(item.from), item.from.title), item.text));
     const device = item.by.kind === "user" ? item.by.device?.name : undefined;
     return h(
       "div",
@@ -301,7 +302,7 @@ export function turnEl(turn: Turn, ctx: TurnContext): HTMLElement {
     "section",
     { class: "turn" },
     turn.from
-      ? peerEl(peerHead("from", turn.from.title), turn.prompt)
+      ? peerEl(peerHead(peerWay(turn.from), turn.from.title), turn.prompt)
       : promptEl(by, device, to, turn.prompt, turn.by.kind === "agent"),
     pictureEls(turn),
     items,

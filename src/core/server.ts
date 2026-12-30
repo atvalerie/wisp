@@ -211,6 +211,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       if (event.type === "turn_ended") standingPushed();
     },
     limited: (session) => remote?.limit(pushSession(session)),
+    askerLeft: (asker, session, reason, message) => messages.askerLeft(asker, session, reason, message),
     limits: limits.reported,
     profiles: settings.hooks.profiles,
     work: (device, cwd, tool, input) => workers.call(device, cwd, tool, input),

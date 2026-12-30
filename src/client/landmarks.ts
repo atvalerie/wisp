@@ -69,9 +69,12 @@ export function rewoundText(m: Extract<Landmark, { kind: "rewound" }>): string {
 }
 
 /** The dim line over a message between sessions: which way it went, and to or from which. */
-export function peerHead(way: "to" | "from", title: string, held?: boolean): string {
+export function peerHead(way: "to" | "from" | "about", title: string, held?: boolean): string {
   return `msg ${way} session "${title}"${held ? "   held" : ""}`;
 }
+
+/** Which way a message came: "about" when wisp wrote it of that session (kb/peer-turn-ended.md). */
+export const peerWay = (from: { notice?: true }) => (from.notice ? "about" : "from");
 
 /** The line two linked sessions leave. */
 export const linkedText = (title: string) => `linked with session "${title}"`;

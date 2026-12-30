@@ -1136,7 +1136,8 @@ export type QueuedId = string;
 export type BackgroundTask = { id: string; kind: string; description: string };
 
 /** Another session, as a message between sessions names it: its title when it was sent. */
-export type PeerSession = { session: SessionId; title: string };
+/** `notice`: written by wisp about that session, not by its agent (kb/peer-turn-ended.md). */
+export type PeerSession = { session: SessionId; title: string; notice?: true };
 
 /** `path` is relative to the session's folder, with `/` between parts. */
 export type FileEntry = { path: string; dir: boolean };

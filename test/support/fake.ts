@@ -77,7 +77,7 @@ export const LIMITS: LimitWindow[] = [
  * `hello` streams "Hello" in two deltas. `write` asks to write hello.txt and obeys the answer.
  * `nested` runs a subagent tool. `hang` streams then waits for cancel. `die` dies mid-turn. `count N` says
  * N messages. `image` returns a PNG from a tool. `context` reports context use. `limits` reports limits.
- * `denied` has a tool call refused by a rule. `titled X` answers and then suggests the title X.
+ * `denied` has a tool call refused by a rule. `refuse` ends refused, as a model's refusal does. `titled X` answers and then suggests the title X.
  * `planned` asks to leave plan mode with `PLAN` as Claude Code does: approved, it switches to
  * `default` and carries on. Rejected, it stays in plan. `compact` compacts as `/compact` does.
  * `cached N SIZE` fills SIZE tokens of context (150k) and says its cache lives N ms (300).
@@ -120,7 +120,7 @@ export function fakeDriver(ctx: DriverContext): Driver & {
   const emit = (out: DriverOutput) => {
     if (!driver.stopped) ctx.emit(out);
   };
-  const end = (reason: "completed" | "cancelled") => {
+  const end = (reason: "completed" | "cancelled" | "refused") => {
     onCancel = undefined;
     onAnswer = undefined;
     handed = undefined;
@@ -412,6 +412,9 @@ export function fakeDriver(ctx: DriverContext): Driver & {
       case "limits":
         emit({ type: "limits", windows: LIMITS });
         return end("completed");
+      case "refuse":
+        emit({ type: "message", id: `m${n}`, text: "I can't help with that." });
+        return end("refused");
       case "die":
         emit({ type: "delta", id: `m${n}`, kind: "message", text: "about to" });
         await tick();

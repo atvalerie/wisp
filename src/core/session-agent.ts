@@ -83,6 +83,11 @@ export type Agent = {
   idleCompact?: boolean;
   /** The other agents it has had work for it. */
   others?: CrossAgents;
+  /**
+   * Sessions whose message the running turn took and has not answered. Told if it ends without
+   * finishing (kb/peer-turn-ended.md). Live only.
+   */
+  askers: PeerSession[];
 };
 
 export function newAgent(id: AgentId, backend: string): Agent {
@@ -103,6 +108,7 @@ export function newAgent(id: AgentId, backend: string): Agent {
     partial: new Map(),
     subagents: new Set(),
     background: [],
+    askers: [],
   };
 }
 

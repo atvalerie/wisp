@@ -1,4 +1,4 @@
-import type { Actor, Event, PeerSession, SessionId } from "../protocol.ts";
+import type { Actor, EndReason, Event, PeerSession, SessionId, SessionInfo } from "../protocol.ts";
 import type { PreparedMessage, SessionMessages } from "./driver.ts";
 import type { HandlerContext } from "./handler.ts";
 import { seesSession } from "./reach.ts";
@@ -125,7 +125,41 @@ export function sessionMessages(around: Around, cap: () => number) {
     });
   }
 
-  return { forSession, recorded };
+  /**
+   * A turn that took `asker`'s message ended unfinished: the asker's agent hears so from wisp
+   * instead of waiting for a reply that won't come (kb/peer-turn-ended.md).
+   */
+  function askerLeft(asker: PeerSession, session: Session, reason: EndReason, message?: string) {
+    const target = around.sessions.get(asker.session);
+    if (!target) return;
+    try {
+      target.deliver({ ...ref(session), notice: true }, leftText(ref(session), reason, message), false);
+    } catch {
+      // A closed session has nobody to tell.
+    }
+  }
+
+  return { forSession, recorded, askerLeft };
+}
+
+/** What the asker reads when the session it messaged stopped without finishing. */
+export function leftText(session: PeerSession, reason: EndReason, message?: string): string {
+  const why =
+    reason === "refused"
+      ? "the model refused to go on"
+      : reason === "cancelled"
+        ? "a person stopped it"
+        : reason === "max_tokens"
+          ? "it ran out of output tokens"
+          : `it failed${message ? `: ${message}` : ""}`;
+  return `[wisp: session "${session.title}" (${session.session}) took your message, and its turn ended unfinished: ${why}. It sent no reply, so don't wait for one. Tell the person if it mattered.]`;
+}
+
+/** What a session's agent runs, as `opus-5-5 on nexus`: the model, and the account unless it is the default. */
+function runs(agent: SessionInfo["agents"][number]): string {
+  const model = agent.resolved ?? agent.model;
+  const what = model ? `${agent.backend} ${model}` : agent.backend;
+  return agent.profile && agent.profile !== "default" ? `${what} on ${agent.profile}` : what;
 }
 
 /** A session as `sessions` lists it: id, title, folder, agent and whether it works. */
@@ -134,7 +168,7 @@ function describe(session: Session, linked: boolean): string {
   const agent = info.agents[0];
   const where = info.worker ? `${info.cwd} on ${info.worker}` : info.cwd;
   const state = session.busy ? "working" : "idle";
-  const parts = [`${info.id}: ${info.title || "untitled"}`, where, agent?.backend ?? "", state];
+  const parts = [`${info.id}: ${info.title || "untitled"}`, where, agent ? runs(agent) : "", state];
   if (linked) parts.push("linked");
   return parts.filter(Boolean).join("   ");
 }
