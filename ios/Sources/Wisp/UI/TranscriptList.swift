@@ -27,7 +27,9 @@ struct TranscriptList: View {
 
     private func list(_ t: Transcript) -> some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 28) {
+            // Not lazy: a lazy stack guesses the heights of rows it hasn't drawn, and the bottom
+            // it scrolls to moves as the guesses are corrected (kb/ios-transcript-scroll.md).
+            VStack(alignment: .leading, spacing: 28) {
                 if view.loaded && t.turns.isEmpty && !view.catchingUp {
                     EmptySession(transcript: t)
                 }
@@ -51,7 +53,7 @@ struct TranscriptList: View {
             }
             .padding(.horizontal, Theme.gutter)
             .padding(.top, 20)
-            .padding(.bottom, 12)
+            .padding(.bottom, 28)
         }
         .scrollPosition($position)
         // SwiftUI keeps the bottom in place as text streams in while the reader is there, and
@@ -66,9 +68,14 @@ struct TranscriptList: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .onScrollGeometryChange(for: Bool.self) { g in
-            g.contentSize.height - g.contentOffset.y - g.containerSize.height + g.contentInsets.bottom < 80
+            g.contentSize.height - g.visibleRect.maxY < 80
         } action: { _, near in
             atBottom = near
+        }
+        .onChange(of: t.turns.count) { before, after in
+            // A new prompt brings the reader down to it, unless it came from elsewhere while they read.
+            guard after > before, atBottom || t.turns.last?.from == nil else { return }
+            position.scrollTo(edge: .bottom)
         }
         .overlay(alignment: .bottom) {
             NewestButton(shown: !atBottom) { position.scrollTo(edge: .bottom) }

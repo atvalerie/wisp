@@ -94,13 +94,19 @@ struct UserBubble: View {
                     .foregroundStyle(Theme.textMute)
             }
             if !images.isEmpty {
-                HStack(spacing: 6) {
-                    ForEach(images, id: \.path) { image in
-                        CoreImage(ref: image, session: session)
-                            .frame(width: 120, height: 120)
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                // Scrolls sideways past two: fixed-size pictures in a row would push the bubble off screen.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(images, id: \.path) { image in
+                            CoreImage(ref: image, session: session)
+                                .frame(width: 120, height: 120)
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
                     }
                 }
+                .defaultScrollAnchor(.trailing)
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .frame(height: 120)
             }
             if !text.isEmpty {
                 Text(text)
@@ -170,8 +176,12 @@ enum Duration {
         if s < 3600 { return "\(Int(s / 60))m" }
         if s < 86400 { return "\(Int(s / 3600))h" }
         if s < 7 * 86400 { return "\(Int(s / 86400))d" }
+        return day.string(from: Date(timeIntervalSince1970: ms / 1000))
+    }
+
+    private static let day: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "MMM d"
-        return f.string(from: Date(timeIntervalSince1970: ms / 1000))
-    }
+        return f
+    }()
 }

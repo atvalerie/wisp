@@ -116,16 +116,20 @@ export function modelRole(model: string): string {
 /** `claude-opus-5-5` as "Opus 5.5", a date suffix dropped, and `gpt-5.4` as "GPT 5.4". */
 export function readableModel(id: string): string {
   const parts = id
+    .replace(/^.*\//, "")
     .replace(/^claude-/, "")
     .replace(/\[.*\]$/, "")
     .split("-")
     .filter((p) => p && !/^\d{8}$/.test(p));
   const words = parts
     .filter((p) => !/^\d+$/.test(p))
-    .map((p) => (p === "gpt" ? "GPT" : p[0]!.toUpperCase() + p.slice(1)));
+    .map((p) => BRANDS[p.toLowerCase()] ?? p[0]!.toUpperCase() + p.slice(1));
   const version = parts.filter((p) => /^\d+$/.test(p)).join(".");
   return [...words, version].filter(Boolean).join(" ");
 }
+
+/** Model makers whose names aren't a capital and the rest. */
+const BRANDS: Record<string, string> = { gpt: "GPT", glm: "GLM", deepseek: "DeepSeek", minimax: "MiniMax" };
 
 /** Measured generation speed as `142 tok/s`, or undefined when the turn had none (kb/tokens-per-second.md). */
 export function speed(streamed: { tokens: number; ms: number } | undefined): string | undefined {

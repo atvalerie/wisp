@@ -10,6 +10,11 @@ final class AppModel {
     private(set) var cores: [KnownCore] = []
     private(set) var link: CoreLink?
     var drawerOpen = false
+    /// When a sideways swipe last moved the drawer. A tap that ends one isn't a tap.
+    @ObservationIgnored var swiped = Date.distantPast
+
+    /// A tap now, not the lift of a swipe over a button.
+    var tapping: Bool { Date().timeIntervalSince(swiped) > 0.3 }
     var deviceName: String {
         didSet { UserDefaults.standard.set(deviceName, forKey: "deviceName") }
     }

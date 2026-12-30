@@ -32,6 +32,7 @@ struct Drawer: View {
     }
 
     var body: some View {
+        let folders = folders
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 HStack(spacing: 8) {
@@ -145,6 +146,7 @@ struct Drawer: View {
                 }
                 Spacer()
                 Button {
+                    guard model.tapping else { return }
                     model.drawerOpen = false
                     Task { await model.newSession(cwd: folder.cwd, worker: folder.worker) }
                 } label: {
@@ -174,6 +176,7 @@ struct Drawer: View {
     private func row(_ s: SessionInfo) -> some View {
         let on = link.open == s.id
         return Button {
+            guard model.tapping else { return }
             searching = false
             model.open(s.id)
             withAnimation(.snappy) { model.drawerOpen = false }

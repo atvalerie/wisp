@@ -130,15 +130,41 @@ enum Names {
         backend == "codex" ? "Codex" : "Claude"
     }
 
+    /// What a model runs through beside Claude Code on its own sign-in, as "Codex" or "Nexus".
+    /// Empty for Claude Code itself, whose model names say whose they are.
+    static func provider(backend: String, profile: Profile?) -> String {
+        if let g = profile?.gateway { return g == "nexus" ? "Nexus" : g.prefix(1).uppercased() + g.dropFirst() }
+        return backend == "codex" ? "Codex" : ""
+    }
+
     /// `claude-opus-4-5-20251101` as `Opus 4.5`, as src/tui/views/parts.ts readableModel.
     static func model(_ id: String) -> String {
         var s = id
+        if let slash = s.lastIndex(of: "/") { s = String(s[s.index(after: slash)...]) }
         if s.hasPrefix("claude-") { s = String(s.dropFirst(7)) }
         if let b = s.firstIndex(of: "[") { s = String(s[..<b]) }
         let parts = s.split(separator: "-").map(String.init).filter { !$0.isEmpty && !($0.count == 8 && Int($0) != nil) }
-        let words = parts.filter { Int($0) == nil }.map { $0 == "gpt" ? "GPT" : $0.prefix(1).uppercased() + $0.dropFirst() }
+        let words = parts.filter { Int($0) == nil }.map { brands[$0.lowercased()] ?? $0.prefix(1).uppercased() + $0.dropFirst() }
         let version = parts.filter { Int($0) != nil }.joined(separator: ".")
         return (words + (version.isEmpty ? [] : [version])).joined(separator: " ")
+    }
+
+    /// Model makers whose names aren't a capital and the rest, as parts.ts BRANDS.
+    private static let brands = ["gpt": "GPT", "glm": "GLM", "deepseek": "DeepSeek", "minimax": "MiniMax"]
+
+    /// An account as people know it, as src/client/accounts.ts profileLabel: the config's label,
+    /// else the first name in "Ann's Organization", else "acc 1" by position. Never the email.
+    static func account(_ profiles: [Profile], _ id: String) -> String {
+        guard let at = profiles.firstIndex(where: { $0.id == id }) else { return id }
+        let p = profiles[at]
+        if let label = p.label, !label.isEmpty { return label }
+        if let org = p.organization,
+            let m = org.firstMatch(of: #/^\s*(\S+)[^'’]*['’]s?\s+(?:organi[sz]ation|org|workspace|team)\s*$/#.ignoresCase()),
+            !m.1.contains("@")
+        {
+            return String(m.1)
+        }
+        return "acc \(at + 1)"
     }
 
     /// The last part of a path, or the path when it has none.

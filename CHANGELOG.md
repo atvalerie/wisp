@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Model names from other makers read as they write them, as DeepSeek or GLM
+
 ## 2026.12.11 (2026-12-28)
 
 - Your own devices can invite people and manage pools, MCP servers and session folders from anywhere, not only at the computer that runs the agents

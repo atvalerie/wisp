@@ -5,10 +5,11 @@ struct ChatView: View {
     @Bindable var model: AppModel
     let link: CoreLink
     @State private var picker = false
+    @State private var usage = false
 
     var body: some View {
         VStack(spacing: 0) {
-            ChatHeader(model: model, link: link, picker: $picker)
+            ChatHeader(model: model, link: link, picker: $picker, usage: $usage)
             if let id = link.open, let view = link.views[id] {
                 SessionScreen(model: model, link: link, view: view)
                     .id(id)
@@ -22,6 +23,14 @@ struct ChatView: View {
         .sheet(isPresented: $picker) {
             if let id = link.open, let view = link.views[id] {
                 ModelSheet(link: link, session: id, transcript: view.transcript)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+                    .presentationBackground(Theme.bg)
+            }
+        }
+        .sheet(isPresented: $usage) {
+            if let id = link.open, let view = link.views[id] {
+                UsageSheet(link: link, transcript: view.transcript)
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
                     .presentationBackground(Theme.bg)
@@ -48,6 +57,7 @@ struct ChatHeader: View {
     let model: AppModel
     let link: CoreLink
     @Binding var picker: Bool
+    @Binding var usage: Bool
 
     var body: some View {
         HStack(spacing: 4) {
@@ -63,6 +73,14 @@ struct ChatHeader: View {
             Spacer(minLength: 0)
             title
             Spacer(minLength: 0)
+            if let used {
+                Button {
+                    usage = true
+                } label: {
+                    UsageRing(used: used).frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Usage")
+            }
             Button {
                 if let cwd = currentCwd {
                     Task { await model.newSession(cwd: cwd.cwd, worker: cwd.worker) }
@@ -83,6 +101,13 @@ struct ChatHeader: View {
         .overlay(alignment: .bottom) { ConnectionLine(link: link) }
     }
 
+    /// The context used, in percent, else the most used window of the session's account.
+    private var used: Double? {
+        guard let id = link.open, let a = link.views[id]?.transcript.agent else { return nil }
+        if let c = a.context, c.window > 0 { return Double(c.used) / Double(c.window) * 100 }
+        return link.limits[a.profile]?.map(\.usedPercent).max()
+    }
+
     private var info: SessionInfo? { link.sessions.first { $0.id == link.open } }
 
     private var currentCwd: (cwd: String, worker: String?)? {
@@ -99,8 +124,9 @@ struct ChatHeader: View {
             } label: {
                 VStack(spacing: 1) {
                     HStack(spacing: 4) {
-                        Text(Names.agent(agent?.backend ?? info?.agents.first?.backend ?? "claude"))
-                            .foregroundStyle(Theme.textDim)
+                        if !provider(agent).isEmpty {
+                            Text(provider(agent)).foregroundStyle(Theme.textDim)
+                        }
                         Text(modelName(agent))
                             .foregroundStyle(Theme.text)
                         Image(systemName: "chevron.down")
@@ -123,6 +149,12 @@ struct ChatHeader: View {
                 .font(Theme.title)
                 .foregroundStyle(Theme.text)
         }
+    }
+
+    private func provider(_ a: AgentView?) -> String {
+        let backend = a?.backend ?? info?.agents.first?.backend ?? "claude"
+        let id = a?.profile ?? info?.agents.first?.profile ?? "default"
+        return Names.provider(backend: backend, profile: link.profiles.first { $0.id == id })
     }
 
     private func modelName(_ a: AgentView?) -> String {
