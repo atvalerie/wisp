@@ -18,8 +18,8 @@ formatting.
 
 ## Rules
 
-- **Never Electron, Tauri or any other bundled-webview shell.** The clients are a terminal UI and
-  a web page served by wisp itself.
+- **Never Electron, Tauri or any other bundled-webview shell.** The clients are a terminal UI, a
+  web page served by wisp itself, and a native SwiftUI iPhone app in `ios/`.
 - **Build what the current step uses.** No code, type, option or document for a later step.
   Ideas go in `kb/ideas.md` as one line each, nothing longer.
 - **A file holds one thing.** Split a file when it holds two, not when it reaches a number. Past
@@ -27,7 +27,8 @@ formatting.
 - **Plain code.** One statement per line. No class hierarchies, no dependency without a reason
   written in its kb entry. Prefer Bun's built-ins.
 - **The protocol is `src/protocol.ts`.** Core and clients share it and `src/build.ts` (the
-  build id) and nothing else. A client never imports from `src/core`.
+  build id) and nothing else. A client never imports from `src/core`. The iPhone app mirrors the
+  protocol in Swift, and `ios/Interop` checks it against a real core.
 - **Commits carry no attribution trailers** (`Co-Authored-By` and the like), and pull requests no
   generated-by line.
 - **A change a user would notice adds a line to `CHANGELOG.md`**, at the end of `## Unreleased`.

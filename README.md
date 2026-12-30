@@ -87,7 +87,8 @@ Or read them here: [install.sh](install.sh), [install.ps1](install.ps1).
   folder on another. That computer needs no sign-in of its own.
 - **Guests.** Invite a friend and they use your account from their own computer, in their own
   folders. They see nothing of yours unless you share it.
-- **From a phone.** `wisp web` serves the same sessions as a web page.
+- **From a phone.** `wisp web` serves the same sessions as a web page, and an iPhone app in
+  [`ios/`](ios/README.md) pairs the same way. It builds and installs from Linux with xtool.
 - **What Claude Code has.** Subagents, plan mode, MCP servers, pictures in prompts, rewind.
 - **Your look.** Colours, glyphs, layout and keys all come from settings (`ctrl+,`).
 
@@ -188,7 +189,7 @@ and a release follows releases. `[update] follow = "commits"` or `"releases"` pi
 <summary>How it's built</summary>
 
 TypeScript on Bun, with the [Claude Agent SDK](https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk)
-and Codex's `app-server`. One core owns the sessions, and the terminal and web clients attach to it.
+and Codex's `app-server`. One core owns the sessions, and the terminal, web and iPhone clients attach to it.
 
 ```
 src/core          owns sessions and runs the agents
@@ -199,6 +200,7 @@ src/relay         passes encrypted traffic between devices
 src/tray          the tray icon
 src/wire          pairing and encryption (Noise XX)
 src/protocol.ts   every message, in one file
+ios/              the iPhone app (SwiftUI, built with xtool)
 kb/               one short note per design decision, each anchored to code
 ```
 

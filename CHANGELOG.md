@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- An iPhone app, built and installed from Linux with xtool
 - Model names from other makers read as they write them, as DeepSeek or GLM
 
 ## 2026.12.11 (2026-12-28)
