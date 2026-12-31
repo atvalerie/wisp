@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2026.12.15 (2026-12-31)
+
 - `/workflows` lists background tasks, with a running workflow's agents under each phase as they work
 - `wisp import` opens a Claude Code transcript as a wisp session, with its history shown and its conversation resumed, also one started on another account
 - `wisp export` writes a session to a `.wisp` file that another wisp imports, and `wisp export --claude` hands it to the Claude Code CLI
