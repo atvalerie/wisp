@@ -30,6 +30,7 @@ import {
   type QueuedId,
   type SubagentId,
   type Usage,
+  type WorkflowProgress,
 } from "../protocol.ts";
 import { spawnIn, type Units, units } from "../units.ts";
 import { ASK_AGENT, agentGuard, agentTools } from "./agent-tools.ts";
@@ -49,6 +50,7 @@ import { ClaudeSubagents } from "./claude-subagents.ts";
 import { START_THREAD, THREAD_TOOLS, threadGuard, threadTools } from "./claude-threads.ts";
 import { lentText, shownTool, WorkerChanges, workerDecision, workerOptions } from "./claude-worker.ts";
 import { mcpNames } from "./claude-worker-mcp.ts";
+import { foldWorkflow, type WorkflowFields } from "./claude-workflow.ts";
 import type { AgentChoice, Baseline, Driver, DriverContext, McpAsk } from "./driver.ts";
 import { gatewayLoginMessage, gatewayModels } from "./gateway.ts";
 import { MESSAGE_TOOLS, messageGuard, messageTools } from "./message-tools.ts";
@@ -314,6 +316,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   /** Background tasks that finished since the last turn, as Claude Code tells them. */
   const finished: string[] = [];
   const subagents = new ClaudeSubagents((out) => ctx.emit(out));
+  /** Each running workflow's progress, and the agent indexes its tool call counts name. */
+  const workflows = new Map<string, { progress: WorkflowProgress; indexes: number[] }>();
   /**
    * Prompts given to the running turn, by the uuid Claude Code knows them by, until a result says it
    * had them (kb/claude-steer.md). `roundDone`: a tool round ended since. `shown`: said taken.
@@ -687,9 +691,18 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         } else if (m.subtype === "task_started") {
           if (!subagents.started(m)) tasks.set(m.task_id, m.description);
         } else if (m.subtype === "task_progress") {
+          const run = workflows.get(m.task_id);
+          const folded = foldWorkflow(run?.progress, run?.indexes ?? [], m as WorkflowFields);
+          if (folded) workflows.set(m.task_id, folded);
           const at = Date.now();
           const last = told.get(m.task_id);
-          if (last === undefined || at - last >= 1_000) {
+          if (folded) {
+            // A whole list is a change of state, worth telling at once. Tool counts wait their second.
+            if (last === undefined || at - last >= 1_000 || "workflow_progress" in m) {
+              told.set(m.task_id, at);
+              ctx.emit({ type: "workflow", task: m.task_id, progress: folded.progress });
+            }
+          } else if (last === undefined || at - last >= 1_000) {
             told.set(m.task_id, at);
             subagents.progress(m);
           }
@@ -702,6 +715,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
             finished.push(`Background task ${m.status}: ${tasks.get(m.task_id) ?? m.summary}`);
           }
           tasks.delete(m.task_id);
+          workflows.delete(m.task_id);
           finished.splice(0, finished.length - 20);
         } else if (m.subtype === "model_refusal_no_fallback") {
           refused = true;

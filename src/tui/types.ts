@@ -63,7 +63,9 @@ export type PanelKind =
   | "share"
   | "rewind"
   | "background"
-  | "subagentModel";
+  | "subagentModel"
+  | "import"
+  | "export";
 
 /** A row of the picker: `action` runs a wisp command, otherwise `id` is what is chosen. */
 export type PanelRow = {
@@ -162,6 +164,9 @@ export type Effect =
   | { kind: "mcp"; action: "list" | "on" | "off" | "add" | "remove"; server?: string; def?: McpDef }
   | { kind: "coreInfo" }
   | { kind: "stats" }
+  | { kind: "importChoices"; cwd: string }
+  | { kind: "import"; path: string }
+  | { kind: "export"; session: SessionId; path?: string; claude?: true }
   /** Edits to the UI's own tables of the config file, written here. */
   | { kind: "writeConfig"; edits: ConfigEdit[] }
   /** Edits to the core's tables, sent with `set_config` one by one. */

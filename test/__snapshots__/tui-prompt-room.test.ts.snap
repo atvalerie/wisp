@@ -22,7 +22,7 @@ exports[`a picker takes the status line's place under the padded prompt, with no
                            │ › /mo                                                                  
                            │                                                                        
                            ├────────────────────────────────────────────────────────────────────────
-                           │ Commands                                                       3 of 33 
+                           │ Commands                                                       3 of 36 
                            │   /model       model and effort                                        
  ───────────────────────── │   /mode        permission mode                                         
  settings           ctrl+, │   /sub-model   the model subagents run on                              "

@@ -85,7 +85,9 @@ export type Sheet = {
     | "rewind"
     | "share"
     | "mcp"
-    | "invite";
+    | "invite"
+    | "import"
+    | "export";
   /** A `heading` row only names the rows under it. */
   options: { id: string; label: string; detail?: string; current?: boolean; disabled?: boolean; heading?: boolean }[];
   model?: string;

@@ -1,6 +1,7 @@
 // What a command from the list does on the page. The words are the terminal's, from its command list.
 
 import { type Deps, openSheet } from "./actions.ts";
+import { openExport, openImport } from "./carry.ts";
 import { openDevices } from "./introduce.ts";
 import { openInvite } from "./invite.ts";
 import { openMcp } from "./mcp.ts";
@@ -43,6 +44,15 @@ export async function runCommand(d: CommandDeps, name: string): Promise<boolean>
       return true;
     case "/invite":
       openInvite(d);
+      return true;
+    case "/import":
+      await openImport(d);
+      return true;
+    case "/export":
+      openExport(d);
+      return true;
+    case "/workflows":
+      await openSheet(d, "background");
       return true;
     case "/stats":
       await openSheet(d, "usage");

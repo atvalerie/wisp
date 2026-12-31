@@ -2,6 +2,9 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
+/** Claude Code's folder under `projects/` for a working folder. */
+export const claudeProject = (cwd: string) => cwd.replace(/[^A-Za-z0-9]/g, "-");
+
 /** Claude Code's transcript of conversation `id`, looked for in each config folder in turn. */
 export function claudeTranscript(dirs: (string | undefined)[], id: string): string | undefined {
   if (!/^[\w-]+$/.test(id)) return undefined;

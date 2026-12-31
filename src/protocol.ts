@@ -546,7 +546,20 @@ export type RequestBody =
   /** Back to just before the prompt at seq `to`: its files and the conversation. Refused while a turn runs. */
   | { type: "rewind"; session: SessionId; to: number }
   /** Takes back the last rewind, while no prompt has run since. */
-  | { type: "undo_rewind"; session: SessionId };
+  | { type: "undo_rewind"; session: SessionId }
+  /**
+   * From the owner's own devices. A Claude Code transcript, or a bundle `export_session` wrote,
+   * becomes a session that shows its history and resumes it (kb/claude-import.md). `cwd` and `profile` default to the transcript's folder
+   * and the default profile.
+   */
+  | { type: "import_session"; path: string; cwd?: string; profile?: string }
+  /**
+   * From the owner's own devices. Writes the session to `path` as a bundle another wisp imports
+   * (kb/session-bundle.md), or with `claude` hands its conversation to the Claude Code CLI.
+   */
+  | { type: "export_session"; session: SessionId; path?: string; claude?: true }
+  /** From the owner's own devices. What `import_session` can take in a folder: Claude Code's conversations there and `.wisp` files. */
+  | { type: "import_choices"; cwd: string };
 
 /** The longest a draft may be, in UTF-16 code units. */
 export const DRAFT_MAX = 2000;
@@ -879,6 +892,11 @@ export type Result =
   | { type: "done" }
   | { type: "sessions"; sessions: SessionInfo[] }
   | { type: "session"; session: SessionInfo }
+  /** `owner`: whether its owner rows were set to the profile's account, already were, or no account was found. */
+  | { type: "imported"; session: SessionInfo; owner: "adopted" | "kept" | "unknown" }
+  /** `command`: what resumes it in the Claude Code CLI. */
+  | { type: "exported"; path?: string; command?: string }
+  | { type: "import_choices"; claude: ClaudeConversation[]; files: { path: string; at: number }[] }
   | { type: "prompted"; seq: number }
   /** The prompt waits behind the running turn. `seq` is its `prompt_queued` event. */
   | { type: "queued"; queued: QueuedId; seq: number }
@@ -1132,8 +1150,25 @@ export type SessionInfo = {
 
 export type QueuedId = string;
 
+/** A Claude Code conversation `import_session` can open. `at`: when it last changed. */
+export type ClaudeConversation = { id: string; title: string; path: string; at: number };
+
 /** `kind` as the backend names it, such as `local_bash` or `local_agent`. */
-export type BackgroundTask = { id: string; kind: string; description: string };
+export type BackgroundTask = { id: string; kind: string; description: string; workflow?: WorkflowProgress };
+
+/** A running workflow's phases and agents, as Claude Code last reported them (kb/workflow-progress.md). */
+export type WorkflowProgress = { phases: string[]; agents: WorkflowAgent[] };
+
+/** `phase` counts from 1. `state` is Claude Code's word, such as `queued`, `running` or `done`. */
+export type WorkflowAgent = {
+  label: string;
+  state: string;
+  phase?: number;
+  model?: string;
+  tokens?: number;
+  tools?: number;
+  lastTool?: string;
+};
 
 /** Another session, as a message between sessions names it: its title when it was sent. */
 /** `notice`: written by wisp about that session, not by its agent (kb/peer-turn-ended.md). */

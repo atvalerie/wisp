@@ -1,5 +1,12 @@
 import { accountKind, profileLabel } from "../client/accounts.ts";
-import { BACKGROUND_TITLE, backgroundOf, taskKind, taskRow } from "../client/background.ts";
+import {
+  agentDetail,
+  BACKGROUND_TITLE,
+  backgroundOf,
+  taskDetail,
+  taskRow,
+  workflowRows,
+} from "../client/background.ts";
 import { changedFiles } from "../client/changes.ts";
 import { subagentList } from "../client/subagents.ts";
 import { type AgentView, type Item, inner } from "../client/transcript.ts";
@@ -150,11 +157,15 @@ export function backgroundSheet(state: WebState): Sheet {
   return {
     title: BACKGROUND_TITLE,
     kind: "background",
-    options: backgroundOf(state.sessions.find((s) => s.id === state.open)).map(({ agent, task }) => ({
-      id: taskRow(agent, task.id),
-      label: task.description || task.id,
-      detail: taskKind(task.kind),
-    })),
+    options: backgroundOf(state.sessions.find((s) => s.id === state.open)).flatMap(({ agent, task }) => [
+      { id: taskRow(agent, task.id), label: task.description || task.id, detail: taskDetail(task) },
+      // A workflow's agents, under it: shown, never picked.
+      ...(task.workflow ? workflowRows(task.workflow) : []).map((r, i) =>
+        r.agent
+          ? { id: `${task.id} agent ${i}`, label: r.label, detail: agentDetail(r.agent), disabled: true }
+          : { id: `${task.id} phase ${i}`, label: r.label, heading: true },
+      ),
+    ]),
   };
 }
 

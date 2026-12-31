@@ -1,7 +1,9 @@
 import { BACKGROUND_TITLE } from "../client/background.ts";
+import { EXPORT_TITLE, IMPORT_TITLE } from "../client/carry.ts";
 import type { ConfigEdit } from "../config-edit.ts";
 import type { Change } from "./backend.ts";
 import { backgroundRows, stopTask } from "./background.ts";
+import { chooseCarry } from "./carry.ts";
 import { changesRows, showChange } from "./changes.ts";
 import { configWrites } from "./config-owner.ts";
 import type { Action } from "./defaults.ts";
@@ -49,6 +51,8 @@ const TITLES: Record<PanelKind, string> = {
   rewind: "Rewind",
   background: BACKGROUND_TITLE,
   subagentModel: "Subagent model",
+  import: IMPORT_TITLE,
+  export: EXPORT_TITLE,
 };
 
 /** Opens a picker under the prompt box. The prompt is kept and becomes the filter until it closes. */
@@ -121,10 +125,12 @@ export function closePanel(state: State) {
 export function shownRows(state: State): PanelRow[] {
   const panel = state.panel;
   if (!panel?.rows) return [];
-  const whole = ["files", "arrivals", "update", "changelog", "stats"];
+  const whole = ["files", "arrivals", "update", "changelog", "stats", "export"];
   if (whole.includes(panel.kind)) return panel.rows;
   if (panel.kind === "note") return noteRows(state);
   if (panel.kind === "share") return shareRows(state);
+  // Live: a workflow's agents move while the list is open.
+  if (panel.kind === "background") return backgroundRows(state);
   const text = state.editor.text.toLowerCase();
   const filter = panel.kind === "slash" ? text.slice(1) : text.trim();
   if (!filter) {
@@ -225,6 +231,7 @@ export function choose(
   if (panel.kind === "files") return insertMention(state, row, effects);
   if (panel.kind === "changes") return showChange(state, row.id);
   if (panel.kind === "background") return stopTask(state, row, effects);
+  if (panel.kind === "import" || panel.kind === "export") return chooseCarry(state, panel.kind, row, effects);
   if (panel.kind === "subagentModel") return chooseSubagentModel(state, row, effects);
   if (panel.kind === "arrivals") return copyArrival(state, row, effects);
   if (panel.kind === "update") return void effects.push({ kind: "update" });

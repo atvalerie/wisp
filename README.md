@@ -154,6 +154,8 @@ folder you opened wisp in, and commands don't.
 | `wisp web` | the web client |
 | `wisp limits` | usage of each account |
 | `wisp say "..."` | send one prompt without opening wisp |
+| `wisp import <file>` | open a Claude Code transcript, or a session from another wisp |
+| `wisp export <session>` | write a session to a file, or `--claude` to go on in `claude` |
 | `wisp update` | install the newest release |
 
 Inside wisp, `f1` lists the keys and `/` lists the commands.

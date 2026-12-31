@@ -10,5 +10,6 @@ Claude Code resumes only a transcript in its own config folder. Between turns, `
 For Codex it is the one `sessions/<day>/rollout-*-<id>.jsonl`.
 When that fails, the next turn starts a new Claude session and `agent_fresh` says why.
 **Why:** that is all resume reads for one conversation. A copy keeps the old folder whole.
-Unverified across two signed-in accounts, of either agent.
+A Claude transcript is handed to the new folder's account (kb/claude-owner.md). Codex is
+unverified across two signed-in accounts.
 **Rules out:** linking or moving folders, copying settings, history or sign-in files.

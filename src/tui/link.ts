@@ -1,3 +1,4 @@
+import { importedNote } from "../client/carry.ts";
 import { type Connection, CoreError } from "../client/connection.ts";
 import { draftPushed } from "../client/drafts.ts";
 import { EARLIER_BYTES, OPEN_BYTES } from "../client/earlier.ts";
@@ -9,6 +10,7 @@ import { attach as attachPicture } from "./attach.ts";
 import { imageInputs } from "./attach-run.ts";
 import { type Backend, connectionBackend } from "./backend.ts";
 import { ownBuild } from "./build.ts";
+import { fillImport } from "./carry.ts";
 import { isCurrent } from "./cores.ts";
 import { deviceRequest } from "./device-link.ts";
 import { devicePaired, devicesArrived, listGuests, remoteKnown } from "./devices.ts";
@@ -400,6 +402,39 @@ export function startLink(state: State, opts: LinkOptions) {
           return await mcpRequest(state, c, effect, opts.changed);
         case "stats":
           return await statsRequest(state, c, opts.changed);
+        case "importChoices":
+          try {
+            const { type: _, ...choices } = await c.request({ type: "import_choices", cwd: effect.cwd });
+            fillImport(state, choices);
+          } catch (error) {
+            if (state.panel?.kind === "import") state.panel = undefined;
+            notice(state, (error as Error).message, "warn", 8000);
+          }
+          return;
+        case "import":
+          try {
+            const made = await c.request({ type: "import_session", path: effect.path });
+            applySession(state, made.session);
+            state.open = made.session.id;
+            notice(state, importedNote(made.owner), made.owner === "unknown" ? "warn" : "textDim", 6000);
+            await attach(made.session.id);
+          } catch (error) {
+            notice(state, (error as Error).message, "warn", 8000);
+          }
+          return;
+        case "export":
+          try {
+            const done = await c.request(
+              effect.claude
+                ? { type: "export_session", session: effect.session, claude: true }
+                : { type: "export_session", session: effect.session, path: effect.path! },
+            );
+            if (done.command) state.toCopy = done.command;
+            notice(state, done.command ? `copied: ${done.command}` : `saved ${done.path}`, "textDim", 10_000);
+          } catch (error) {
+            notice(state, (error as Error).message, "warn", 8000);
+          }
+          return;
         case "setConfig":
           try {
             await c.request({ type: "set_config", edits: effect.edits });

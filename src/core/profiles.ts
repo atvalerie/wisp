@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { signInCommand } from "../claude-program.ts";
 import { codexSignIn } from "../codex-program.ts";
 import type { Profile } from "../protocol.ts";
+import { adoptTranscript, profileOwner } from "./claude-owner.ts";
 import { gatewayProblem, gatewaySignIn } from "./gateway.ts";
 
 /**
@@ -172,6 +173,9 @@ export function carryConversation(from: string, to: string, id: string): string 
     const target = join(to, "projects", project);
     mkdirSync(target, { recursive: true, mode: 0o700 });
     cpSync(join(projects, project, `${id}.jsonl`), join(target, `${id}.jsonl`));
+    // Another account's transcript is one Claude Code refuses to resume (kb/claude-owner.md).
+    const owner = profileOwner(to, join(target, `${id}.jsonl`));
+    if (owner) adoptTranscript(join(target, `${id}.jsonl`), owner);
     if (isDir(join(projects, project, id))) {
       cpSync(join(projects, project, id), join(target, id), { recursive: true });
     }

@@ -10,6 +10,7 @@ its docs say to keep out of activity indicators. The session keeps the list per 
 in `SessionInfo.agents[].background`, so a client has it on connect. Nothing is logged. A process
 that ends empties it. `stop_task` stops one that is listed, through the SDK's `stopTask`, with the
 reach of `cancel`. The TUI shows `N in background` in the status line and the web page in its bar.
-Both open a list where a pick stops that task.
+Both open a list, also `/workflows`, where a pick stops that task. A workflow's agents are listed
+under it (kb/workflow-progress.md).
 **Why:** a backgrounded command or subagent ran on unseen after its turn. **Rules out:** building
 the list from `task_started` and `task_notification`, which Claude Code already folds into this one.

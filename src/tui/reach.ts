@@ -45,6 +45,8 @@ const OWN_CLOSED: Partial<Record<Action, string>> = {
 function closedWhy(state: State, action: Action): string | undefined {
   if (isOwn(state) && OWN_CLOSED[action]) return OWN_CLOSED[action];
   if (!state.owner && action === "invite") return `invites are made on ${nameOf(state, state.at)}`;
+  if (!state.owner && (action === "importSession" || action === "exportSession"))
+    return "only your own devices import and export";
   if (!state.local && action === "note" && !state.note) return "no note";
   return undefined;
 }

@@ -1,4 +1,5 @@
 import { addDirCommand } from "./add-dir.ts";
+import { openExport, openImport } from "./carry.ts";
 import type { Action } from "./defaults.ts";
 import { invite } from "./invite.ts";
 import { openJoin } from "./join-effects.ts";
@@ -21,6 +22,15 @@ export function actMore(state: State, action: Action, target: Target, effects: E
   switch (action) {
     case "subagentOverview":
       openOverview(state);
+      return true;
+    case "background":
+      openPanel(state, "background", effects);
+      return true;
+    case "importSession":
+      openImport(state, effects);
+      return true;
+    case "exportSession":
+      openExport(state, effects);
       return true;
     case "join":
       openJoin(state);

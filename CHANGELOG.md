@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `/workflows` lists background tasks, with a running workflow's agents under each phase as they work
+- `wisp import` opens a Claude Code transcript as a wisp session, with its history shown and its conversation resumed, also one started on another account
+- `wisp export` writes a session to a `.wisp` file that another wisp imports, and `wisp export --claude` hands it to the Claude Code CLI
+- `/import` lists the folder's Claude Code sessions and `.wisp` files to open, and `/export` saves the session beside it or copies the `claude` command, in the terminal and on the web page
+- Moving a session to a profile signed into another Claude account no longer leaves a conversation Claude Code refuses to resume
+
 ## 2026.12.14 (2026-12-31)
 
 - A session that messaged another hears from wisp when that session's turn is refused or stops before answering, instead of waiting for good

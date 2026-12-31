@@ -90,6 +90,9 @@ export const OWN_RULES: Record<RequestBody["type"], OwnRule> = {
   rewind_points: "session",
   rewind: "session",
   undo_rewind: "session",
+  import_session: "closed",
+  export_session: "closed",
+  import_choices: "closed",
 };
 
 type Around = {

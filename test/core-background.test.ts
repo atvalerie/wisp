@@ -38,3 +38,22 @@ test("an agent's background tasks reach the listing, and stop_task stops only on
   const list = await c.request({ type: "list_sessions" });
   expect(list.sessions.find((s) => s.id === session.id)?.agents[0]?.background).toBeUndefined();
 });
+
+test("a workflow's progress rides on its listed task, and goes when the task does", async () => {
+  using dir = tempDir();
+  fake = await startFake(join(dir.path, "core"));
+  const c = await fake.client();
+  const { session } = await c.request({ type: "create_session", cwd: dir.path });
+  await c.request({ type: "agent_options", session: session.id });
+  const driver = fake.factory.drivers.at(-1)!;
+  const progress = { phases: ["Gather"], agents: [{ label: "disk", state: "running", phase: 1, tools: 1 }] };
+  driver.ctx.emit({ type: "background", tasks: [{ id: "w1", kind: "local_workflow", description: "test-basics" }] });
+  driver.ctx.emit({ type: "workflow", task: "w1", progress });
+  const listed = async () => (await c.request({ type: "list_sessions" })).sessions.find((s) => s.id === session.id);
+  expect((await listed())?.agents[0]?.background).toEqual([
+    { id: "w1", kind: "local_workflow", description: "test-basics", workflow: progress },
+  ]);
+  driver.ctx.emit({ type: "background", tasks: [] });
+  driver.ctx.emit({ type: "background", tasks: [{ id: "w1", kind: "local_workflow", description: "test-basics" }] });
+  expect((await listed())?.agents[0]?.background?.[0]?.workflow).toBeUndefined();
+});

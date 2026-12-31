@@ -30,6 +30,8 @@ const USAGE = `usage:
   wisp core [--data DIR] [--socket PATH] [--keep-api-key] [--allow-bypass]   run the agents' side in the foreground
   wisp say [--socket PATH] [--data DIR] [--cwd DIR] [--session ID] [--image PATH]... <text>
   wisp sessions [--socket PATH]                             list sessions
+  wisp import FILE [--cwd DIR] [--profile ID]               make a session from a Claude Code transcript or a .wisp export
+  wisp export SESSION [FILE.wisp] | --claude                write a session to a file for another wisp, or hand it to claude
   wisp limits [--socket PATH] [--json] [--refresh]          each account's usage limits
   wisp stats [--socket PATH] [--json]                       who used how much of the accounts
   wisp mcp list | add NAME -- COMMAND ARGS... | add NAME URL | remove NAME   this computer's MCP servers for wisp
@@ -47,8 +49,17 @@ const USAGE = `usage:
   wisp relay [--listen HOST:PORT] [--files DIR] ...         run a relay (wisp relay --help)
   wisp install [--to DIR]                                   copy this built wisp into ~/.local/bin or DIR`;
 
-const VALUED = new Set(["--data", "--socket", "--cwd", "--session"]);
-const SWITCHES = ["--keep-api-key", "--allow-bypass", "--force", "--json", "--refresh", "--worker", "--approver"];
+const VALUED = new Set(["--data", "--socket", "--cwd", "--session", "--profile"]);
+const SWITCHES = [
+  "--claude",
+  "--keep-api-key",
+  "--allow-bypass",
+  "--force",
+  "--json",
+  "--refresh",
+  "--worker",
+  "--approver",
+];
 
 function parse(argv: string[]) {
   const flags: Record<string, string | true> = {};
@@ -421,6 +432,45 @@ if (command === "pair" || command === "cores") {
   const cli = await import("./client/cli.ts");
   process.exit(await (command === "pair" ? cli.pairCommand : cli.coresCommand)(argv));
 }
+async function importSession(args: ReturnType<typeof parse>) {
+  const [file] = args.rest;
+  if (!file) fail("usage: wisp import FILE [--cwd DIR] [--profile ID]");
+  const conn = await connect(args.socket, "wisp import").catch(() =>
+    fail("wisp is not running on this computer: start it with wisp", 1),
+  );
+  const cwd = args.flags["--cwd"];
+  const profile = args.flags["--profile"];
+  const made = await conn
+    .request({
+      type: "import_session",
+      path: resolve(file),
+      ...(typeof cwd === "string" ? { cwd: resolve(cwd) } : {}),
+      ...(typeof profile === "string" ? { profile } : {}),
+    })
+    .catch((error: Error) => fail(error.message, 1));
+  conn.close();
+  const owner =
+    made.owner === "adopted" ? "  now on this account" : made.owner === "unknown" ? "  account not known" : "";
+  process.stdout.write(
+    `${made.session.id}  ${made.session.title || "untitled"}${owner}\nopen it with wisp --session ${made.session.id}\n`,
+  );
+}
+
+async function exportSession(args: ReturnType<typeof parse>) {
+  const [session, file] = args.rest;
+  const claude = args.flags["--claude"] === true;
+  if (!session || (claude && file)) fail("usage: wisp export SESSION [FILE.wisp] | --claude");
+  const conn = await connect(args.socket, "wisp export").catch(() =>
+    fail("wisp is not running on this computer: start it with wisp", 1),
+  );
+  const path = resolve(file ?? `${session}.wisp`);
+  const done = await conn
+    .request(claude ? { type: "export_session", session, claude: true } : { type: "export_session", session, path })
+    .catch((error: Error) => fail(error.message, 1));
+  conn.close();
+  process.stdout.write(`${done.command ?? done.path}\n`);
+}
+
 const ticket = async (a: ReturnType<typeof parse>) => {
   process.exit(await (await import("./worker/ticket-cli.ts")).ticketCommand(a.socket, a.flags));
 };
@@ -430,6 +480,8 @@ const commands: Record<string, (args: ReturnType<typeof parse>) => Promise<void>
   sessions,
   limits,
   stats,
+  import: importSession,
+  export: exportSession,
   stop,
   restart,
   ticket,

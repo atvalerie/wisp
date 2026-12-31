@@ -18,6 +18,7 @@ import type {
   SubagentUsage,
   WorkChange,
   WorkerAgent,
+  WorkflowProgress,
   WorkImage,
   WorkTool,
 } from "../protocol.ts";
@@ -66,6 +67,8 @@ export type DriverOutput =
   | { type: "fresh"; reason: string }
   /** Every task the agent has running in the background now, replacing the last such list. */
   | { type: "background"; tasks: BackgroundTask[] }
+  /** A background workflow's phases and agents now (kb/workflow-progress.md). */
+  | { type: "workflow"; task: string; progress: WorkflowProgress }
   /** The backend started a turn on its own, for example because a background task finished. */
   | { type: "woke"; text: string }
   /** The agent took a prompt given by `steer` (kb/prompt-steer.md). With no turn open, it starts one. */

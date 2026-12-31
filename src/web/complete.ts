@@ -19,6 +19,9 @@ export const WEB_COMMANDS = new Set([
   "/add-dir",
   "/mcp",
   "/stats",
+  "/workflows",
+  "/import",
+  "/export",
   "/rewind",
   "/id",
   "/mode",
@@ -45,7 +48,8 @@ function offered(state: WebState, name: string): boolean {
   if (name === "/devices" || name === "/profile") return !guest && (name !== "/profile" || state.profiles.length > 1);
   if (name === "/note") return guest && !!state.note;
   if (name === "/invite") return !!state.welcome?.owner;
-  if (name === "/mcp" || name === "/add-dir") return !!state.welcome?.owner && !!state.open;
+  if (name === "/mcp" || name === "/add-dir" || name === "/import" || name === "/export")
+    return !!state.welcome?.owner && !!state.open;
   const session = [
     "/new",
     "/clear",

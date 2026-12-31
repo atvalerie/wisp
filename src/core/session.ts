@@ -5,6 +5,7 @@ import type {
   Actor,
   AgentId,
   AskId,
+  BackgroundTask,
   CoreMessage,
   EndReason,
   ErrorCode,
@@ -22,6 +23,7 @@ import type {
   SessionInfo,
   WorkChange,
   WorkerAgent,
+  WorkflowProgress,
   WorkTool,
 } from "../protocol.ts";
 import { ANSWER_CHOICE } from "../protocol.ts";
@@ -384,7 +386,7 @@ export class Session {
         ...(a.mode ? { mode: a.mode } : {}),
         profile: a.profile ?? "default",
         ...(a.queue.length ? { queued: a.queue.length } : {}),
-        ...(a.background.length ? { background: a.background } : {}),
+        ...(a.background.length ? { background: a.background.map((t) => withWorkflow(t, a.workflows)) } : {}),
       })),
       ...(this.archived ? { archived: true as const } : {}),
       ...(this.pooled ? { pool: this.pooled } : {}),
@@ -1506,6 +1508,14 @@ export class Session {
     }
     if (out.type === "background") {
       agent.background = out.tasks;
+      for (const task of agent.workflows.keys()) {
+        if (!out.tasks.some((t) => t.id === task)) agent.workflows.delete(task);
+      }
+      this.noticeChange();
+      return;
+    }
+    if (out.type === "workflow") {
+      agent.workflows.set(out.task, out.progress);
       this.noticeChange();
       return;
     }
@@ -1792,6 +1802,12 @@ export function scratchFolder(id: SessionId): string {
   return join(tmpdir(), `wisp-${id}`);
 }
 
-function sidecarPath(data: string, id: SessionId): string {
+export function sidecarPath(data: string, id: SessionId): string {
   return join(data, "sessions", `${id}.json`);
+}
+
+/** A listed task with its workflow's progress, when it is a workflow that has reported any. */
+function withWorkflow(task: BackgroundTask, workflows: Map<string, WorkflowProgress>): BackgroundTask {
+  const workflow = workflows.get(task.id);
+  return workflow ? { ...task, workflow } : task;
 }

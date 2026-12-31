@@ -30,6 +30,8 @@ import { MODES } from "./permission-modes.ts";
 import type { Pools } from "./pools.ts";
 import { checkOwn, givenAccounts, ownCoreInfo, ownProfiles, ownsSession, seesSession } from "./reach.ts";
 import { logPath, removeSessionFiles, Session, type SessionHooks, titleFrom, WispError } from "./session.ts";
+import { exportBundle, exportToClaude } from "./session-bundle.ts";
+import { importChoices, importSession } from "./session-import.ts";
 import type { Settings } from "./settings.ts";
 import { realFolder, type Shares } from "./shares.ts";
 import type { Transfers } from "./transfers.ts";
@@ -298,6 +300,26 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       return find(ctx, r.session)
         .rewind(by, r.to)
         .then(() => done);
+    case "import_session": {
+      ownerOnly("importing a session");
+      need(typeof r.path === "string" && isAbsolute(r.path), "import_session needs an absolute path");
+      need(optionalString(r.cwd) && optionalString(r.profile), "cwd and profile must be strings");
+      const made = importSession(ctx, newId(ctx), by, { path: r.path, cwd: r.cwd, profile: r.profile });
+      return { type: "imported", session: made.session.info(), owner: made.owner };
+    }
+    case "export_session": {
+      ownerOnly("exporting a session");
+      const session = find(ctx, r.session);
+      if (r.claude === true) return { type: "exported", command: exportToClaude(ctx, session) };
+      need(typeof r.path === "string" && isAbsolute(r.path), "export_session needs an absolute path");
+      exportBundle(ctx, session, r.path);
+      return { type: "exported", path: r.path };
+    }
+    case "import_choices": {
+      ownerOnly("importing a session");
+      need(typeof r.cwd === "string" && isAbsolute(r.cwd), "import_choices needs an absolute cwd");
+      return { type: "import_choices", ...importChoices(ctx, r.cwd) };
+    }
     case "undo_rewind":
       return find(ctx, r.session)
         .undoRewind(by)
@@ -636,7 +658,7 @@ export function newSession(
   return session;
 }
 
-function newId(ctx: HandlerContext): SessionId {
+export function newId(ctx: HandlerContext): SessionId {
   while (true) {
     const id = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
     if (!ctx.sessions.has(id) && !existsSync(logPath(ctx.data, id))) return id;

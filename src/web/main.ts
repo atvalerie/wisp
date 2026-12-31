@@ -8,6 +8,7 @@ import { closeSheet, type Deps, openSheet, picked, send } from "./actions.ts";
 import { questionOf } from "./ask-card.ts";
 import { forgetDraft, formAnswers, formChanged } from "./ask-form.ts";
 import { startAttach } from "./attach.ts";
+import { pickExport, pickImport } from "./carry.ts";
 import { coreActions } from "./core-actions.ts";
 import { draftPlace } from "./drafts.ts";
 import { offerGone } from "./files.ts";
@@ -46,6 +47,8 @@ const PICKS: Partial<Record<Sheet["kind"], (d: Deps, id: string) => unknown>> = 
   share: pickShare,
   mcp: pickMcp,
   invite: pickInvite,
+  import: pickImport,
+  export: pickExport,
 };
 
 /** Closer to the conversation's top than this, in pixels, loads the earlier turns. */

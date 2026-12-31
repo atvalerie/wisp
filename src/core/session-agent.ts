@@ -12,6 +12,7 @@ import type {
   PeerSession,
   QueuedId,
   SubagentId,
+  WorkflowProgress,
 } from "../protocol.ts";
 import type { CrossAgents } from "./cross-agents.ts";
 import type { AgentChoice, Driver } from "./driver.ts";
@@ -74,6 +75,8 @@ export type Agent = {
   subagents: Set<SubagentId>;
   /** What the backend last said runs in the background. Live only: none is logged. */
   background: BackgroundTask[];
+  /** The progress of each background workflow, by task id. Live only. */
+  workflows: Map<string, WorkflowProgress>;
   driver?: Driver;
   /** Where its conversation stood as the running turn ended, until `turn_ended` is recorded. */
   point?: ConversationPoint;
@@ -108,6 +111,7 @@ export function newAgent(id: AgentId, backend: string): Agent {
     partial: new Map(),
     subagents: new Set(),
     background: [],
+    workflows: new Map(),
     askers: [],
   };
 }
