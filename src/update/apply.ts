@@ -7,7 +7,7 @@ export type Run = (cmd: string[], cwd: string) => Promise<{ code: number; out: s
 
 export const run: Run = async (cmd, cwd) => {
   try {
-    const got = Bun.spawn(cmd, { cwd, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+    const got = Bun.spawn(cmd, { cwd, stdin: "ignore", stdout: "pipe", stderr: "pipe", windowsHide: true });
     const [out, err, code] = await Promise.all([
       new Response(got.stdout).text(),
       new Response(got.stderr).text(),

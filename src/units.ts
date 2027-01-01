@@ -7,7 +7,13 @@ export type Run = (cmd: string[]) => { code: number; out: string };
 /** `env` always given: Bun's own default is the environment the process started with, not `process.env` now. */
 export function runSync(cmd: string[], env: Record<string, string | undefined> = process.env) {
   try {
-    const p = Bun.spawnSync(cmd, { stdin: "ignore", stdout: "pipe", stderr: "ignore", env: { ...env } });
+    const p = Bun.spawnSync(cmd, {
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "ignore",
+      env: { ...env },
+      windowsHide: true,
+    });
     return { code: p.exitCode ?? 1, out: p.stdout.toString().trim() };
   } catch {
     return { code: 127, out: "" };

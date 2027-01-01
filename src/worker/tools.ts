@@ -37,7 +37,8 @@ export function shellFor(
 export function killTree(
   pid: number,
   platform = process.platform,
-  spawn: (cmd: string[]) => unknown = (cmd) => Bun.spawn(cmd, { stdout: "ignore", stderr: "ignore" }),
+  spawn: (cmd: string[]) => unknown = (cmd) =>
+    Bun.spawn(cmd, { stdout: "ignore", stderr: "ignore", windowsHide: true }),
 ) {
   if (platform === "win32") {
     spawn(["taskkill", "/T", "/F", "/PID", String(pid)]);

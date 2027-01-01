@@ -68,6 +68,13 @@ function signedIn(config: string, owner = MINE) {
 /** A core whose default profile is a Claude Code folder of its own. */
 const account = (dir: string) => ({ profiles: [{ id: "acc", dir }], defaults: { profile: "acc" } });
 
+/** What the core's newest driver was told to resume, once one has started: a prompt's answer can come first. */
+async function resumed(fake: FakeCore): Promise<string | undefined> {
+  const end = Date.now() + 2000;
+  while (!fake.factory.drivers.at(-1)?.ctx.resume && Date.now() < end) await Bun.sleep(5);
+  return fake.factory.drivers.at(-1)?.ctx.resume;
+}
+
 let fakes: FakeCore[] = [];
 const saved = process.env.CLAUDE_CONFIG_DIR;
 beforeEach(() => {
@@ -138,7 +145,7 @@ test("import_session copies a transcript into the profile, hands it to its accou
   await c.request({ type: "attach", session: session.id, from: 0 });
   await c.waitFor((u) => u.type === "event" && u.event.type === "prompt" && u.event.text === "again");
   await c.request({ type: "prompt", session: session.id, text: "hello" });
-  expect(fake.factory.drivers.at(-1)!.ctx.resume).toBe(S);
+  expect(await resumed(fake)).toBe(S);
   await expect(c.request({ type: "import_session", path: join(dir.path, "in", `${S}.jsonl`) })).rejects.toThrow(
     "already has this conversation",
   );
@@ -182,7 +189,7 @@ test("a session exported from one wisp imports into another, in a new folder, wi
   await cb.request({ type: "attach", session: made.session.id, from: 0 });
   await cb.waitFor((u) => u.type === "event" && u.event.type === "prompt" && u.event.text === "hello");
   await cb.request({ type: "prompt", session: made.session.id, text: "again" });
-  expect(b.factory.drivers.at(-1)!.ctx.resume).toBe(conversation);
+  expect(await resumed(b)).toBe(conversation);
   await expect(cb.request({ type: "import_session", path, cwd: two })).rejects.toThrow("already has that conversation");
   // `claude` by hand reads its own folder, not the profile's: the conversation is copied there.
   const plain = join(dir.path, "plain");

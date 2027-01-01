@@ -185,7 +185,13 @@ export class Snapshots {
   /** The files git would save, those of the last snapshot first. Undefined past the count or the time limit. */
   private async list(repo: string, cwd: string): Promise<{ path: string; cached: boolean }[] | undefined> {
     const args = ["ls-files", "-z", "-t", "--cached", "--others", "--exclude-standard"];
-    const proc = Bun.spawn([this.git!, ...args], { cwd, env: envOf(repo, cwd), stdout: "pipe", stderr: "pipe" });
+    const proc = Bun.spawn([this.git!, ...args], {
+      cwd,
+      env: envOf(repo, cwd),
+      stdout: "pipe",
+      stderr: "pipe",
+      windowsHide: true,
+    });
     const timer = setTimeout(() => proc.kill(), this.limits.scanMs);
     const out: { path: string; cached: boolean }[] = [];
     let rest = "";
@@ -268,6 +274,7 @@ export class Snapshots {
       stdin: stdin ?? "ignore",
       stdout: "pipe",
       stderr: "pipe",
+      windowsHide: true,
     });
     const [out, err, code] = await Promise.all([
       new Response(proc.stdout).text(),

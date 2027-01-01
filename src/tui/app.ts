@@ -341,5 +341,5 @@ function openHere(state: State, path: string) {
     writeFileSync(file, Buffer.from(data, "base64"), { mode: 0o600 });
   }
   const opener = process.platform === "win32" ? "explorer.exe" : "xdg-open";
-  Bun.spawn([opener, file], { stdio: ["ignore", "ignore", "ignore"], detached: true }).unref();
+  Bun.spawn([opener, file], { stdio: ["ignore", "ignore", "ignore"], detached: true, windowsHide: true }).unref();
 }

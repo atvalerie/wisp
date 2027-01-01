@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- On Windows, prompts no longer open a window for each git command wisp runs
+
 ## 2026.12.15 (2026-12-31)
 
 - `/workflows` lists background tasks, with a running workflow's agents under each phase as they work

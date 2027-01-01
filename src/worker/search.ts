@@ -60,7 +60,7 @@ async function ripgrep(rg: string, base: string, q: Query): Promise<string> {
   ];
   const flags = { files_with_matches: "-l", count: "-c", content: "-n" };
   args.push(flags[q.mode], "--", q.pattern, ".");
-  const proc = Bun.spawn(args, { cwd: base, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+  const proc = Bun.spawn(args, { cwd: base, stdout: "pipe", stderr: "pipe", stdin: "ignore", windowsHide: true });
   const timer = setTimeout(() => proc.kill(), 60_000);
   const [out, err, code] = await Promise.all([
     new Response(proc.stdout).text(),

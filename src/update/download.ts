@@ -107,7 +107,12 @@ export function clearAside(exe: string) {
 
 async function runVersion(program: string): Promise<string | undefined> {
   try {
-    const child = Bun.spawn([program, "version"], { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+    const child = Bun.spawn([program, "version"], {
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "ignore",
+      windowsHide: true,
+    });
     const timer = setTimeout(() => child.kill(), 15_000);
     const out = await new Response(child.stdout).text();
     clearTimeout(timer);

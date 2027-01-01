@@ -59,7 +59,7 @@ export async function nexusModels(home: string | undefined): Promise<NexusModel[
 async function run(args: string[]): Promise<unknown> {
   const program = nexusProgram();
   if (!program) return null;
-  const child = Bun.spawn([program, ...args], { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+  const child = Bun.spawn([program, ...args], { stdin: "ignore", stdout: "pipe", stderr: "ignore", windowsHide: true });
   const timer = setTimeout(() => child.kill(), NEXUS_WAIT_MS);
   try {
     const out = await new Response(child.stdout).text();

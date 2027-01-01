@@ -18,7 +18,12 @@ const held = new Map<string, { key: string; user?: string }>();
 const realDeps: NexusUsageDeps = {
   async key(home) {
     const { command, args } = keyExport(home);
-    const child = Bun.spawn([command, ...args], { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+    const child = Bun.spawn([command, ...args], {
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "ignore",
+      windowsHide: true,
+    });
     const timer = setTimeout(() => child.kill(), WAIT_MS);
     try {
       const out = (await new Response(child.stdout).text()).trim();

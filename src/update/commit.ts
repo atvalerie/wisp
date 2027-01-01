@@ -21,6 +21,7 @@ export function commitOf(root: string): Commit | undefined {
     const got = Bun.spawnSync(["git", "-C", root, "log", "-1", "--format=%H %cI"], {
       stdin: "ignore",
       stderr: "ignore",
+      windowsHide: true,
     });
     const [sha, date] = got.stdout.toString().trim().split(" ");
     if (got.exitCode !== 0 || !sha || !/^[0-9a-f]{40}$/.test(sha)) return undefined;
@@ -53,6 +54,7 @@ export function tagCommit(root: string, version: string): string | undefined {
     const got = Bun.spawnSync(["git", "-C", root, "rev-parse", "-q", "--verify", `refs/tags/v${version}^{commit}`], {
       stdin: "ignore",
       stderr: "ignore",
+      windowsHide: true,
     });
     const sha = got.stdout.toString().trim();
     return got.exitCode === 0 && /^[0-9a-f]{40}$/.test(sha) ? sha : undefined;

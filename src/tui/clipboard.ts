@@ -9,7 +9,12 @@ type Env = Record<string, string | undefined>;
 /** Runs a program and gives its output, or undefined when it fails or takes over `ms`. Never blocks. */
 export async function run(cmd: string[], input?: Uint8Array, ms = 4000): Promise<Uint8Array | undefined> {
   try {
-    const p = Bun.spawn(cmd, { stdin: input ? new Blob([input]) : "ignore", stdout: "pipe", stderr: "ignore" });
+    const p = Bun.spawn(cmd, {
+      stdin: input ? new Blob([input]) : "ignore",
+      stdout: "pipe",
+      stderr: "ignore",
+      windowsHide: true,
+    });
     const timer = setTimeout(() => p.kill(), ms);
     const out = new Uint8Array(await new Response(p.stdout).arrayBuffer());
     clearTimeout(timer);
