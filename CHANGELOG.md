@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2027.1.0 (2027-01-01)
+
 - On Windows, prompts no longer open a window for each git command wisp runs
 
 ## 2026.12.15 (2026-12-31)
